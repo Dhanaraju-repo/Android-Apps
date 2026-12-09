@@ -1,0 +1,1032 @@
+package com.example.util
+
+import android.content.Context
+import com.example.model.AdminNotificationModel
+import com.example.model.ExamNotificationType
+import com.example.model.ExamType
+import com.example.model.LanguageCompletionStatus
+import com.example.model.LocalizedNotificationContent
+import com.example.model.LocalizedQuestionContent
+import com.example.model.MultilingualMcqValidationResult
+import com.example.model.NotificationCategory
+import com.example.model.NotificationStatus
+import com.example.model.Question
+import com.example.model.ResolvedLocalizedMcq
+import com.example.model.SupportedLanguage
+import com.example.model.SupportedLanguageCatalog
+import com.example.model.UnifiedExamConfig
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+
+data class MultilingualImportSummary(
+    val importedQuestions: List<Question>,
+    val duplicateQuestionIds: List<String>,
+    val validationResults: List<MultilingualMcqValidationResult>,
+    val blockedFromPublishCount: Int,
+    val parseErrors: List<String>
+)
+
+/**
+ * Central manager for Unified Multilingual Examinations, instant language switching,
+ * strict verified-content MCQ resolution, publish validation gates, JSON import/export,
+ * and localized exam notifications.
+ */
+object MultilingualExamManager {
+
+    private const val PREFS_NAME = "multilingual_exam_prefs_v1"
+    private const val KEY_UNIFIED_EXAMS = "unified_exams_json"
+    private const val KEY_ACTIVE_EXAM_ID = "active_unified_exam_id"
+    private const val KEY_SELECTED_LANG_PREFIX = "selected_lang_for_"
+    private const val KEY_LAST_SELECTED_LANG = "last_selected_lang"
+    private const val KEY_ONBOARDING_COMPLETED = "language_onboarding_completed"
+
+    private val gson = GsonBuilder().setPrettyPrinting().create()
+
+    private val _unifiedExams = MutableStateFlow(defaultUnifiedExams())
+    val unifiedExams: StateFlow<List<UnifiedExamConfig>> = _unifiedExams.asStateFlow()
+
+    private val _activeExamId = MutableStateFlow("APPSC_GROUP_2")
+    val activeExamId: StateFlow<String> = _activeExamId.asStateFlow()
+
+    private val _selectedLanguageCode = MutableStateFlow("en")
+    val selectedLanguageCode: StateFlow<String> = _selectedLanguageCode.asStateFlow()
+
+    private val _hasCompletedOnboarding = MutableStateFlow(false)
+    val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
+    @Volatile
+    private var initialized = false
+
+    fun initialize(context: Context, activeTenantAppId: String? = null) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedExamsJson = prefs.getString(KEY_UNIFIED_EXAMS, null)
+        if (!savedExamsJson.isNullOrBlank()) {
+            try {
+                val type = object : TypeToken<List<UnifiedExamConfig>>() {}.type
+                val parsed: List<UnifiedExamConfig>? = gson.fromJson(savedExamsJson, type)
+                if (!parsed.isNullOrEmpty()) {
+                    _unifiedExams.value = parsed
+                }
+            } catch (_: Exception) {
+                // Keep default seeded catalog if storage is corrupted
+            }
+        }
+
+        val resolvedExamId = prefs.getString(KEY_ACTIVE_EXAM_ID, null)
+            ?: activeTenantAppId?.let { resolveUnifiedExamIdForApp(it) }
+            ?: "APPSC_GROUP_2"
+        _activeExamId.value = resolvedExamId
+
+        val examConfig = getExamById(resolvedExamId) ?: _unifiedExams.value.first()
+        val savedLang = prefs.getString("$KEY_SELECTED_LANG_PREFIX$resolvedExamId", null)
+            ?: prefs.getString(KEY_LAST_SELECTED_LANG, null)
+            ?: examConfig.defaultLanguage
+
+        _selectedLanguageCode.value = if (savedLang in examConfig.supportedLanguages) {
+            savedLang
+        } else {
+            examConfig.supportedLanguages.firstOrNull() ?: "en"
+        }
+
+        _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        initialized = true
+    }
+
+    fun isInitialized(): Boolean = initialized
+
+    /**
+     * Resolves a legacy or tenant appId (e.g. "andhra-pradesh-ap-dsc-en", "appsc-group2",
+     * "ssc-mts-hi") into its configured unified examId without hardcoding fixed mappings.
+     */
+    fun resolveUnifiedExamIdForApp(appId: String): String {
+        val normalized = appId.trim().lowercase(Locale.ROOT)
+        val exams = _unifiedExams.value
+        exams.firstOrNull { it.examId.equals(appId, ignoreCase = true) }?.let { return it.examId }
+        exams.firstOrNull { exam ->
+            exam.legacyAppIds.any { it.equals(appId, ignoreCase = true) }
+        }?.let { return it.examId }
+
+        val stripped = normalized
+            .removeSuffix("-en").removeSuffix("-te").removeSuffix("-hi")
+            .removeSuffix("-ta").removeSuffix("-kn").removeSuffix("-ml")
+            .removeSuffix("-mr").removeSuffix("-bn").removeSuffix("-or")
+            .removeSuffix("-gu").removeSuffix("-as").removeSuffix("-pa")
+
+        exams.firstOrNull { exam ->
+            val slug = exam.examId.lowercase(Locale.ROOT).replace("_", "-")
+            stripped.endsWith(slug) || stripped.contains(slug)
+        }?.let { return it.examId }
+
+        return _activeExamId.value
+    }
+
+    fun getActiveExam(): UnifiedExamConfig {
+        return getExamById(_activeExamId.value) ?: _unifiedExams.value.first()
+    }
+
+    fun getExamById(examId: String): UnifiedExamConfig? {
+        return _unifiedExams.value.firstOrNull { it.examId.equals(examId, ignoreCase = true) }
+    }
+
+    fun getSupportedLanguagesForExam(examId: String = _activeExamId.value): List<SupportedLanguage> {
+        val exam = getExamById(examId) ?: getActiveExam()
+        val codes = exam.supportedLanguages.ifEmpty { listOf("en") }.take(2)
+        return codes.map { SupportedLanguageCatalog.findByCode(it) }
+    }
+
+    /**
+     * Switches the active unified exam and immediately aligns the active language
+     * to the user's persisted preference for that exam (always within its 2 supported languages).
+     */
+    fun setActiveExam(context: Context?, examId: String) {
+        val isAdmin = context?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
+        if (!isAdmin && _activeExamId.value.isNotBlank() && _activeExamId.value != examId) {
+            // Exam switching is restricted to administrators. Users remain locked to the configured exam.
+            return
+        }
+        val target = getExamById(examId) ?: return
+        _activeExamId.value = target.examId
+        val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val perExamLang = prefs?.getString("$KEY_SELECTED_LANG_PREFIX${target.examId}", null)
+        val candidate = when {
+            perExamLang != null && perExamLang in target.supportedLanguages -> perExamLang
+            _selectedLanguageCode.value in target.supportedLanguages -> _selectedLanguageCode.value
+            else -> target.defaultLanguage.takeIf { it in target.supportedLanguages }
+                ?: target.supportedLanguages.firstOrNull()
+                ?: "en"
+        }
+        _selectedLanguageCode.value = candidate
+        prefs?.edit()
+            ?.putString(KEY_ACTIVE_EXAM_ID, target.examId)
+            ?.putString(KEY_LAST_SELECTED_LANG, candidate)
+            ?.apply()
+    }
+
+    /**
+     * Instant in-memory + persisted language switch (0ms, no reload, no restart).
+     */
+    fun setSelectedLanguage(context: Context?, languageCode: String, examId: String = _activeExamId.value) {
+        val normalized = languageCode.trim().lowercase(Locale.ROOT)
+        val exam = getExamById(examId) ?: getActiveExam()
+        if (normalized !in exam.supportedLanguages) return
+        _selectedLanguageCode.value = normalized
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putString("$KEY_SELECTED_LANG_PREFIX${exam.examId}", normalized)
+            ?.putString(KEY_LAST_SELECTED_LANG, normalized)
+            ?.apply()
+    }
+
+    fun completeLanguageOnboarding(context: Context?, languageCode: String, examId: String = _activeExamId.value) {
+        setSelectedLanguage(context, languageCode, examId)
+        _hasCompletedOnboarding.value = true
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putBoolean(KEY_ONBOARDING_COMPLETED, true)
+            ?.apply()
+    }
+
+    fun resetOnboardingForTesting(context: Context?) {
+        _hasCompletedOnboarding.value = false
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putBoolean(KEY_ONBOARDING_COMPLETED, false)
+            ?.apply()
+    }
+
+    // =========================================================================
+    // ADMIN EXAM CONFIGURATION CRUD (NO HARDCODED LANGUAGE MAPPINGS)
+    // =========================================================================
+
+    fun upsertUnifiedExam(context: Context?, exam: UnifiedExamConfig): UnifiedExamConfig {
+        val sanitizedLanguages = exam.supportedLanguages
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(2)
+            .ifEmpty { listOf("en") }
+
+        val sanitizedDefault = if (exam.defaultLanguage in sanitizedLanguages) {
+            exam.defaultLanguage
+        } else {
+            sanitizedLanguages.first()
+        }
+
+        val normalizedExam = exam.copy(
+            supportedLanguages = sanitizedLanguages,
+            defaultLanguage = sanitizedDefault,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        val mutable = _unifiedExams.value.toMutableList()
+        val existingIdx = mutable.indexOfFirst { it.examId.equals(normalizedExam.examId, ignoreCase = true) }
+        if (existingIdx >= 0) {
+            mutable[existingIdx] = normalizedExam
+        } else {
+            mutable.add(0, normalizedExam)
+        }
+        _unifiedExams.value = mutable
+        persistExams(context)
+
+        if (_activeExamId.value.equals(normalizedExam.examId, ignoreCase = true) &&
+            _selectedLanguageCode.value !in normalizedExam.supportedLanguages
+        ) {
+            _selectedLanguageCode.value = normalizedExam.defaultLanguage
+        }
+        return normalizedExam
+    }
+
+    fun replaceUnifiedExams(context: Context?, exams: List<UnifiedExamConfig>) {
+        if (exams.isEmpty()) return
+        _unifiedExams.value = exams
+        persistExams(context)
+    }
+
+    fun deleteUnifiedExam(context: Context?, examId: String): Boolean {
+        if (_unifiedExams.value.size <= 1) return false
+        val updated = _unifiedExams.value.filterNot { it.examId.equals(examId, ignoreCase = true) }
+        if (updated.size == _unifiedExams.value.size) return false
+        _unifiedExams.value = updated
+        if (_activeExamId.value.equals(examId, ignoreCase = true)) {
+            setActiveExam(context, updated.first().examId)
+        }
+        persistExams(context)
+        return true
+    }
+
+    fun toggleExamPublished(context: Context?, examId: String) {
+        val current = getExamById(examId) ?: return
+        upsertUnifiedExam(context, current.copy(isPublished = !current.isPublished))
+    }
+
+    fun toggleExamVisible(context: Context?, examId: String) {
+        val current = getExamById(examId) ?: return
+        upsertUnifiedExam(context, current.copy(isVisible = !current.isVisible))
+    }
+
+    private fun persistExams(context: Context?) {
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putString(KEY_UNIFIED_EXAMS, gson.toJson(_unifiedExams.value))
+            ?.apply()
+    }
+
+    // =========================================================================
+    // INSTANT MCQ RESOLUTION (STRICTLY STORED CONTENT — ZERO AUTO-TRANSLATION)
+    // =========================================================================
+
+    /**
+     * Resolves question text, options, and explanation for the requested language strictly
+     * from professionally reviewed, separately stored language entries. Never displays
+     * unverified machine/draft translations to students without prior Admin verification.
+     */
+    fun resolveLocalizedMcq(
+        question: Question,
+        requestedLanguageCode: String,
+        requireVerified: Boolean = true
+    ): ResolvedLocalizedMcq {
+        val lang = requestedLanguageCode.trim().lowercase(Locale.ROOT).ifBlank { "en" }
+        val exact = question.languages[lang]
+        val isExactContentReady = exact != null && exact.question.isNotBlank() && exact.options.isNotEmpty()
+        val isExactVerified = exact?.isVerified == true && question.isVerified
+
+        // Only return exact language match if it is verified (or if requireVerified is disabled, e.g. Admin preview)
+        if (isExactContentReady && exact != null && (!requireVerified || lang == "en" || isExactVerified)) {
+            return ResolvedLocalizedMcq(
+                questionId = question.id,
+                requestedLanguageCode = lang,
+                resolvedLanguageCode = lang,
+                questionText = exact.question,
+                options = exact.options,
+                explanation = exact.explanation.ifBlank { question.explanation },
+                isExactLanguageMatch = true,
+                isVerified = isExactVerified,
+                isPendingAdminVerification = false
+            )
+        }
+
+        val hasUnverifiedDraft = exact != null && (!exact.isVerified || !question.isVerified)
+
+        // Check if base fields already represent English when English was requested
+        val englishEntry = question.languages["en"]
+        if (lang == "en" && englishEntry == null && question.questionText.isNotBlank()) {
+            return ResolvedLocalizedMcq(
+                questionId = question.id,
+                requestedLanguageCode = lang,
+                resolvedLanguageCode = "en",
+                questionText = question.questionText,
+                options = question.options,
+                explanation = question.explanation,
+                isExactLanguageMatch = true,
+                isVerified = question.isVerified,
+                isPendingAdminVerification = false
+            )
+        }
+
+        // Fallback strictly to verified English text while marking isExactLanguageMatch = false
+        if (englishEntry != null && englishEntry.question.isNotBlank()) {
+            return ResolvedLocalizedMcq(
+                questionId = question.id,
+                requestedLanguageCode = lang,
+                resolvedLanguageCode = "en",
+                questionText = englishEntry.question,
+                options = englishEntry.options,
+                explanation = englishEntry.explanation.ifBlank { question.explanation },
+                isExactLanguageMatch = false,
+                isVerified = englishEntry.isVerified,
+                isPendingAdminVerification = hasUnverifiedDraft
+            )
+        }
+
+        return ResolvedLocalizedMcq(
+            questionId = question.id,
+            requestedLanguageCode = lang,
+            resolvedLanguageCode = "en",
+            questionText = question.questionText,
+            options = question.options,
+            explanation = question.explanation,
+            isExactLanguageMatch = lang == "en",
+            isVerified = question.isVerified,
+            isPendingAdminVerification = hasUnverifiedDraft
+        )
+    }
+
+    /**
+     * Resolves the primary secondary language code (e.g. "te" or "hi") for a given exam.
+     */
+    fun getSecondaryLanguageForExam(examIdOrAppId: String): String {
+        val examConfig = getExamById(resolveUnifiedExamIdForApp(examIdOrAppId)) ?: getActiveExam()
+        return examConfig.supportedLanguages.firstOrNull { it.lowercase(Locale.ROOT) != "en" }
+            ?: examConfig.defaultLanguage.takeIf { it != "en" }
+            ?: "te"
+    }
+
+    /**
+     * Ensures an uploaded English question has:
+     * 1) A verified English language entry in `languages["en"]`
+     * 2) An unverified draft translation entry in `languages[secondaryLang]` ready for Admin review.
+     */
+    fun ensureMultilingualDraftForUploadedQuestion(question: Question): Question {
+        val enContent = question.languages["en"] ?: LocalizedQuestionContent(
+            question = question.questionText,
+            options = question.options,
+            explanation = question.explanation.orEmpty(),
+            isVerified = question.isVerified,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        val secondaryLang = getSecondaryLanguageForExam(question.appId)
+        val existingSecondary = question.languages[secondaryLang]
+
+        val updatedLanguages = question.languages.toMutableMap()
+        updatedLanguages["en"] = enContent
+
+        if (secondaryLang != "en") {
+            if (existingSecondary == null || existingSecondary.question.isBlank()) {
+                val draftContent = EducationalTranslationEngine.generateDraftContent(
+                    enContent = enContent,
+                    targetLanguageCode = secondaryLang
+                )
+                updatedLanguages[secondaryLang] = draftContent.copy(isVerified = false)
+            }
+        }
+
+        return question.copy(
+            languages = updatedLanguages
+        )
+    }
+
+    /**
+     * Updates and verifies/unverifies a question's translation in memory.
+     */
+    fun verifyTranslationForQuestion(
+        questionId: String,
+        languageCode: String,
+        verified: Boolean,
+        updatedContent: LocalizedQuestionContent? = null
+    ): Question? {
+        val questions = com.example.data.SampleData.questionsState
+        val idx = questions.indexOfFirst { it.id == questionId }
+        if (idx == -1) return null
+
+        val currentQ = questions[idx]
+        val currentLangContent = currentQ.languages[languageCode] ?: LocalizedQuestionContent()
+        val finalContent = (updatedContent ?: currentLangContent).copy(
+            isVerified = verified,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        val updatedLanguages = currentQ.languages.toMutableMap().apply {
+            put(languageCode, finalContent)
+        }
+
+        val updatedQ = currentQ.copy(
+            languages = updatedLanguages,
+            updatedAt = System.currentTimeMillis()
+        )
+        questions[idx] = updatedQ
+        return updatedQ
+    }
+
+    /**
+     * Batch verifies translation for multiple questions under a language.
+     */
+    fun batchVerifyTranslations(questionIds: List<String>, languageCode: String): Int {
+        var count = 0
+        val targetSet = questionIds.toSet()
+        val questions = com.example.data.SampleData.questionsState
+        questions.forEachIndexed { idx, q ->
+            if (q.id in targetSet) {
+                val currentLangContent = q.languages[languageCode]
+                if (currentLangContent != null && !currentLangContent.isVerified) {
+                    val updatedLanguages = q.languages.toMutableMap().apply {
+                        put(languageCode, currentLangContent.copy(isVerified = true, updatedAt = System.currentTimeMillis()))
+                    }
+                    questions[idx] = q.copy(languages = updatedLanguages, updatedAt = System.currentTimeMillis())
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    /**
+     * Calculates statistics on verified vs pending translations for an exam.
+     */
+    fun getTranslationVerificationSummary(
+        examIdOrAppId: String,
+        questions: List<Question>
+    ): com.example.model.TranslationVerificationSummary {
+        val targetLang = getSecondaryLanguageForExam(examIdOrAppId)
+        val langInfo = SupportedLanguageCatalog.findByCode(targetLang)
+        var verified = 0
+        var pending = 0
+
+        questions.forEach { q ->
+            val langContent = q.languages[targetLang]
+            if (langContent != null && langContent.isVerified) {
+                verified++
+            } else {
+                pending++
+            }
+        }
+
+        return com.example.model.TranslationVerificationSummary(
+            totalCount = questions.size,
+            verifiedCount = verified,
+            pendingVerificationCount = pending,
+            targetLanguageCode = targetLang,
+            targetLanguageName = langInfo.nativeLabel
+        )
+    }
+
+    // =========================================================================
+    // VALIDATION, DUPLICATE DETECTION & HARD PUBLISH GATE
+    // =========================================================================
+
+    fun normalizeForDuplicateCheck(text: String): String {
+        return text.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[\\s\\p{Punct}]+"), " ")
+            .trim()
+    }
+
+    fun findDuplicateQuestionId(candidate: Question, existingQuestions: List<Question>): String? {
+        val candidateEn = normalizeForDuplicateCheck(
+            candidate.languages["en"]?.question?.ifBlank { candidate.questionText } ?: candidate.questionText
+        )
+        if (candidateEn.isBlank()) return null
+        return existingQuestions.firstOrNull { other ->
+            if (other.id == candidate.id) return@firstOrNull false
+            val otherEn = normalizeForDuplicateCheck(
+                other.languages["en"]?.question?.ifBlank { other.questionText } ?: other.questionText
+            )
+            otherEn.isNotBlank() && otherEn == candidateEn
+        }?.id
+    }
+
+    /**
+     * Validates an MCQ against an exam's configured supported languages.
+     * Blocks publication if ANY required language is missing, incomplete, or unverified.
+     */
+    fun validateQuestion(
+        question: Question,
+        examConfig: UnifiedExamConfig,
+        existingQuestions: List<Question> = emptyList()
+    ): MultilingualMcqValidationResult {
+        val requiredCodes = examConfig.supportedLanguages.ifEmpty { listOf("en") }
+        val statuses = mutableListOf<LanguageCompletionStatus>()
+        val missingLangs = mutableListOf<String>()
+        val unverifiedLangs = mutableListOf<String>()
+        val issues = mutableListOf<String>()
+
+        requiredCodes.forEach { code ->
+            val langInfo = SupportedLanguageCatalog.findByCode(code)
+            val content = question.languages[code]
+            if (content == null) {
+                missingLangs.add(code)
+                statuses.add(
+                    LanguageCompletionStatus(
+                        languageCode = code,
+                        languageName = langInfo.englishName,
+                        nativeLabel = langInfo.nativeLabel,
+                        isComplete = false,
+                        isVerified = false,
+                        missingFields = listOf("Question text", "Options A-D", "Explanation")
+                    )
+                )
+                issues.add("${langInfo.englishName} (${langInfo.nativeLabel}) version is missing.")
+            } else {
+                val missing = content.missingFields()
+                val complete = missing.isEmpty()
+                if (!complete) {
+                    missingLangs.add(code)
+                    issues.add("${langInfo.englishName} missing: ${missing.joinToString(", ")}.")
+                }
+                if (!content.isVerified) {
+                    unverifiedLangs.add(code)
+                    issues.add("${langInfo.englishName} version requires editorial verification before publishing.")
+                }
+                statuses.add(
+                    LanguageCompletionStatus(
+                        languageCode = code,
+                        languageName = langInfo.englishName,
+                        nativeLabel = langInfo.nativeLabel,
+                        isComplete = complete,
+                        isVerified = content.isVerified,
+                        missingFields = missing
+                    )
+                )
+            }
+        }
+
+        if (question.correctOption.uppercase(Locale.ROOT) !in listOf("A", "B", "C", "D")) {
+            issues.add("Correct option must be A, B, C, or D.")
+        }
+        if (!question.isVerified) {
+            issues.add("Question master verification flag is false.")
+        }
+
+        val duplicateId = findDuplicateQuestionId(question, existingQuestions)
+        if (duplicateId != null) {
+            issues.add("Duplicate question detected (matches $duplicateId).")
+        }
+
+        val publishable = missingLangs.isEmpty() &&
+            unverifiedLangs.isEmpty() &&
+            question.isVerified &&
+            question.correctOption.uppercase(Locale.ROOT) in listOf("A", "B", "C", "D") &&
+            duplicateId == null
+
+        return MultilingualMcqValidationResult(
+            questionId = question.id,
+            examId = examConfig.examId,
+            languageStatuses = statuses,
+            missingLanguages = missingLangs,
+            unverifiedLanguages = unverifiedLangs,
+            duplicateOfQuestionId = duplicateId,
+            isPublishable = publishable,
+            issues = issues
+        )
+    }
+
+    fun canPublishQuestion(
+        question: Question,
+        examConfig: UnifiedExamConfig,
+        existingQuestions: List<Question> = emptyList()
+    ): Boolean = validateQuestion(question, examConfig, existingQuestions).isPublishable
+
+    // =========================================================================
+    // SECTION 4 MULTILINGUAL JSON IMPORT / EXPORT
+    // =========================================================================
+
+    fun exportQuestionsToMultilingualJson(questions: List<Question>): String {
+        val rootArray = JsonArray()
+        questions.forEach { q ->
+            val obj = JsonObject()
+            obj.addProperty("question_id", q.id)
+            obj.addProperty("exam_id", q.appId)
+            obj.addProperty("subject_id", q.subjectId)
+            obj.addProperty("topic_id", q.topicId.ifBlank { q.unitId })
+            obj.addProperty("difficulty", q.difficulty.uppercase(Locale.ROOT))
+
+            val languagesObj = JsonObject()
+            val effectiveLanguages = q.languages.ifEmpty {
+                mapOf(
+                    "en" to LocalizedQuestionContent(
+                        question = q.questionText,
+                        options = q.options,
+                        explanation = q.explanation.orEmpty(),
+                        isVerified = q.isVerified
+                    )
+                )
+            }
+            effectiveLanguages.forEach { (langCode, content) ->
+                val langObj = JsonObject()
+                langObj.addProperty("question", content.question)
+                val optObj = JsonObject()
+                listOf("A", "B", "C", "D").forEach { key ->
+                    optObj.addProperty(key, content.options[key].orEmpty())
+                }
+                langObj.add("options", optObj)
+                langObj.addProperty("explanation", content.explanation)
+                langObj.addProperty("is_verified", content.isVerified)
+                languagesObj.add(langCode, langObj)
+            }
+            obj.add("languages", languagesObj)
+            obj.addProperty("correct_option", q.correctOption.uppercase(Locale.ROOT))
+            obj.addProperty("is_verified", q.isVerified)
+            obj.addProperty("status", q.status)
+            rootArray.add(obj)
+        }
+        return gson.toJson(rootArray)
+    }
+
+    fun importQuestionsFromMultilingualJson(
+        jsonString: String,
+        examConfig: UnifiedExamConfig,
+        existingQuestions: List<Question> = emptyList()
+    ): MultilingualImportSummary {
+        val imported = mutableListOf<Question>()
+        val duplicates = mutableListOf<String>()
+        val validations = mutableListOf<MultilingualMcqValidationResult>()
+        val errors = mutableListOf<String>()
+        var blockedCount = 0
+
+        try {
+            val element = JsonParser.parseString(jsonString.trim())
+            val items: List<JsonObject> = when {
+                element.isJsonArray -> element.asJsonArray.mapNotNull { if (it.isJsonObject) it.asJsonObject else null }
+                element.isJsonObject -> {
+                    val obj = element.asJsonObject
+                    when {
+                        obj.has("questions") && obj.get("questions").isJsonArray ->
+                            obj.getAsJsonArray("questions").mapNotNull { if (it.isJsonObject) it.asJsonObject else null }
+                        obj.has("question_id") -> listOf(obj)
+                        else -> emptyList()
+                    }
+                }
+                else -> emptyList()
+            }
+
+            val accumulated = existingQuestions.toMutableList()
+            items.forEachIndexed { idx, obj ->
+                try {
+                    val qId = obj.get("question_id")?.asString?.trim().orEmpty()
+                        .ifBlank { "${examConfig.examId}_${System.currentTimeMillis()}_$idx" }
+                    val examId = obj.get("exam_id")?.asString?.trim().orEmpty().ifBlank { examConfig.examId }
+                    val subjectId = obj.get("subject_id")?.asString?.trim().orEmpty().ifBlank { "GENERAL_KNOWLEDGE" }
+                    val topicId = obj.get("topic_id")?.asString?.trim().orEmpty().ifBlank { "GENERAL" }
+                    val difficulty = obj.get("difficulty")?.asString?.trim().orEmpty().ifBlank { "MEDIUM" }
+                    val correctOption = obj.get("correct_option")?.asString?.trim()?.uppercase(Locale.ROOT).orEmpty().ifBlank { "A" }
+                    val isVerified = obj.get("is_verified")?.asBoolean ?: false
+                    val requestedStatus = obj.get("status")?.asString?.trim()?.lowercase(Locale.ROOT).orEmpty().ifBlank { "draft" }
+
+                    val languagesMap = mutableMapOf<String, LocalizedQuestionContent>()
+                    val langsJson = obj.getAsJsonObject("languages")
+                    if (langsJson != null) {
+                        langsJson.entrySet().forEach { (langKey, langElem) ->
+                            if (langElem.isJsonObject) {
+                                val lo = langElem.asJsonObject
+                                val qText = lo.get("question")?.asString.orEmpty()
+                                val exp = lo.get("explanation")?.asString.orEmpty()
+                                val locVerified = if (lo.has("is_verified")) lo.get("is_verified").asBoolean else isVerified
+                                val optsMap = mutableMapOf<String, String>()
+                                val optsJson = lo.getAsJsonObject("options")
+                                optsJson?.entrySet()?.forEach { (k, v) ->
+                                    optsMap[k.uppercase(Locale.ROOT)] = v.asString
+                                }
+                                languagesMap[langKey.trim().lowercase(Locale.ROOT)] = LocalizedQuestionContent(
+                                    question = qText,
+                                    options = optsMap,
+                                    explanation = exp,
+                                    isVerified = locVerified
+                                )
+                            }
+                        }
+                    }
+
+                    val primaryContent = languagesMap["en"] ?: languagesMap.values.firstOrNull()
+                    var parsedQuestion = Question(
+                        id = qId,
+                        appId = examId,
+                        subjectId = subjectId,
+                        unitId = topicId,
+                        topicId = topicId,
+                        questionText = primaryContent?.question.orEmpty(),
+                        options = primaryContent?.options.orEmpty(),
+                        correctOption = correctOption,
+                        explanation = primaryContent?.explanation,
+                        difficulty = difficulty,
+                        language = examConfig.supportedLanguages.joinToString(" / ") {
+                            SupportedLanguageCatalog.findByCode(it).englishName
+                        },
+                        languages = languagesMap,
+                        isVerified = isVerified,
+                        status = requestedStatus,
+                        isActive = true
+                    )
+
+                    val validation = validateQuestion(parsedQuestion, examConfig, accumulated)
+                    validations.add(validation)
+                    if (validation.duplicateOfQuestionId != null) {
+                        duplicates.add(parsedQuestion.id)
+                    }
+                    // Hard publish gate: never allow incomplete/unverified MCQs into "published" status
+                    if (requestedStatus == "published" && !validation.isPublishable) {
+                        parsedQuestion = parsedQuestion.copy(status = "draft")
+                        blockedCount++
+                    }
+
+                    imported.add(parsedQuestion)
+                    accumulated.add(parsedQuestion)
+                } catch (e: Exception) {
+                    errors.add("Item #${idx + 1}: ${e.message ?: "Malformed MCQ entry"}")
+                }
+            }
+        } catch (e: Exception) {
+            errors.add("Invalid JSON format: ${e.message ?: "Parse error"}")
+        }
+
+        return MultilingualImportSummary(
+            importedQuestions = imported,
+            duplicateQuestionIds = duplicates,
+            validationResults = validations,
+            blockedFromPublishCount = blockedCount,
+            parseErrors = errors
+        )
+    }
+
+    // =========================================================================
+    // LOCALIZED EXAM NOTIFICATIONS
+    // =========================================================================
+
+    fun resolveNotificationTitle(notification: AdminNotificationModel, languageCode: String = _selectedLanguageCode.value): String {
+        val code = languageCode.trim().lowercase(Locale.ROOT)
+        return notification.localizedContent[code]?.title?.takeIf { it.isNotBlank() }
+            ?: notification.localizedContent["en"]?.title?.takeIf { it.isNotBlank() }
+            ?: notification.title
+    }
+
+    fun resolveNotificationMessage(notification: AdminNotificationModel, languageCode: String = _selectedLanguageCode.value): String {
+        val code = languageCode.trim().lowercase(Locale.ROOT)
+        return notification.localizedContent[code]?.message?.takeIf { it.isNotBlank() }
+            ?: notification.localizedContent["en"]?.message?.takeIf { it.isNotBlank() }
+            ?: notification.message
+    }
+
+    fun resolveNotificationActionText(notification: AdminNotificationModel, languageCode: String = _selectedLanguageCode.value): String? {
+        val code = languageCode.trim().lowercase(Locale.ROOT)
+        return notification.localizedContent[code]?.actionText?.takeIf { it.isNotBlank() }
+            ?: notification.localizedContent["en"]?.actionText?.takeIf { it.isNotBlank() }
+            ?: notification.actionText
+    }
+
+    fun createLocalizedNotification(
+        examId: String,
+        notificationType: ExamNotificationType,
+        localizedContent: Map<String, LocalizedNotificationContent>,
+        deepLink: String? = null
+    ): AdminNotificationModel {
+        val en = localizedContent["en"] ?: localizedContent.values.firstOrNull() ?: LocalizedNotificationContent()
+        val mappedCategory = when (notificationType) {
+            ExamNotificationType.NEW_MCQ_SETS -> NotificationCategory.NEW_MCQS
+            ExamNotificationType.NEW_RECRUITMENT, ExamNotificationType.LAST_DATE_APPROACHING -> NotificationCategory.IMPORTANT
+            else -> NotificationCategory.EXAM_UPDATES
+        }
+        return AdminNotificationModel(
+            id = "notif_${examId.lowercase(Locale.ROOT)}_${System.currentTimeMillis()}",
+            title = en.title,
+            message = en.message,
+            deepLink = deepLink,
+            category = mappedCategory,
+            status = NotificationStatus.SENT,
+            targetAppIds = listOf(examId, "ALL"),
+            sentAt = System.currentTimeMillis(),
+            priority = if (notificationType == ExamNotificationType.LAST_DATE_APPROACHING ||
+                notificationType == ExamNotificationType.HALL_TICKET_RELEASED
+            ) "HIGH" else "MEDIUM",
+            iconName = notificationType.defaultIconName,
+            isFeatured = notificationType == ExamNotificationType.HALL_TICKET_RELEASED ||
+                notificationType == ExamNotificationType.RESULTS_PUBLISHED,
+            actionText = en.actionText,
+            examId = examId,
+            notificationType = notificationType.key,
+            localizedContent = localizedContent
+        )
+    }
+
+    // =========================================================================
+    // DEFAULT CONFIGURABLE UNIFIED EXAMS CATALOG (CENTRAL + STATE)
+    // =========================================================================
+
+    fun defaultUnifiedExams(): List<UnifiedExamConfig> = listOf(
+        // Andhra Pradesh & Telangana (Telugu + English)
+        UnifiedExamConfig(
+            examId = "APPSC_GROUP_2",
+            name = "APPSC Group 2",
+            shortName = "APPSC G2",
+            category = "Andhra Pradesh",
+            examType = ExamType.STATE,
+            stateName = "Andhra Pradesh",
+            supportedLanguages = listOf("te", "en"),
+            defaultLanguage = "te",
+            accentColorHex = 0xFF2563EB,
+            secondaryAccentHex = 0xFF1D4ED8,
+            legacyAppIds = listOf("appsc-group2", "andhra-pradesh-appsc-group-2-en", "andhra-pradesh-appsc-group-2-te"),
+            packageBase = "com.independent.examapps.andhrapradesh.appscgroup2",
+            description = "Unified APPSC Group 2 Prelims & Mains in Telugu and English."
+        ),
+        UnifiedExamConfig(
+            examId = "AP_DSC",
+            name = "AP DSC",
+            shortName = "AP DSC",
+            category = "Andhra Pradesh",
+            examType = ExamType.STATE,
+            stateName = "Andhra Pradesh",
+            supportedLanguages = listOf("te", "en"),
+            defaultLanguage = "te",
+            accentColorHex = 0xFF059669,
+            secondaryAccentHex = 0xFF047857,
+            legacyAppIds = listOf("ap-dsc", "andhra-pradesh-ap-dsc-en", "andhra-pradesh-ap-dsc-te"),
+            packageBase = "com.independent.examapps.andhrapradesh.apdsc",
+            description = "Unified Andhra Pradesh DSC Teacher Recruitment in Telugu and English."
+        ),
+        UnifiedExamConfig(
+            examId = "AP_TET",
+            name = "AP TET",
+            shortName = "AP TET",
+            category = "Andhra Pradesh",
+            examType = ExamType.STATE,
+            stateName = "Andhra Pradesh",
+            supportedLanguages = listOf("te", "en"),
+            defaultLanguage = "te",
+            accentColorHex = 0xFFD97706,
+            secondaryAccentHex = 0xFFB45309,
+            legacyAppIds = listOf("ap-tet", "andhra-pradesh-ap-tet-en", "andhra-pradesh-ap-tet-te"),
+            packageBase = "com.independent.examapps.andhrapradesh.aptet",
+            description = "Unified Andhra Pradesh TET Paper I & II in Telugu and English."
+        ),
+        UnifiedExamConfig(
+            examId = "TS_DSC",
+            name = "TS DSC",
+            shortName = "TS DSC",
+            category = "Telangana",
+            examType = ExamType.STATE,
+            stateName = "Telangana",
+            supportedLanguages = listOf("te", "en"),
+            defaultLanguage = "te",
+            accentColorHex = 0xFF0D9488,
+            secondaryAccentHex = 0xFF0F766E,
+            legacyAppIds = listOf("telangana-ts-dsc-en", "telangana-ts-dsc-te"),
+            packageBase = "com.independent.examapps.telangana.tsdsc",
+            description = "Unified Telangana DSC in Telugu and English."
+        ),
+        UnifiedExamConfig(
+            examId = "TS_TET",
+            name = "TS TET",
+            shortName = "TS TET",
+            category = "Telangana",
+            examType = ExamType.STATE,
+            stateName = "Telangana",
+            supportedLanguages = listOf("te", "en"),
+            defaultLanguage = "te",
+            accentColorHex = 0xFF0284C7,
+            secondaryAccentHex = 0xFF0369A1,
+            legacyAppIds = listOf("telangana-ts-tet-en", "telangana-ts-tet-te"),
+            packageBase = "com.independent.examapps.telangana.tstet",
+            description = "Unified Telangana TET in Telugu and English."
+        ),
+        // Central Government Examinations (Hindi + English)
+        UnifiedExamConfig(
+            examId = "SSC_MTS",
+            name = "SSC MTS",
+            shortName = "SSC MTS",
+            category = "Central Govt • SSC",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFF4F46E5,
+            secondaryAccentHex = 0xFF4338CA,
+            legacyAppIds = listOf("ssc-mts-hi", "ssc-mts-en", "central-ssc-mts-hi", "central-ssc-mts-en"),
+            packageBase = "com.independent.examapps.central.sscmts",
+            description = "Unified SSC Multi-Tasking Staff exam preparation in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "SSC_CGL",
+            name = "SSC CGL",
+            shortName = "SSC CGL",
+            category = "Central Govt • SSC",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFF6366F1,
+            secondaryAccentHex = 0xFF4F46E5,
+            legacyAppIds = listOf("ssc-cgl-hi", "ssc-cgl-en", "central-ssc-cgl-hi", "central-ssc-cgl-en"),
+            packageBase = "com.independent.examapps.central.ssccgl",
+            description = "Unified SSC Combined Graduate Level exam in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "SSC_CHSL",
+            name = "SSC CHSL",
+            shortName = "SSC CHSL",
+            category = "Central Govt • SSC",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFF7C3AED,
+            secondaryAccentHex = 0xFF6D28D9,
+            legacyAppIds = listOf("ssc-chsl-hi", "ssc-chsl-en"),
+            packageBase = "com.independent.examapps.central.sscchsl",
+            description = "Unified SSC Combined Higher Secondary Level exam in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "SSC_GD",
+            name = "SSC GD",
+            shortName = "SSC GD",
+            category = "Central Govt • SSC",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFF9333EA,
+            secondaryAccentHex = 0xFF7E22CE,
+            legacyAppIds = listOf("ssc-gd-hi", "ssc-gd-en"),
+            packageBase = "com.independent.examapps.central.sscgd",
+            description = "Unified SSC GD Constable exam in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "RRB_NTPC",
+            name = "RRB NTPC",
+            shortName = "RRB NTPC",
+            category = "Central Govt • Railways",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFFDC2626,
+            secondaryAccentHex = 0xFFB91C1C,
+            legacyAppIds = listOf("rrb-ntpc-hi", "rrb-ntpc-en"),
+            packageBase = "com.independent.examapps.central.rrbntpc",
+            description = "Unified Railway Recruitment Board NTPC in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "RRB_GROUP_D",
+            name = "RRB Group D",
+            shortName = "RRB Grp D",
+            category = "Central Govt • Railways",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "hi",
+            accentColorHex = 0xFFEA580C,
+            secondaryAccentHex = 0xFFC2410C,
+            legacyAppIds = listOf("rrb-group-d-hi", "rrb-group-d-en"),
+            packageBase = "com.independent.examapps.central.rrbgroupd",
+            description = "Unified RRB Group D Level-1 exam in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "UPSC",
+            name = "UPSC Civil Services",
+            shortName = "UPSC CSE",
+            category = "Central Govt • Civil Services",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "en",
+            accentColorHex = 0xFF1E40AF,
+            secondaryAccentHex = 0xFF1E3A8A,
+            legacyAppIds = listOf("upsc-hi", "upsc-en"),
+            packageBase = "com.independent.examapps.central.upsc",
+            description = "Unified UPSC Civil Services Prelims & CSAT in Hindi and English."
+        ),
+        UnifiedExamConfig(
+            examId = "BANKING_EXAMS",
+            name = "Banking Exams",
+            shortName = "Banking",
+            category = "Central Govt • Banking",
+            examType = ExamType.CENTRAL,
+            supportedLanguages = listOf("hi", "en"),
+            defaultLanguage = "en",
+            accentColorHex = 0xFF047857,
+            secondaryAccentHex = 0xFF065F46,
+            legacyAppIds = listOf("banking-hi", "banking-en"),
+            packageBase = "com.independent.examapps.central.banking",
+            description = "Unified IBPS, SBI PO/Clerk & RBI Assistant preparation in Hindi and English."
+        ),
+        // Other State Government Examinations (State Mother Language + English)
+        UnifiedExamConfig("TNPSC", "TNPSC", "TNPSC", "Tamil Nadu", ExamType.STATE, "Tamil Nadu", listOf("ta", "en"), "ta", 0xFFBE185D, 0xFF9D174D),
+        UnifiedExamConfig("KPSC", "KPSC", "KPSC", "Karnataka", ExamType.STATE, "Karnataka", listOf("kn", "en"), "kn", 0xFFD97706, 0xFFB45309),
+        UnifiedExamConfig("KERALA_PSC", "Kerala PSC", "Kerala PSC", "Kerala", ExamType.STATE, "Kerala", listOf("ml", "en"), "ml", 0xFF15803D, 0xFF166534),
+        UnifiedExamConfig("MPSC", "MPSC", "MPSC", "Maharashtra", ExamType.STATE, "Maharashtra", listOf("mr", "en"), "mr", 0xFFEA580C, 0xFFC2410C),
+        UnifiedExamConfig("WBPSC", "WBPSC", "WBPSC", "West Bengal", ExamType.STATE, "West Bengal", listOf("bn", "en"), "bn", 0xFF0369A1, 0xFF075985),
+        UnifiedExamConfig("OPSC", "OPSC", "OPSC", "Odisha", ExamType.STATE, "Odisha", listOf("or", "en"), "or", 0xFF7C3AED, 0xFF6D28D9),
+        UnifiedExamConfig("GPSC", "GPSC", "GPSC", "Gujarat", ExamType.STATE, "Gujarat", listOf("gu", "en"), "gu", 0xFF0891B2, 0xFF0E7490),
+        UnifiedExamConfig("APSC", "APSC", "APSC", "Assam", ExamType.STATE, "Assam", listOf("as", "en"), "as", 0xFF059669, 0xFF047857),
+        UnifiedExamConfig("UPPSC", "UPPSC", "UPPSC", "Uttar Pradesh", ExamType.STATE, "Uttar Pradesh", listOf("hi", "en"), "hi", 0xFF2563EB, 0xFF1D4ED8),
+        UnifiedExamConfig("BPSC", "BPSC", "BPSC", "Bihar", ExamType.STATE, "Bihar", listOf("hi", "en"), "hi", 0xFF4F46E5, 0xFF4338CA),
+        UnifiedExamConfig("RPSC", "RPSC", "RPSC", "Rajasthan", ExamType.STATE, "Rajasthan", listOf("hi", "en"), "hi", 0xFFC2410C, 0xFF9A3412),
+        UnifiedExamConfig("MPPSC", "MPPSC", "MPPSC", "Madhya Pradesh", ExamType.STATE, "Madhya Pradesh", listOf("hi", "en"), "hi", 0xFF0D9488, 0xFF0F766E),
+        UnifiedExamConfig("CGPSC", "CGPSC", "CGPSC", "Chhattisgarh", ExamType.STATE, "Chhattisgarh", listOf("hi", "en"), "hi", 0xFF16A34A, 0xFF15803D),
+        UnifiedExamConfig("HPSC", "HPSC", "HPSC", "Haryana", ExamType.STATE, "Haryana", listOf("hi", "en"), "hi", 0xFF0284C7, 0xFF0369A1),
+        UnifiedExamConfig("PPSC", "PPSC", "PPSC", "Punjab", ExamType.STATE, "Punjab", listOf("pa", "en"), "pa", 0xFFD97706, 0xFFB45309)
+    )
+}

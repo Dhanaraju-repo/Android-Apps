@@ -1,0 +1,5 @@
+{
+    "firebridge.useGoogleOAuth": true,
+    "firebridge.oauthProjectId": "",
+    "firebridge.useEmulator": false
+}

@@ -1,0 +1,9 @@
+.env
+.env.local
+*-debug.log
+firestore-debug.log
+firebase-debug.log
+.gradle/
+build/
+app/build/
+functions/node_modules/

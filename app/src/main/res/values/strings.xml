@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">APPSC Group 2</string>
+    <string name="default_web_client_id"></string>
+    <string name="admin_forgot_password_action">Forgot / Reset Password?</string>
+    <string name="admin_reset_password_title">Reset Admin Password</string>
+    <string name="admin_reset_password_subtitle">Enter your registered Admin email to receive a verified Firebase password-reset link.</string>
+    <string name="admin_reset_email_label">Registered Admin Email</string>
+    <string name="admin_reset_confirm_email_label">Confirm Admin Email</string>
+    <string name="admin_reset_send_button">Send Reset Link</string>
+    <string name="admin_reset_back_to_login">Back to Sign In</string>
+    <string name="admin_reset_resend_button">Resend Reset Email</string>
+    <string name="admin_reset_security_note">For security, resetting your password via email never automatically grants Admin permissions. Your Firebase UID and authorization are verified against Security Rules on sign-in.</string>
+    <string name="admin_reset_success_title">Verification Email Sent</string>
+    <string name="admin_reset_post_banner">Password reset link sent. Set your new password via the email link, then sign in below.</string>
+    <string name="profile_picture_change_title">Change Profile Picture</string>
+    <string name="profile_picture_choose_photo">Choose Photo</string>
+    <string name="profile_picture_save">Save Photo</string>
+    <string name="profile_picture_reset_default">Reset to Admin Default</string>
+    <string name="profile_picture_uploading">Uploading picture…</string>
+    <string name="admin_default_profile_title">Default User Profile Picture</string>
+</resources>

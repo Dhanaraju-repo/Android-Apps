@@ -1,0 +1,277 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+enum class HeaderLevel { SUBJECT, UNIT, TOPIC, SET, SUBTOPIC }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PremiumSectionHeader(
+    title: String = "",
+    level: HeaderLevel = HeaderLevel.SUBJECT,
+    onBack: () -> Unit,
+    onNavigateToHome: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    rightAction: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .premiumTargetAnimation(
+                target = com.example.model.AnimatableTarget.TOP_APP_BAR_HEADER,
+                index = 0
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Navigation Action Buttons: Back (Previous screen) + Direct Home Shortcut
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // 1. Back Action: Return to immediately previous content screen
+            PremiumBackButton(onClick = onBack)
+
+            // 2. Direct Home Shortcut
+            if (onNavigateToHome != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(1.dp, Color(0xFFDBEAFE)),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .premiumPress(target = com.example.model.AnimatableTarget.BUTTONS_CTAS) {
+                            onNavigateToHome()
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Home,
+                            contentDescription = "Go to Home",
+                            tint = Color(0xFF2563EB),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (rightAction != null) {
+            rightAction()
+        }
+    }
+}
+
+/**
+ * High-contrast, clearly visible screen-level top-right "100% FREE" badge.
+ */
+@Composable
+fun ScreenFreeBadge(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF15803D),
+        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.92f)),
+        shadowElevation = 3.dp,
+        modifier = modifier.testTag("screen_top_right_free_badge")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.LockOpen,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = "100% FREE",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 11.5.sp,
+                letterSpacing = 0.4.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun StatBadge(
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    isCompact: Boolean = false
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .premiumTargetAnimation(
+                target = com.example.model.AnimatableTarget.STATISTICS_BADGES_COUNTERS,
+                index = 0
+            )
+            .background(Color(0xFFF8FAFC), RoundedCornerShape(if (isCompact) 8.dp else 12.dp))
+            .border(BorderStroke(1.dp, color.copy(alpha = 0.2f)), RoundedCornerShape(if (isCompact) 8.dp else 12.dp))
+            .padding(horizontal = if (isCompact) 4.dp else 8.dp, vertical = if (isCompact) 4.dp else 10.dp)
+    ) {
+        Text(
+            text = value,
+            style = if (isCompact) MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black) else MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+            color = color
+        )
+        if (!isCompact) {
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = if (isCompact) 9.sp else 11.sp),
+            color = Color(0xFF64748B)
+        )
+    }
+}
+
+@Composable
+fun ExactCardCountRow(
+    unitsCount: Int = 0,
+    topicsCount: Int = 0,
+    subtopicsCount: Int = 0,
+    mcqsCount: Int = 0,
+    level: HeaderLevel, // SUBJECT, UNIT, TOPIC
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (level == HeaderLevel.SUBJECT) {
+            ExactCardStatBox(
+                icon = Icons.Default.MenuBook,
+                label = "Units",
+                value = "$unitsCount",
+                color = Color(0xFF2563EB), // Blue
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (level == HeaderLevel.SUBJECT || level == HeaderLevel.UNIT) {
+            ExactCardStatBox(
+                icon = Icons.Default.Layers,
+                label = "Topics",
+                value = "$topicsCount",
+                color = Color(0xFF7C3AED), // Purple
+                modifier = Modifier.weight(1f)
+            )
+        }
+        ExactCardStatBox(
+            icon = Icons.Default.Category,
+            label = "Subtopics",
+            value = "$subtopicsCount",
+            color = com.example.ui.theme.EntityColorScheme.Tests.border,
+            modifier = Modifier.weight(1f)
+        )
+        ExactCardStatBox(
+            icon = Icons.Default.Quiz,
+            label = "MCQs",
+            value = "$mcqsCount",
+            color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+            customIconContent = {
+                PremiumMcqSheetIcon(
+                    tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                    modifier = Modifier.size(12.dp)
+                )
+            },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+fun ExactCardStatBox(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    customIconContent: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color.White.copy(alpha = 0.95f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
+        shadowElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (customIconContent != null) {
+                    customIconContent()
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    ),
+                    color = color
+                )
+            }
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 8.5.sp
+                ),
+                color = color.copy(alpha = 0.9f)
+            )
+        }
+    }
+}
+

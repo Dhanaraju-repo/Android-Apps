@@ -1,0 +1,266 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.SampleData
+import com.example.ui.theme.EntityColorPalette
+import com.example.ui.theme.EntityColorScheme
+
+/**
+ * Renders ONLY the admin-uploaded image with zero overlaid text, titles, or badges.
+ */
+@Composable
+fun UploadedEntityImageOnly(
+    imageUrl: String?,
+    contentDescription: String,
+    cacheBustKey: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val rev = SampleData.subjectUpdateRevision.intValue
+    AppFhdImage(
+        imageUrl = imageUrl,
+        imageRes = null,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = contentScale,
+        cacheBustKey = "${cacheBustKey}_${rev}_${imageUrl.orEmpty().hashCode()}"
+    )
+}
+
+/**
+ * Renders the exact Subject Dashboard premium gradient color design and visual style
+ * for Subject, Unit, and Topic containers when no uploaded image is present.
+ */
+@Composable
+fun UniqueSolidEntityContainer(
+    entityId: String,
+    entityName: String,
+    modifier: Modifier = Modifier
+) {
+    val subjectPalette = EntityColorScheme.Subjects
+    val gradientBrush = remember {
+        Brush.horizontalGradient(
+            colors = listOf(
+                subjectPalette.gradientEnd,
+                subjectPalette.primary,
+                subjectPalette.gradientStart
+            )
+        )
+    }
+    Box(
+        modifier = modifier.background(gradientBrush)
+    )
+}
+
+/**
+ * Small non-text icon indicator in the top-right corner of uploaded-image cards
+ * so no text overlays uploaded images. Download icons are intentionally hidden.
+ */
+@Composable
+fun UploadedImageCornerActionIcon(
+    isLocked: Boolean,
+    isDownloaded: Boolean,
+    onDownloadClick: (() -> Unit)? = null,
+    downloadContentDescription: String = "Download",
+    modifier: Modifier = Modifier
+) {
+    if (isLocked) {
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFF0F172A).copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            modifier = modifier.size(30.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "Locked",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Retained signature for backwards compatibility; Download icon is intentionally removed
+ * across the app while loaded content remains automatically cached for offline reading.
+ */
+@Composable
+fun PremiumEntityDownloadButton(
+    isDownloaded: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    accentColor: Color = EntityColorScheme.Subjects.ink,
+    borderColor: Color = EntityColorScheme.Subjects.primary.copy(alpha = 0.45f),
+    modifier: Modifier = Modifier
+) {
+    // Download icon intentionally omitted per UI specification.
+}
+
+data class CompactDashboardStat(
+    val label: String,
+    val value: String,
+    val color: Color,
+    val icon: ImageVector? = null,
+    val isMcq: Boolean = false
+)
+
+/**
+ * Uniform, equal-dimension dashboard header (~20% enlarged to 104.dp)
+ * for Subject, Unit, Topic, and Practice Set screens.
+ */
+@Composable
+fun CompactEntityDashboardCard(
+    title: String,
+    subtitle: String? = null,
+    palette: EntityColorPalette,
+    borderColor: Color,
+    cornerRadiusDp: Int = 16,
+    borderThicknessDp: Float = 2f,
+    stats: List<CompactDashboardStat>,
+    dashboardTestTag: String,
+    isDownloaded: Boolean = false,
+    downloadContentDescription: String? = null,
+    onDownloadClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(cornerRadiusDp.coerceIn(10, 24).dp)
+    val effectiveBorder = borderThicknessDp.coerceAtLeast(1.5f).dp
+    val gradientBrush = remember(palette) {
+        Brush.horizontalGradient(
+            colors = listOf(palette.gradientEnd, palette.primary, palette.gradientStart)
+        )
+    }
+
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(effectiveBorder, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(104.dp)
+            .testTag(dashboardTestTag)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .background(gradientBrush)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (stats.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        stats.forEach { stat ->
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = Color.White.copy(alpha = 0.95f),
+                                border = BorderStroke(1.dp, stat.color.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (stat.isMcq) {
+                                        PremiumMcqSheetIcon(
+                                            tint = stat.color,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = stat.icon ?: when {
+                                                stat.label.contains("Unit", ignoreCase = true) -> Icons.Default.MenuBook
+                                                stat.label.contains("Topic", ignoreCase = true) -> Icons.Default.Layers
+                                                else -> Icons.Default.Category
+                                            },
+                                            contentDescription = null,
+                                            tint = stat.color,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${stat.value} ${stat.label}",
+                                        color = stat.color,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

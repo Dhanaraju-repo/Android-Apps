@@ -1,0 +1,5307 @@
+package com.example.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.example.R
+import com.example.db.AppDatabase
+import com.example.db.toDomain
+import com.example.db.toEntity
+import com.example.model.*
+import com.example.repository.toDomainQuestion
+import com.example.repository.toEntity
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import com.google.firebase.auth.FirebaseAuth
+
+
+/**
+ * Multi-App Competitive Exam Platform Data Core
+ * Real-Data Architecture (No hardcoded demo/dummy content)
+ */
+object SampleData {
+
+    // =========================================================================
+    // 1. MULTI-APP TENANT CONFIGURATIONS
+    // =========================================================================
+
+    private val initialAppsList = listOf(
+        AppTenantModel(
+            id = "andhra-pradesh-appsc-group-2",
+            name = "APPSC Group 2",
+            shortName = "APPSC Group 2",
+            category = "ANDHRA PRADESH",
+            examName = "APPSC Group 2",
+            description = "Unified syllabus MCQs & Practice Arena for APPSC Group 2 Prelims and Mains (Telugu + English).",
+            status = AppStatus.ACTIVE,
+            primaryLanguage = "Telugu",
+            allowedLanguages = listOf("Telugu", "English"),
+            medium = "Telugu + English",
+            languageCode = "te",
+            supportedLanguages = listOf("te", "en"),
+            legacyAppIds = listOf("appsc-group2", "andhra-pradesh-appsc-group-2-en", "andhra-pradesh-appsc-group-2-te"),
+            region = "ANDHRA PRADESH",
+            primaryColorHex = 0xFF7C3AED,
+            secondaryColorHex = 0xFF6D28D9,
+            packageName = "com.independent.examapps.andhrapradesh.appscgroup2",
+            featuresEnabled = listOf("MCQs", "Current Affairs", "Interactive CA Sets", "Posters", "Subscriptions", "Daily Quiz", "Mock Tests")
+        ),
+        AppTenantModel(
+            id = "andhra-pradesh-appsc-group-1",
+            name = "APPSC Group 1",
+            shortName = "APPSC Group 1",
+            category = "ANDHRA PRADESH",
+            examName = "APPSC Group 1",
+            description = "Unified State Administrative Services Prelims & Mains (Telugu + English).",
+            status = AppStatus.ACTIVE,
+            primaryLanguage = "Telugu",
+            allowedLanguages = listOf("Telugu", "English"),
+            medium = "Telugu + English",
+            languageCode = "te",
+            supportedLanguages = listOf("te", "en"),
+            legacyAppIds = listOf("appsc-group1", "andhra-pradesh-appsc-group-1-en", "andhra-pradesh-appsc-group-1-te"),
+            region = "ANDHRA PRADESH",
+            primaryColorHex = 0xFF7C3AED,
+            secondaryColorHex = 0xFF6D28D9,
+            packageName = "com.independent.examapps.andhrapradesh.appscgroup1",
+            featuresEnabled = listOf("MCQs", "Current Affairs", "Interactive CA Sets", "Posters", "Subscriptions", "Daily Quiz", "Mock Tests")
+        ),
+        AppTenantModel(
+            id = "andhra-pradesh-ap-dsc",
+            name = "AP DSC",
+            shortName = "AP DSC",
+            category = "ANDHRA PRADESH",
+            examName = "AP DSC",
+            description = "Unified DSC Teacher Recruitment with Child Development, Math, Science & Methodology (Telugu + English).",
+            status = AppStatus.ACTIVE,
+            primaryLanguage = "Telugu",
+            allowedLanguages = listOf("Telugu", "English"),
+            medium = "Telugu + English",
+            languageCode = "te",
+            supportedLanguages = listOf("te", "en"),
+            legacyAppIds = listOf("ap-dsc", "andhra-pradesh-ap-dsc-en", "andhra-pradesh-ap-dsc-te"),
+            region = "ANDHRA PRADESH",
+            primaryColorHex = 0xFF059669,
+            secondaryColorHex = 0xFF047857,
+            packageName = "com.independent.examapps.andhrapradesh.apdsc",
+            featuresEnabled = listOf("MCQs", "Current Affairs", "Interactive CA Sets", "Posters", "Subscriptions", "Daily Quiz", "Mock Tests")
+        ),
+        AppTenantModel(
+            id = "andhra-pradesh-ap-tet",
+            name = "AP TET",
+            shortName = "AP TET",
+            category = "ANDHRA PRADESH",
+            examName = "AP TET",
+            description = "Unified TET practice question bank with pedagogy, language fundamentals & scoring mocks (Telugu + English).",
+            status = AppStatus.ACTIVE,
+            primaryLanguage = "Telugu",
+            allowedLanguages = listOf("Telugu", "English"),
+            medium = "Telugu + English",
+            languageCode = "te",
+            supportedLanguages = listOf("te", "en"),
+            legacyAppIds = listOf("ap-tet", "andhra-pradesh-ap-tet-en", "andhra-pradesh-ap-tet-te"),
+            region = "ANDHRA PRADESH",
+            primaryColorHex = 0xFFD97706,
+            secondaryColorHex = 0xFFB45309,
+            packageName = "com.independent.examapps.andhrapradesh.aptet",
+            featuresEnabled = listOf("MCQs", "Current Affairs", "Interactive CA Sets", "Posters", "Subscriptions", "Daily Quiz", "Mock Tests")
+        )
+    )
+
+    private val sharedGson = com.google.gson.Gson()
+
+    val appsListState = mutableStateListOf<AppTenantModel>().apply {
+        val seenIds = HashSet<String>(com.example.data.ExamAppsData.allExams.size * 2)
+        val batchList = ArrayList<AppTenantModel>(com.example.data.ExamAppsData.allExams.size)
+        for (newApp in com.example.data.ExamAppsData.allExams) {
+            if (seenIds.add(newApp.id)) {
+                val cleanMedium = com.example.util.MediumStandardizer.standardizeLanguageName(newApp.medium)
+                val cleanName = com.example.util.MediumStandardizer.standardizeAppName(newApp.name, cleanMedium, newApp.languageCode)
+                batchList.add(
+                    newApp.copy(
+                        name = cleanName,
+                        examName = cleanName,
+                        shortName = cleanName,
+                        medium = cleanMedium,
+                        primaryLanguage = cleanMedium,
+                        allowedLanguages = com.example.util.MediumStandardizer.standardizeLanguageList(newApp.allowedLanguages),
+                        description = com.example.util.MediumStandardizer.standardizeAppName(newApp.description, cleanMedium, newApp.languageCode)
+                    )
+                )
+            }
+        }
+        addAll(batchList)
+    }
+
+    /**
+     * Standardizes all medium/language names across all apps in the platform,
+     * stripping any "Medium" suffix and ensuring only the language name alone is retained.
+     */
+    fun standardizeAllMediumNames() {
+        val updated = appsListState.map { app ->
+            val cleanMedium = com.example.util.MediumStandardizer.standardizeLanguageName(app.medium)
+            val cleanName = com.example.util.MediumStandardizer.standardizeAppName(app.name, cleanMedium, app.languageCode)
+            app.copy(
+                name = cleanName,
+                examName = cleanName,
+                shortName = cleanName,
+                medium = cleanMedium,
+                primaryLanguage = cleanMedium,
+                allowedLanguages = com.example.util.MediumStandardizer.standardizeLanguageList(app.allowedLanguages),
+                description = com.example.util.MediumStandardizer.standardizeAppName(app.description, cleanMedium, app.languageCode)
+            )
+        }
+        appsListState.clear()
+        appsListState.addAll(updated)
+    }
+
+    val auditLogsState = mutableStateListOf<AppAuditLogModel>()
+
+    fun logAction(adminId: String, adminName: String, action: String, appId: String, appName: String, details: String? = null) {
+        auditLogsState.add(0, AppAuditLogModel(
+            adminId = adminId,
+            adminName = adminName,
+            action = action,
+            appId = appId,
+            appName = appName,
+            details = details
+        ))
+    }
+
+    val questionReportsState = mutableStateListOf<QuestionReportModel>()
+
+    // Global App Configuration & App Overrides State
+    val globalConfigState = mutableStateOf(GlobalAppConfigSystem())
+
+    fun updateGlobalConfig(newConfig: GlobalAppConfigSystem) {
+        globalConfigState.value = newConfig
+    }
+
+    fun setAppConfigOverride(override: AppSpecificConfigOverride) {
+        val current = globalConfigState.value
+        val updatedMap = current.overrides.toMutableMap()
+        updatedMap[override.appId] = override
+        globalConfigState.value = current.copy(overrides = updatedMap)
+    }
+
+    fun removeAppConfigOverride(appId: String) {
+        val current = globalConfigState.value
+        val updatedMap = current.overrides.toMutableMap()
+        updatedMap.remove(appId)
+        globalConfigState.value = current.copy(overrides = updatedMap)
+    }
+
+    private fun getInitialFlavorTenantId(): String {
+        return try {
+            val tid = com.example.BuildConfig.TENANT_ID
+            val appId = com.example.BuildConfig.APP_ID
+            val pkg = com.example.BuildConfig.APPLICATION_ID
+            when {
+                tid.isNotBlank() && tid != "tenant_default" && tid != "appsc-group2" -> com.example.util.TenantAuthManager.normalizeInternalAppId(tid)
+                appId.isNotBlank() && appId != "com.aistudio.syllabus.groups" && appId != "appsc-group2" -> com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+                else -> com.example.data.ExamAppsData.allExams.find {
+                    it.packageName.equals(pkg, ignoreCase = true)
+                }?.id ?: "andhra-pradesh-appsc-group-2"
+            }
+        } catch (_: Exception) {
+            "andhra-pradesh-appsc-group-2"
+        }
+    }
+
+    // Active App ID
+    val currentActiveAppId = mutableStateOf(getInitialFlavorTenantId())
+
+    // Dynamic Card Background Colors (Configurable via Admin Panel)
+    val setsCardBgColorState = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFFFFC000)) // Amber Gold Default
+    val subtopicsCardBgColorState = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.graphics.Color(0xFFFFC000)) // Matches Sets Cards Amber Gold Default
+
+    // Exact Premium Top Bar Config (Configurable via Admin Panel)
+    val topBarConfigState = mutableStateOf(TopBarConfig())
+    val appTopBarConfigsState = androidx.compose.runtime.mutableStateMapOf<String, TopBarConfig>()
+
+    val loginHeaderConfigState = mutableStateOf(LoginHeaderConfigModel())
+    val appLoginHeaderConfigsState = androidx.compose.runtime.mutableStateMapOf<String, LoginHeaderConfigModel>()
+
+    fun getTopBarConfigForApp(appId: String = currentActiveAppId.value): TopBarConfig {
+        appTopBarConfigsState[appId]?.let { return it }
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        appTopBarConfigsState[normalizedId]?.let { return it }
+        val globalCfg = topBarConfigState.value
+        val binding = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId)
+        val targetApp = appsListState.find { it.id == normalizedId || it.id == appId }
+        val appDisplayName = targetApp?.name?.takeIf { it.isNotBlank() }
+            ?: binding.appName.ifBlank { "Exam Prep" }
+        val appMedium = targetApp?.medium?.takeIf { it.isNotBlank() }
+            ?: binding.medium.ifBlank { "English" }
+        val isCustomGlobalTitle = globalCfg.targetScope == "ALL" &&
+            globalCfg.title.isNotBlank() &&
+            !globalCfg.title.equals("APPSC GROUP-2", ignoreCase = true)
+        val isCustomGlobalSubtitle = globalCfg.targetScope == "ALL" &&
+            globalCfg.subtitle.isNotBlank() &&
+            !globalCfg.subtitle.equals("EXECUTIVE & NON - EXECUTIVE", ignoreCase = true)
+        val resolvedTitle = if (isCustomGlobalTitle) globalCfg.title else appDisplayName
+        val resolvedSubtitle = if (isCustomGlobalSubtitle) {
+            globalCfg.subtitle
+        } else {
+            "${appMedium.uppercase()} • PREPARATION PORTAL"
+        }
+        return globalCfg.copy(
+            title = resolvedTitle,
+            subtitle = resolvedSubtitle
+        )
+    }
+
+    fun updateTopBarConfig(
+        config: TopBarConfig,
+        scope: TargetScopeType = when (config.targetScope) {
+            "ALL" -> TargetScopeType.ALL_APPS
+            "SELECTED" -> TargetScopeType.SELECT_APPS
+            else -> TargetScopeType.SINGLE_APP
+        },
+        selectedAppIds: List<String> = config.selectedAppIds
+    ) {
+        val normalizedTargets = selectedAppIds
+            .map { com.example.util.TenantAuthManager.normalizeInternalAppId(it) }
+            .distinct()
+        val activeNormalized = com.example.util.TenantAuthManager.normalizeInternalAppId(currentActiveAppId.value)
+        val normalizedConfig = config.copy(
+            targetScope = when (scope) {
+                TargetScopeType.ALL_APPS -> "ALL"
+                TargetScopeType.SELECT_APPS -> "SELECTED"
+                TargetScopeType.SINGLE_APP -> "CURRENT"
+            },
+            selectedAppIds = normalizedTargets
+        )
+
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                topBarConfigState.value = normalizedConfig
+                appsListState.forEach { app ->
+                    val cleanId = com.example.util.TenantAuthManager.normalizeInternalAppId(app.id)
+                    appTopBarConfigsState[cleanId] = normalizedConfig
+                    appTopBarConfigsState[app.id] = normalizedConfig
+                }
+            }
+            TargetScopeType.SELECT_APPS -> {
+                normalizedTargets.forEach { targetId ->
+                    appTopBarConfigsState[targetId] = normalizedConfig
+                }
+                if (normalizedTargets.contains(activeNormalized)) {
+                    topBarConfigState.value = normalizedConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                val targetId = normalizedTargets.firstOrNull() ?: activeNormalized
+                appTopBarConfigsState[targetId] = normalizedConfig
+                if (targetId == activeNormalized) {
+                    topBarConfigState.value = normalizedConfig
+                }
+            }
+        }
+    }
+
+    fun resetTopBarConfig(
+        scope: TargetScopeType = TargetScopeType.SINGLE_APP,
+        targetAppId: String = currentActiveAppId.value,
+        selectedAppIds: List<String> = emptyList()
+    ) {
+        val defaultConfig = TopBarConfig()
+        val activeNormalized = com.example.util.TenantAuthManager.normalizeInternalAppId(currentActiveAppId.value)
+        val normalizedTarget = com.example.util.TenantAuthManager.normalizeInternalAppId(targetAppId)
+        val normalizedSelected = selectedAppIds.map { com.example.util.TenantAuthManager.normalizeInternalAppId(it) }.distinct()
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                topBarConfigState.value = defaultConfig
+                appTopBarConfigsState.clear()
+            }
+            TargetScopeType.SELECT_APPS -> {
+                normalizedSelected.forEach { id ->
+                    appTopBarConfigsState.remove(id)
+                }
+                if (normalizedSelected.contains(activeNormalized)) {
+                    topBarConfigState.value = defaultConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                appTopBarConfigsState.remove(targetAppId)
+                appTopBarConfigsState.remove(normalizedTarget)
+                if (normalizedTarget == activeNormalized) {
+                    topBarConfigState.value = defaultConfig
+                }
+            }
+        }
+    }
+
+    fun getLoginHeaderConfigForApp(appId: String = currentActiveAppId.value): LoginHeaderConfigModel {
+        appLoginHeaderConfigsState[appId]?.let { return it }
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        appLoginHeaderConfigsState[normalizedId]?.let { return it }
+        val globalCfg = loginHeaderConfigState.value
+        val binding = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId)
+        val targetApp = appsListState.find { it.id == normalizedId || it.id == appId }
+        val appDisplayName = targetApp?.name?.takeIf { it.isNotBlank() }
+            ?: binding.appName.ifBlank { "Exam Prep" }
+        val appMedium = targetApp?.medium?.takeIf { it.isNotBlank() }
+            ?: binding.medium.ifBlank { "English" }
+        val isCustomGlobalTitle = globalCfg.targetScope == "ALL" &&
+            globalCfg.cardTitle.isNotBlank() &&
+            !globalCfg.cardTitle.equals("APPSC Group-2", ignoreCase = true)
+        val isCustomGlobalSubtitle = globalCfg.targetScope == "ALL" &&
+            globalCfg.cardSubtitle.isNotBlank() &&
+            !globalCfg.cardSubtitle.equals("APPSC Group-2 Preparation Portal", ignoreCase = true)
+        val resolvedTitle = if (isCustomGlobalTitle) globalCfg.cardTitle else appDisplayName
+        val resolvedSubtitle = if (isCustomGlobalSubtitle) {
+            globalCfg.cardSubtitle
+        } else {
+            "$resolvedTitle Preparation Portal ($appMedium)"
+        }
+        return globalCfg.copy(
+            cardTitle = resolvedTitle,
+            cardSubtitle = resolvedSubtitle
+        )
+    }
+
+    fun updateLoginHeaderConfig(
+        config: LoginHeaderConfigModel,
+        scope: TargetScopeType = when (config.targetScope) {
+            "ALL" -> TargetScopeType.ALL_APPS
+            "SELECTED" -> TargetScopeType.SELECT_APPS
+            else -> TargetScopeType.SINGLE_APP
+        },
+        selectedAppIds: List<String> = config.selectedAppIds
+    ) {
+        val normalizedTargets = selectedAppIds
+            .map { com.example.util.TenantAuthManager.normalizeInternalAppId(it) }
+            .distinct()
+        val activeNormalized = com.example.util.TenantAuthManager.normalizeInternalAppId(currentActiveAppId.value)
+        val normalizedConfig = config.copy(
+            targetScope = when (scope) {
+                TargetScopeType.ALL_APPS -> "ALL"
+                TargetScopeType.SELECT_APPS -> "SELECTED"
+                TargetScopeType.SINGLE_APP -> "CURRENT"
+            },
+            selectedAppIds = normalizedTargets
+        )
+
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                loginHeaderConfigState.value = normalizedConfig
+                appsListState.forEach { app ->
+                    val cleanId = com.example.util.TenantAuthManager.normalizeInternalAppId(app.id)
+                    appLoginHeaderConfigsState[cleanId] = normalizedConfig
+                    appLoginHeaderConfigsState[app.id] = normalizedConfig
+                }
+            }
+            TargetScopeType.SELECT_APPS -> {
+                normalizedTargets.forEach { targetId ->
+                    appLoginHeaderConfigsState[targetId] = normalizedConfig
+                }
+                if (normalizedTargets.contains(activeNormalized)) {
+                    loginHeaderConfigState.value = normalizedConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                val targetId = normalizedTargets.firstOrNull() ?: activeNormalized
+                appLoginHeaderConfigsState[targetId] = normalizedConfig
+                if (targetId == activeNormalized) {
+                    loginHeaderConfigState.value = normalizedConfig
+                }
+            }
+        }
+    }
+
+    fun resetLoginHeaderConfig(
+        scope: TargetScopeType = TargetScopeType.SINGLE_APP,
+        targetAppId: String = currentActiveAppId.value,
+        selectedAppIds: List<String> = emptyList()
+    ) {
+        val defaultConfig = LoginHeaderConfigModel()
+        val activeNormalized = com.example.util.TenantAuthManager.normalizeInternalAppId(currentActiveAppId.value)
+        val normalizedTarget = com.example.util.TenantAuthManager.normalizeInternalAppId(targetAppId)
+        val normalizedSelected = selectedAppIds.map { com.example.util.TenantAuthManager.normalizeInternalAppId(it) }.distinct()
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                loginHeaderConfigState.value = defaultConfig
+                appLoginHeaderConfigsState.clear()
+            }
+            TargetScopeType.SELECT_APPS -> {
+                normalizedSelected.forEach { id ->
+                    appLoginHeaderConfigsState.remove(id)
+                }
+                if (normalizedSelected.contains(activeNormalized)) {
+                    loginHeaderConfigState.value = defaultConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                appLoginHeaderConfigsState.remove(targetAppId)
+                appLoginHeaderConfigsState.remove(normalizedTarget)
+                if (normalizedTarget == activeNormalized) {
+                    loginHeaderConfigState.value = defaultConfig
+                }
+            }
+        }
+    }
+
+    val dynamicThemeConfigState = mutableStateOf(DynamicThemeConfigModel())
+    val appDynamicThemeConfigsState = androidx.compose.runtime.mutableStateMapOf<String, DynamicThemeConfigModel>()
+
+    fun getDynamicThemeConfigForApp(
+        appId: String = currentActiveAppId.value,
+        includePersonalOverrides: Boolean = true
+    ): DynamicThemeConfigModel {
+        val config = appDynamicThemeConfigsState[appId]
+            ?: appDynamicThemeConfigsState["global"]
+            ?: DynamicThemeConfigModel(appId = appId)
+        return if (includePersonalOverrides) {
+            com.example.util.UserPersonalSettingsManager.applyPersonalThemeColorOverrides(config, appId)
+        } else {
+            config
+        }
+    }
+
+    fun updateDynamicThemeConfig(
+        config: DynamicThemeConfigModel,
+        scope: TargetScopeType = when (config.targetScope) {
+            "ALL" -> TargetScopeType.ALL_APPS
+            "SELECTED" -> TargetScopeType.SELECT_APPS
+            else -> TargetScopeType.SINGLE_APP
+        },
+        selectedAppIds: List<String> = config.selectedAppIds
+    ) {
+        val normalizedConfig = config.copy(
+            targetScope = when (scope) {
+                TargetScopeType.ALL_APPS -> "ALL"
+                TargetScopeType.SELECT_APPS -> "SELECTED"
+                TargetScopeType.SINGLE_APP -> "CURRENT"
+            },
+            selectedAppIds = selectedAppIds
+        )
+
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                dynamicThemeConfigState.value = normalizedConfig
+                appDynamicThemeConfigsState["global"] = normalizedConfig.copy(appId = "global")
+                appsListState.forEach { app ->
+                    appDynamicThemeConfigsState[app.id] = normalizedConfig.copy(appId = app.id)
+                }
+            }
+            TargetScopeType.SELECT_APPS -> {
+                selectedAppIds.forEach { targetId ->
+                    appDynamicThemeConfigsState[targetId] = normalizedConfig.copy(appId = targetId)
+                }
+                if (selectedAppIds.contains(currentActiveAppId.value)) {
+                    dynamicThemeConfigState.value = normalizedConfig.copy(appId = currentActiveAppId.value)
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                val targetId = selectedAppIds.firstOrNull() ?: currentActiveAppId.value
+                appDynamicThemeConfigsState[targetId] = normalizedConfig.copy(appId = targetId)
+                if (targetId == currentActiveAppId.value) {
+                    dynamicThemeConfigState.value = normalizedConfig.copy(appId = targetId)
+                }
+            }
+        }
+
+        if (scope == TargetScopeType.ALL_APPS ||
+            selectedAppIds.contains(currentActiveAppId.value) ||
+            (scope == TargetScopeType.SINGLE_APP && selectedAppIds.isEmpty())
+        ) {
+            setsCardBgColorState.value = com.example.model.parseHexColor(
+                normalizedConfig.setsBgColorHex,
+                androidx.compose.ui.graphics.Color(0xFFFFC000)
+            )
+            subtopicsCardBgColorState.value = com.example.model.parseHexColor(
+                normalizedConfig.subtopicsBgColorHex,
+                androidx.compose.ui.graphics.Color(0xFFFFC000)
+            )
+        }
+        appContext?.let { persistThemeAppearanceLocalCache(it) }
+    }
+
+    fun persistThemeAppearanceLocalCache(context: android.content.Context) {
+        try {
+            val activeId = currentActiveAppId.value
+            val border = getCardBorderConfigForApp(activeId)
+            val theme = getDynamicThemeConfigForApp(activeId)
+            val prefs = context.applicationContext.getSharedPreferences(
+                "theme_appearance_local_cache",
+                android.content.Context.MODE_PRIVATE
+            )
+            prefs.edit().apply {
+                putLong("top_border_long", border.topBorderColorHex)
+                putLong("other_border_long", border.otherBorderColorHex)
+                putInt("top_border_width", border.topBorderWidthDp)
+                putInt("other_border_width", border.otherBorderWidthDp)
+                putInt("corner_radius", border.cornerRadiusDp)
+                putString("sets_bg_hex", theme.setsBgColorHex)
+                putString("subtopics_bg_hex", theme.subtopicsBgColorHex)
+                putString("target_scope", theme.targetScope)
+                putString("selected_app_ids_csv", theme.selectedAppIds.joinToString(","))
+                putString("card_border_json", sharedGson.toJson(border))
+                putString("dynamic_theme_json", sharedGson.toJson(theme))
+                apply()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("SampleData", "Failed to persist theme_appearance_local_cache: ${e.message}")
+        }
+    }
+
+    fun resetDynamicThemeConfig(appId: String = currentActiveAppId.value, resetAll: Boolean = false) {
+        val defaults = DynamicThemeConfigModel(appId = appId)
+        if (resetAll) {
+            appDynamicThemeConfigsState.clear()
+        } else {
+            appDynamicThemeConfigsState.remove(appId)
+        }
+        if (appId == currentActiveAppId.value || resetAll) {
+            dynamicThemeConfigState.value = defaults
+            setsCardBgColorState.value = com.example.model.parseHexColor(
+                defaults.setsBgColorHex,
+                androidx.compose.ui.graphics.Color(0xFFFFC000)
+            )
+            subtopicsCardBgColorState.value = com.example.model.parseHexColor(
+                defaults.subtopicsBgColorHex,
+                androidx.compose.ui.graphics.Color(0xFFFFC000)
+            )
+        }
+    }
+
+    // Live Content Dashboard Config (Configurable via Admin Panel)
+    val liveDashboardConfigState = mutableStateOf(LiveDashboardConfig())
+    val appLiveDashboardConfigsState = androidx.compose.runtime.mutableStateMapOf<String, LiveDashboardConfig>()
+
+    fun getLiveDashboardConfigForApp(appId: String = currentActiveAppId.value): LiveDashboardConfig {
+        return appLiveDashboardConfigsState[appId]
+            ?: appLiveDashboardConfigsState["ALL"]
+            ?: liveDashboardConfigState.value
+    }
+
+    fun updateLiveDashboardConfig(config: LiveDashboardConfig, targetAppIds: List<String> = config.targetAppIds) {
+        liveDashboardConfigState.value = config
+        if (targetAppIds.isEmpty() || targetAppIds.contains("ALL")) {
+            appLiveDashboardConfigsState["ALL"] = config
+            appLiveDashboardConfigsState[currentActiveAppId.value] = config
+        } else {
+            targetAppIds.forEach { id ->
+                appLiveDashboardConfigsState[id] = config
+            }
+        }
+    }
+
+    fun resetLiveDashboardConfig(appId: String = currentActiveAppId.value) {
+        val defaults = LiveDashboardConfig(targetAppIds = listOf(appId))
+        appLiveDashboardConfigsState[appId] = defaults
+        appLiveDashboardConfigsState["ALL"] = defaults
+        liveDashboardConfigState.value = defaults
+    }
+
+    // Global Broadcast Notice / Announcements (Configured & Synchronized via Admin Panel)
+    val broadcastNoticeState = mutableStateOf("")
+
+    // Card Border & Styling Config (Configurable via Admin Panel)
+    val cardBorderConfigState = mutableStateOf(CardBorderConfig())
+
+    // Monthly Current Affairs Card Appearance Config (Configurable via Admin Panel)
+    val monthlyCaAppearanceConfigState = mutableStateOf(MonthlyCaCardAppearanceConfig())
+    val appMonthlyCaAppearanceConfigsState = androidx.compose.runtime.mutableStateMapOf<String, MonthlyCaCardAppearanceConfig>()
+
+    fun getMonthlyCaAppearanceConfigForApp(appId: String = currentActiveAppId.value): MonthlyCaCardAppearanceConfig {
+        return appMonthlyCaAppearanceConfigsState[appId] ?: monthlyCaAppearanceConfigState.value
+    }
+
+    fun updateMonthlyCaAppearanceConfig(
+        config: MonthlyCaCardAppearanceConfig,
+        targetAppIds: List<String> = when (config.targetScope) {
+            "ALL" -> appsListState.map { it.id }.ifEmpty { listOf(currentActiveAppId.value) }
+            "SELECTED" -> config.selectedAppIds.ifEmpty { listOf(currentActiveAppId.value) }
+            else -> listOf(currentActiveAppId.value)
+        }
+    ) {
+        targetAppIds.forEach { appId -> appMonthlyCaAppearanceConfigsState[appId] = config }
+        if (targetAppIds.contains(currentActiveAppId.value) || config.targetScope == "ALL") {
+            monthlyCaAppearanceConfigState.value = config
+        }
+    }
+
+    fun resetMonthlyCaAppearanceConfig(appId: String = currentActiveAppId.value) {
+        val defaultConfig = MonthlyCaCardAppearanceConfig()
+        appMonthlyCaAppearanceConfigsState[appId] = defaultConfig
+        if (appId == currentActiveAppId.value) {
+            monthlyCaAppearanceConfigState.value = defaultConfig
+        }
+    }
+
+    // Per-App Strictly Isolated PDF Card Appearance Configs (NEVER shared or overridden globally)
+    val appPdfCardAppearanceConfigsState = androidx.compose.runtime.mutableStateMapOf<String, com.example.model.PdfCardAppearanceConfig>()
+
+    fun getPdfCardAppearanceConfigForApp(appId: String = currentActiveAppId.value): com.example.model.PdfCardAppearanceConfig {
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val tenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId).firebaseAuthTenantId
+        val existing = appPdfCardAppearanceConfigsState[normalizedId]
+        return if (existing != null &&
+            existing.appId.equals(normalizedId, ignoreCase = true) &&
+            (tenantId.isBlank() || existing.tenantId.equals(tenantId, ignoreCase = true))
+        ) {
+            existing
+        } else {
+            com.example.model.PdfCardAppearanceConfig.defaultForApp(normalizedId, tenantId)
+        }
+    }
+
+    fun applyPdfCardAppearanceConfigFromSync(config: com.example.model.PdfCardAppearanceConfig) {
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(config.appId)
+        val expectedTenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId).firebaseAuthTenantId
+        val validated = com.example.model.PdfCardDesignAuthGuard.validateAppAndTenantMatch(
+            expectedAppId = normalizedId,
+            expectedTenantId = expectedTenantId,
+            config = config
+        )
+        validated.onSuccess { cleanConfig ->
+            appPdfCardAppearanceConfigsState[normalizedId] = cleanConfig
+        }
+    }
+
+    fun updatePdfCardAppearanceConfigForApp(
+        appId: String,
+        config: com.example.model.PdfCardAppearanceConfig,
+        context: android.content.Context? = appContext,
+        onSuccess: () -> Unit = {},
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (!com.example.model.PdfCardDesignAuthGuard.isAuthorizedAdmin(context)) {
+            onFailure(SecurityException("Only the authenticated Single Administrator can modify PDF card design settings."))
+            return
+        }
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val expectedTenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId).firebaseAuthTenantId
+        val validation = com.example.model.PdfCardDesignAuthGuard.validateAppAndTenantMatch(
+            expectedAppId = normalizedId,
+            expectedTenantId = expectedTenantId,
+            config = config.copy(appId = normalizedId, tenantId = expectedTenantId)
+        )
+        validation.onFailure { err ->
+            onFailure(Exception(err.message ?: "App/Tenant validation failed", err))
+            return
+        }
+        val adminEmail = context?.let { com.example.util.AdminSessionManager.getAdminEmail(it) }.orEmpty()
+        val stamped = validation.getOrThrow().copy(
+            updatedByAdminEmail = adminEmail,
+            updatedAt = System.currentTimeMillis()
+        )
+        appPdfCardAppearanceConfigsState[normalizedId] = stamped
+        com.example.util.FirebaseSyncManager.syncPdfCardAppearanceToFirestore(
+            appId = normalizedId,
+            tenantId = expectedTenantId,
+            config = stamped,
+            context = context,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+    fun resetPdfCardAppearanceConfigForApp(
+        appId: String,
+        context: android.content.Context? = appContext,
+        onSuccess: () -> Unit = {},
+        onFailure: (Exception) -> Unit = {}
+    ) {
+        if (!com.example.model.PdfCardDesignAuthGuard.isAuthorizedAdmin(context)) {
+            onFailure(SecurityException("Only the authenticated Single Administrator can reset PDF card design settings."))
+            return
+        }
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val expectedTenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedId).firebaseAuthTenantId
+        val resetConfig = com.example.model.PdfCardAppearanceConfig.defaultForApp(normalizedId, expectedTenantId)
+        updatePdfCardAppearanceConfigForApp(
+            appId = normalizedId,
+            config = resetConfig,
+            context = context,
+            onSuccess = onSuccess,
+            onFailure = onFailure
+        )
+    }
+
+    // Left Navigation Drawer Config (Configurable via Admin Panel & Pixel Match)
+    val drawerConfigState = mutableStateOf(DrawerConfig())
+    val appDrawerConfigsState = androidx.compose.runtime.mutableStateMapOf<String, DrawerConfig>()
+
+    fun getDrawerConfigForApp(appId: String = currentActiveAppId.value): DrawerConfig {
+        val raw = appDrawerConfigsState[appId] ?: drawerConfigState.value
+        return raw.copy(items = raw.items.filter { it.id != "previous_year_papers" && it.id != "pyq" && it.id != "scientific_calculator" })
+    }
+
+    fun updateDrawerConfig(
+        config: DrawerConfig,
+        scope: TargetScopeType = when (config.targetScope) {
+            "ALL" -> TargetScopeType.ALL_APPS
+            "SELECTED" -> TargetScopeType.SELECT_APPS
+            else -> TargetScopeType.SINGLE_APP
+        },
+        selectedAppIds: List<String> = config.selectedAppIds
+    ) {
+        val normalizedConfig = config.copy(
+            targetScope = when (scope) {
+                TargetScopeType.ALL_APPS -> "ALL"
+                TargetScopeType.SELECT_APPS -> "SELECTED"
+                TargetScopeType.SINGLE_APP -> "CURRENT"
+            },
+            selectedAppIds = selectedAppIds
+        )
+
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                drawerConfigState.value = normalizedConfig
+                appsListState.forEach { app ->
+                    appDrawerConfigsState[app.id] = normalizedConfig
+                }
+            }
+            TargetScopeType.SELECT_APPS -> {
+                selectedAppIds.forEach { targetId ->
+                    appDrawerConfigsState[targetId] = normalizedConfig
+                }
+                if (selectedAppIds.contains(currentActiveAppId.value)) {
+                    drawerConfigState.value = normalizedConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                val targetId = selectedAppIds.firstOrNull() ?: currentActiveAppId.value
+                appDrawerConfigsState[targetId] = normalizedConfig
+                if (targetId == currentActiveAppId.value) {
+                    drawerConfigState.value = normalizedConfig
+                }
+            }
+        }
+    }
+
+    fun resetDrawerConfig(
+        scope: TargetScopeType = TargetScopeType.SINGLE_APP,
+        targetAppId: String = currentActiveAppId.value,
+        selectedAppIds: List<String> = emptyList()
+    ) {
+        val defaultConfig = DrawerConfig()
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                drawerConfigState.value = defaultConfig
+                appDrawerConfigsState.clear()
+            }
+            TargetScopeType.SELECT_APPS -> {
+                selectedAppIds.forEach { id ->
+                    appDrawerConfigsState.remove(id)
+                }
+                if (selectedAppIds.contains(currentActiveAppId.value)) {
+                    drawerConfigState.value = defaultConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                appDrawerConfigsState.remove(targetAppId)
+                if (targetAppId == currentActiveAppId.value) {
+                    drawerConfigState.value = defaultConfig
+                }
+            }
+        }
+    }
+
+    // Mock Test Generator Admin Configuration (Multi-App Supported)
+    val mockTestGeneratorConfigState = mutableStateOf(MockTestGeneratorAdminConfig())
+    val appMockTestGeneratorConfigsState = androidx.compose.runtime.mutableStateMapOf<String, MockTestGeneratorAdminConfig>()
+
+    fun getMockTestGeneratorConfigForApp(appId: String = currentActiveAppId.value): MockTestGeneratorAdminConfig {
+        return appMockTestGeneratorConfigsState[appId] ?: mockTestGeneratorConfigState.value
+    }
+
+    fun updateMockTestGeneratorConfig(
+        config: MockTestGeneratorAdminConfig,
+        scope: TargetScopeType = when (config.targetScope) {
+            "ALL" -> TargetScopeType.ALL_APPS
+            "SELECTED" -> TargetScopeType.SELECT_APPS
+            else -> TargetScopeType.SINGLE_APP
+        },
+        selectedAppIds: List<String> = config.selectedAppIds
+    ) {
+        val normalizedConfig = config.copy(
+            targetScope = when (scope) {
+                TargetScopeType.ALL_APPS -> "ALL"
+                TargetScopeType.SELECT_APPS -> "SELECTED"
+                TargetScopeType.SINGLE_APP -> "CURRENT"
+            },
+            selectedAppIds = selectedAppIds
+        )
+
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                mockTestGeneratorConfigState.value = normalizedConfig
+                appsListState.forEach { app ->
+                    appMockTestGeneratorConfigsState[app.id] = normalizedConfig
+                }
+            }
+            TargetScopeType.SELECT_APPS -> {
+                selectedAppIds.forEach { targetId ->
+                    appMockTestGeneratorConfigsState[targetId] = normalizedConfig
+                }
+                if (selectedAppIds.contains(currentActiveAppId.value)) {
+                    mockTestGeneratorConfigState.value = normalizedConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                val targetId = selectedAppIds.firstOrNull() ?: currentActiveAppId.value
+                appMockTestGeneratorConfigsState[targetId] = normalizedConfig
+                if (targetId == currentActiveAppId.value) {
+                    mockTestGeneratorConfigState.value = normalizedConfig
+                }
+            }
+        }
+    }
+
+    fun resetMockTestGeneratorConfig(
+        scope: TargetScopeType = TargetScopeType.SINGLE_APP,
+        targetAppId: String = currentActiveAppId.value,
+        selectedAppIds: List<String> = emptyList()
+    ) {
+        val defaultConfig = MockTestGeneratorAdminConfig()
+        when (scope) {
+            TargetScopeType.ALL_APPS -> {
+                mockTestGeneratorConfigState.value = defaultConfig
+                appMockTestGeneratorConfigsState.clear()
+            }
+            TargetScopeType.SELECT_APPS -> {
+                selectedAppIds.forEach { id ->
+                    appMockTestGeneratorConfigsState.remove(id)
+                }
+                if (selectedAppIds.contains(currentActiveAppId.value)) {
+                    mockTestGeneratorConfigState.value = defaultConfig
+                }
+            }
+            TargetScopeType.SINGLE_APP -> {
+                appMockTestGeneratorConfigsState.remove(targetAppId)
+                if (targetAppId == currentActiveAppId.value) {
+                    mockTestGeneratorConfigState.value = defaultConfig
+                }
+            }
+        }
+    }
+
+    val appCardBorderConfigsState = androidx.compose.runtime.mutableStateMapOf<String, CardBorderConfig>()
+
+    fun getCardBorderConfigForApp(appId: String = currentActiveAppId.value): CardBorderConfig {
+        return appCardBorderConfigsState[appId]
+            ?: appCardBorderConfigsState["global"]
+            ?: CardBorderConfig()
+    }
+
+    fun updateCardBorderConfig(
+        config: CardBorderConfig,
+        targetAppIds: List<String> = config.selectedAppIds.ifEmpty { listOf(currentActiveAppId.value) }
+    ) {
+        if (config.targetScope == "ALL") {
+            appCardBorderConfigsState["global"] = config
+        }
+        targetAppIds.forEach { appId -> appCardBorderConfigsState[appId] = config }
+        if (config.targetScope == "ALL" || targetAppIds.contains(currentActiveAppId.value)) {
+            cardBorderConfigState.value = config
+        }
+        appContext?.let { persistThemeAppearanceLocalCache(it) }
+    }
+
+    fun resetCardBorderConfig(appId: String = currentActiveAppId.value, resetAll: Boolean = false) {
+        if (resetAll) {
+            appCardBorderConfigsState.clear()
+        } else {
+            appCardBorderConfigsState.remove(appId)
+        }
+        if (appId == currentActiveAppId.value || resetAll) {
+            cardBorderConfigState.value = CardBorderConfig()
+        }
+        appContext?.let { persistThemeAppearanceLocalCache(it) }
+    }
+
+    // Google One Tap Feature Switch State & Delegation
+    val googleOneTapConfigState = com.example.util.GoogleOneTapAuthManager.configState
+
+    fun isGoogleOneTapEnabled(appId: String = currentActiveAppId.value): Boolean {
+        return com.example.util.GoogleOneTapAuthManager.isGoogleOneTapEnabled(appId)
+    }
+
+    fun updateGoogleOneTapConfig(
+        config: com.example.model.GoogleOneTapConfig,
+        context: android.content.Context? = appContext
+    ): Result<Unit> {
+        val ctx = context ?: appContext ?: return Result.failure(IllegalStateException("Context not available"))
+        return com.example.util.GoogleOneTapAuthManager.updateConfig(ctx, config)
+    }
+
+    fun updateCardBgColors(setsColor: androidx.compose.ui.graphics.Color, subtopicsColor: androidx.compose.ui.graphics.Color) {
+        setsCardBgColorState.value = setsColor
+        subtopicsCardBgColorState.value = subtopicsColor
+    }
+
+    fun getActiveApp(): AppTenantModel {
+        val activeId = currentActiveAppId.value
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(activeId)
+        val app = appsListState.find { it.id == activeId || it.id == normalizedId }
+            ?: initialAppsList.first()
+        val standardizedName = com.example.util.MediumStandardizer.standardizeAppName(app.name, app.primaryLanguage)
+        return app.copy(name = standardizedName)
+    }
+
+    fun getActiveAppDisplayName(): String {
+        val app = getActiveApp()
+        return com.example.util.MediumStandardizer.standardizeAppName(app.name, app.primaryLanguage)
+    }
+
+    val isInAdminPortalState = androidx.compose.runtime.mutableStateOf(false)
+
+    fun setActiveApp(
+        appId: String,
+        preserveAdminSession: Boolean = isInAdminPortalState.value
+    ) {
+        val normalizedId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val ctx = appContext
+        val isAdmin = ctx?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
+        if (!isAdmin && !isInAdminPortalState.value && currentActiveAppId.value.isNotBlank() && currentActiveAppId.value != normalizedId) {
+            return
+        }
+        val shouldPreserveAdminSession = preserveAdminSession && (
+            ctx?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
+        )
+        if (currentActiveAppId.value != normalizedId && !shouldPreserveAdminSession) {
+            resetForAppSwitch()
+        }
+        currentActiveAppId.value = normalizedId
+        val targetApp = appsListState.find { it.id == normalizedId || it.id == appId }
+        topBarConfigState.value = getTopBarConfigForApp(normalizedId)
+        loginHeaderConfigState.value = getLoginHeaderConfigForApp(normalizedId)
+        drawerConfigState.value = getDrawerConfigForApp(normalizedId)
+        dynamicThemeConfigState.value = getDynamicThemeConfigForApp(normalizedId)
+        liveDashboardConfigState.value = getLiveDashboardConfigForApp(normalizedId)
+        cardBorderConfigState.value = getCardBorderConfigForApp(normalizedId)
+        monthlyCaAppearanceConfigState.value = getMonthlyCaAppearanceConfigForApp(normalizedId)
+        setsCardBgColorState.value = com.example.model.parseHexColor(
+            dynamicThemeConfigState.value.setsBgColorHex,
+            androidx.compose.ui.graphics.Color(0xFFFFC000)
+        )
+        subtopicsCardBgColorState.value = com.example.model.parseHexColor(
+            dynamicThemeConfigState.value.subtopicsBgColorHex,
+            androidx.compose.ui.graphics.Color(0xFFFFC000)
+        )
+
+        if (!shouldPreserveAdminSession) {
+            appContext?.let { ctx ->
+                com.example.util.TenantAuthManager.ensureInitialized(ctx)
+                com.example.util.TenantAuthManager.enforceActiveTenantSessionOrSignOut(
+                    auth = com.example.util.FirebaseSyncManager.auth,
+                    context = ctx,
+                    appIdOverride = normalizedId
+                )
+            }
+
+            val currentProfile = userProfileState.value
+            val isCurrentUserStillValid = hasValidSession(appContext) &&
+                com.example.util.TenantAuthManager.normalizeInternalAppId(currentProfile.targetAppId) == normalizedId
+            userProfileState.value = if (isCurrentUserStillValid) {
+                currentProfile.copy(
+                    targetAppId = normalizedId,
+                    targetExam = targetApp?.name ?: currentProfile.targetExam
+                )
+            } else {
+                UserProfileModel(
+                    name = "",
+                    email = "",
+                    phone = "",
+                    district = currentProfile.district,
+                    targetExam = targetApp?.name ?: normalizedId,
+                    targetAppId = normalizedId,
+                    preferredLanguage = targetApp?.medium ?: "English",
+                    dailyGoalQuestions = 30,
+                    streakDays = 0,
+                    isProSubscribed = false,
+                    proPlanName = "",
+                    isLoggedIn = false,
+                    isPhoneVerified = false,
+                    isEmailVerified = false
+                )
+            }
+        }
+        // Sync with Centralized App Configuration Repository, Animation Engine & Per-App Default Profile Picture
+        com.example.repository.AppConfigRepository.getInstance().switchActiveAppTenant(normalizedId)
+        com.example.util.AnimationConfigManager.ensureAppConfigLoaded(appContext, normalizedId)
+        com.example.util.AppProfilePictureManager.startObservingAppDefault(normalizedId, appContext)
+    }
+
+    /**
+     * Updates independent dashboard card visibility settings (Prelims, Mains, All, General) for a specific app tenant.
+     */
+    fun updateAppCardVisibility(
+        appId: String, 
+        isPrelims: Boolean, 
+        isMains: Boolean, 
+        isAll: Boolean, 
+        isGeneral: Boolean = true,
+        fromSync: Boolean = false
+    ) {
+        val index = appsListState.indexOfFirst { it.id == appId }
+        if (index != -1) {
+            val current = appsListState[index]
+            if (current.isPrelimsCardEnabled == isPrelims && 
+                current.isMainsCardEnabled == isMains && 
+                current.isAllCardEnabled == isAll && 
+                current.isGeneralCardEnabled == isGeneral) {
+                return
+            }
+
+            val updated = current.copy(
+                isPrelimsCardEnabled = isPrelims,
+                isMainsCardEnabled = isMains,
+                isAllCardEnabled = isAll,
+                isGeneralCardEnabled = isGeneral,
+                updatedAt = System.currentTimeMillis()
+            )
+            appsListState[index] = updated
+            if (appId == currentActiveAppId.value) {
+                com.example.repository.AppConfigRepository.getInstance().refreshCurrentConfig()
+            }
+            if (!fromSync) {
+                try {
+                    com.example.util.FirebaseSyncManager.saveAppCardVisibility(appId, isPrelims, isMains, isAll, isGeneral)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    /**
+     * Resets volatile in-memory states to prevent content bleed-over during app tenant switching.
+     */
+    private fun resetForAppSwitch() {
+        generatedMockTestsState.clear()
+        testResultsState.clear()
+        // Subjects and questions are filtered by appId, but clearing them ensures 
+        // they are re-populated if the app logic depends on it. 
+        // Actually, subjectsState and questionsState are the primary bank, so we don't clear them.
+    }
+
+    fun clearAllCaches() {
+        subjectsState.clear()
+        questionsState.clear()
+        invalidateQuestionIndex()
+        generatedMockTestsState.clear()
+        testResultsState.clear()
+        auditLogsState.clear()
+        questionReportsState.clear()
+        appTopBarConfigsState.clear()
+        appLoginHeaderConfigsState.clear()
+        appDynamicThemeConfigsState.clear()
+        appDrawerConfigsState.clear()
+        appMockTestGeneratorConfigsState.clear()
+        appPdfCardAppearanceConfigsState.clear()
+    }
+
+    fun getSubjectName(id: String): String {
+        return subjectsState.find { it.id == id }?.name ?: "Unknown Subject"
+    }
+
+    fun getUnitName(subjectId: String, unitId: String): String {
+        val subject = subjectsState.find { it.id == subjectId }
+        return subject?.units?.find { it.id == unitId }?.name ?: "Unknown Unit"
+    }
+
+    fun getTopicName(subjectId: String, unitId: String, topicId: String): String {
+        val subject = subjectsState.find { it.id == subjectId }
+        val unit = subject?.units?.find { it.id == unitId }
+        return unit?.topics?.find { it.id == topicId }?.name ?: "Unknown Topic"
+    }
+
+    fun formatUnitTitle(unitNumber: Int, name: String): String {
+        return if (name.startsWith("Unit", ignoreCase = true)) name else "Unit $unitNumber: $name"
+    }
+
+    // =========================================================================
+    // 2. SUBJECT & SYLLABUS HIERARCHY (REAL DATA - CONFIGURABLE VIA ADMIN)
+    // =========================================================================
+
+    val generatedMockTestsState = androidx.compose.runtime.mutableStateListOf<com.example.model.GeneratedMockTest>()
+
+    fun seedDefaultMockTestsIfEmpty(appId: String = "appsc-group2") {
+        // Demo mock test templates removed; tests are populated from user generation, Room persistence, or Admin Panel.
+        val demoTemplateIds = setOf(
+            "mock-01", "mock-02", "mock-03",
+            "mock-unit-01", "mock-unit-02",
+            "mock-topic-01", "mock-topic-02"
+        )
+        generatedMockTestsState.removeAll { it.id in demoTemplateIds }
+    }
+
+    val subjectsState = mutableStateListOf<Subject>()
+    val subjectUpdateRevision = androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun replaceSubjectsForApp(appId: String, updatedSubjects: List<Subject>) {
+        mergeRemoteSubjectsForApp(appId = appId, remoteSubjects = updatedSubjects, preserveLocalDirty = true)
+    }
+
+    /**
+     * Merges incoming remote/cached subjects with local in-memory state without deleting
+     * locally created or recently modified subjects, units, topics, or uploaded image URLs.
+     */
+    fun mergeRemoteSubjectsForApp(
+        appId: String,
+        remoteSubjects: List<Subject>,
+        preserveLocalDirty: Boolean = true
+    ) {
+        val normalizedAppId = appId.trim()
+        val ctx = appContext
+        val deletedIds = if (ctx != null) CatalogPersistenceStore.loadDeletedSubjectIds(ctx) else emptySet()
+        val dirtyMap = if (ctx != null && preserveLocalDirty) CatalogPersistenceStore.loadDirtySubjectTimestamps(ctx) else emptyMap()
+
+        val incomingSafe = remoteSubjects.map { subject ->
+            if (subject.appId.isBlank()) subject.copy(appId = normalizedAppId) else subject
+        }.distinctBy { it.id }
+            .filter { it.appId == normalizedAppId && it.id !in deletedIds }
+
+        val existingForApp = subjectsState.filter { it.appId == normalizedAppId && it.id !in deletedIds }
+        val existingById = existingForApp.associateBy { it.id }
+        val mergedById = LinkedHashMap<String, Subject>()
+
+        for (remote in incomingSafe) {
+            val local = existingById[remote.id]
+            val merged = if (local != null && preserveLocalDirty && dirtyMap.containsKey(remote.id)) {
+                mergeSubjectPreservingLocalEdits(local = local, remote = remote)
+            } else if (local != null && local != remote && preserveLocalDirty) {
+                // Always retain non-blank local uploaded image URLs if remote copy lacks them
+                mergeSubjectImagesNonDestructively(local = local, remote = remote)
+            } else {
+                remote
+            }
+            mergedById[merged.id] = merged
+        }
+
+        // Preserve any locally created subjects not yet reflected in the remote snapshot
+        if (preserveLocalDirty) {
+            for (local in existingForApp) {
+                if (!mergedById.containsKey(local.id) && dirtyMap.containsKey(local.id)) {
+                    mergedById[local.id] = local
+                }
+            }
+        }
+
+        val finalSubjects = mergedById.values.toList()
+        if (existingForApp == finalSubjects && subjectsState.none { it.appId == normalizedAppId && it.id in deletedIds }) {
+            return
+        }
+
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            subjectsState.removeAll { it.appId == normalizedAppId }
+            subjectsState.addAll(finalSubjects)
+            subjectUpdateRevision.intValue += 1
+        }
+        invalidateQuestionIndex()
+    }
+
+    private fun mergeSubjectImagesNonDestructively(local: Subject, remote: Subject): Subject {
+        val localUnitsById = local.units.associateBy { it.id }
+        val mergedUnits = remote.units.map { rUnit ->
+            val lUnit = localUnitsById[rUnit.id]
+            if (lUnit == null) rUnit
+            else {
+                val lTopicsById = lUnit.topics.associateBy { it.id }
+                val mergedTopics = rUnit.topics.map { rTopic ->
+                    val lTopic = lTopicsById[rTopic.id]
+                    if (lTopic != null && rTopic.imageUrl.isNullOrBlank() && !lTopic.imageUrl.isNullOrBlank()) {
+                        rTopic.copy(imageUrl = lTopic.imageUrl)
+                    } else rTopic
+                }
+                rUnit.copy(
+                    imageUrl = if (rUnit.imageUrl.isNullOrBlank() && !lUnit.imageUrl.isNullOrBlank()) lUnit.imageUrl else rUnit.imageUrl,
+                    topics = mergedTopics
+                )
+            }
+        }
+        return remote.copy(
+            imageUrl = if (remote.imageUrl.isNullOrBlank() && !local.imageUrl.isNullOrBlank()) local.imageUrl else remote.imageUrl,
+            units = mergedUnits
+        )
+    }
+
+    private fun mergeSubjectPreservingLocalEdits(local: Subject, remote: Subject): Subject {
+        val remoteUnitsById = remote.units.associateBy { it.id }
+        val mergedUnits = LinkedHashMap<String, UnitModel>()
+        for (rUnit in remote.units) {
+            mergedUnits[rUnit.id] = rUnit
+        }
+        for (lUnit in local.units) {
+            val rUnit = remoteUnitsById[lUnit.id]
+            if (rUnit == null) {
+                mergedUnits[lUnit.id] = lUnit
+            } else {
+                val mergedTopics = LinkedHashMap<String, TopicModel>()
+                for (rTopic in rUnit.topics) mergedTopics[rTopic.id] = rTopic
+                for (lTopic in lUnit.topics) {
+                    val rTopic = mergedTopics[lTopic.id]
+                    mergedTopics[lTopic.id] = if (rTopic == null) lTopic else lTopic.copy(
+                        imageUrl = lTopic.imageUrl?.takeIf { it.isNotBlank() } ?: rTopic.imageUrl,
+                        subtopics = (rTopic.subtopics + lTopic.subtopics).distinct()
+                    )
+                }
+                mergedUnits[lUnit.id] = lUnit.copy(
+                    imageUrl = lUnit.imageUrl?.takeIf { it.isNotBlank() } ?: rUnit.imageUrl,
+                    topics = mergedTopics.values.toList()
+                )
+            }
+        }
+        return local.copy(
+            imageUrl = local.imageUrl?.takeIf { it.isNotBlank() } ?: remote.imageUrl,
+            units = mergedUnits.values.toList()
+        )
+    }
+
+    fun mergePersistedGeneratedMockTests(
+        liveTests: List<GeneratedMockTest>,
+        persistedTests: List<GeneratedMockTest>
+    ): List<GeneratedMockTest> {
+        val merged = LinkedHashMap<String, GeneratedMockTest>()
+        for (test in liveTests) merged[test.id] = test
+        for (test in persistedTests) merged[test.id] = test
+        return merged.values.sortedByDescending { it.createdAt }
+    }
+
+    val defaultSubjects: List<Subject>
+        get() = getSubjectsForApp(currentActiveAppId.value)
+
+    data class ContentDashboardMetrics(
+        val totalSubjects: Int = 0,
+        val totalUnits: Int = 0,
+        val totalTopics: Int = 0,
+        val totalSets: Int = 0,
+        val totalMcqs: Int = 0
+    )
+
+    fun isExcludedFromSubjectCount(subject: Subject): Boolean {
+        val normId = subject.id.trim().lowercase()
+        val normName = subject.name.trim().lowercase()
+        return normId.isBlank() ||
+            normName.isBlank() ||
+            normId == "subj-current-affairs" ||
+            normId.contains("current-affairs") ||
+            normId.contains("current_affairs") ||
+            normName == "current affairs"
+    }
+
+    /**
+     * App-Specific Syllabus Isolation.
+     * Every app has its own independent syllabus. If an app has no subjects configured yet,
+     * it cleanly returns an empty list without leaking or cloning another app's syllabus.
+     */
+    fun getSubjectsForApp(appId: String): List<Subject> {
+        val targetAppId = if (appId.isBlank()) currentActiveAppId.value else appId
+        return subjectsState.filter { it.appId == targetAppId }
+            .distinctBy { it.id }
+            .sortedBy { it.displayOrder }
+    }
+
+    /**
+     * Returns only deduplicated academic syllabus Subjects for [appId], excluding Current Affairs.
+     */
+    fun getSyllabusSubjectsForApp(appId: String): List<Subject> {
+        return getSubjectsForApp(appId).filterNot { isExcludedFromSubjectCount(it) }
+    }
+
+    /**
+     * Pure metrics calculator used by Live Content Dashboard and Admin Dashboard so Subject, Unit,
+     * Topic, Practice Set, and MCQ counts remain accurate, deduplicated, and free of Current Affairs inflation.
+     */
+    fun calculateContentDashboardMetrics(
+        subjects: List<Subject>,
+        questions: List<Question>,
+        monthlyCurrentAffairs: List<MonthlyCurrentAffairsModel>,
+        currentAffairsItems: List<CurrentAffair>,
+        appId: String,
+        practiceSetsCountForTopic: (Subject, UnitModel, TopicModel) -> Int = { subject, unit, topic ->
+            getPracticeSetsForTopic(subject.id, unit, topic).size
+        },
+        questionsCountForSubject: ((Subject) -> Int)? = null
+    ): ContentDashboardMetrics {
+        val uniqueSubjects = subjects
+            .asSequence()
+            .filter { it.appId == appId && !isExcludedFromSubjectCount(it) }
+            .distinctBy { it.id }
+            .toList()
+
+        val uniqueUnits = uniqueSubjects.flatMap { it.units }.distinctBy { it.id }
+        val uniqueTopics = uniqueUnits.flatMap { it.topics }.distinctBy { it.id }
+
+        val subjectTopicSets = uniqueSubjects.sumOf { subject ->
+            subject.units.distinctBy { it.id }.sumOf { unit ->
+                unit.topics.distinctBy { it.id }.sumOf { topic ->
+                    practiceSetsCountForTopic(subject, unit, topic)
+                }
+            }
+        }
+        val activeQuestionsForApp = questions
+            .asSequence()
+            .filter { (it.appId == appId || it.appId == "ALL") && it.isActive }
+            .distinctBy { it.id }
+            .toList()
+
+        val scopedMonthlyCa = monthlyCurrentAffairs.filter {
+            it.isActive && (it.appId == appId || it.appId == "ALL" || it.mappedAppIds.contains("ALL") || it.mappedAppIds.contains(appId))
+        }
+        val scopedCaItems = currentAffairsItems.filter {
+            !it.status.equals("DELETED", ignoreCase = true) && (it.appId == appId || it.appId == "ALL" || it.mappedAppIds.contains("ALL") || it.mappedAppIds.contains(appId))
+        }
+
+        val caMonthlySets = scopedMonthlyCa.sumOf { it.sets.size }
+        val subjectLevelSets = uniqueSubjects.sumOf { subject ->
+            activeQuestionsForApp
+                .filter { it.subjectId == subject.id && it.unitId.isBlank() }
+                .map { it.setName }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .size
+        }
+
+        val subjectMcqs = uniqueSubjects.sumOf { subject ->
+            if (questionsCountForSubject != null) {
+                questionsCountForSubject(subject)
+            } else {
+                val validUnitsById = subject.units.associateBy { it.id }
+                activeQuestionsForApp.count { q ->
+                    if (q.subjectId != subject.id) return@count false
+                    if (q.unitId.isBlank()) return@count true
+                    val matchingUnit = validUnitsById[q.unitId] ?: return@count false
+                    if (q.topicId.isBlank()) return@count true
+                    matchingUnit.topics.any { it.id == q.topicId }
+                }
+            }
+        }
+        val caMonthlyMcqs = scopedMonthlyCa.sumOf { monthly -> monthly.sets.sumOf { s -> s.questions.count { q -> q.isActive } } }
+        val caAttachedMcqs = scopedCaItems.sumOf { item -> item.attachedMcqs.count { q -> q.isActive } }
+        val otherAppMcqs = activeQuestionsForApp.count { q -> q.subjectId.isBlank() }
+
+        return ContentDashboardMetrics(
+            totalSubjects = uniqueSubjects.size,
+            totalUnits = uniqueUnits.size,
+            totalTopics = uniqueTopics.size,
+            totalSets = subjectTopicSets + caMonthlySets + subjectLevelSets,
+            totalMcqs = subjectMcqs + caMonthlyMcqs + caAttachedMcqs + otherAppMcqs
+        )
+    }
+
+    // =========================================================================
+    // 3. QUESTIONS & PRACTICE ARENA (REAL DATA ONLY)
+    // =========================================================================
+
+    val questionsState = mutableStateListOf<Question>()
+
+    private val activeQuestionRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun activeQuestionSignature(): Int {
+        return activeQuestionRevisionState.intValue
+    }
+
+    fun updateQuestion(updated: Question) {
+        val index = questionsState.indexOfFirst { it.id == updated.id }
+        if (index != -1) {
+            questionsState[index] = updated
+        } else {
+            questionsState.add(updated)
+        }
+        invalidateQuestionIndex()
+        persistQuestionsToRoomAsync(listOf(updated))
+        // Auto-sync question update to Cloud Firestore
+        try {
+            com.example.util.FirebaseSyncManager.syncQuestionModelToFirestore(updated)
+            // Refresh real-time category counts
+            val targetApp = updated.appId.ifBlank { currentActiveAppId.value }
+            val subjects = getSubjectsForApp(targetApp)
+            val prel = subjects.count { it.matchesCategoryFilter("PRELIMS") }
+            val main = subjects.count { it.matchesCategoryFilter("MAINS") }
+            val gen = subjects.count { it.matchesCategoryFilter("GENERAL") }
+            val all = questionsState.count { it.appId == targetApp && it.isActive }
+            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                appId = targetApp,
+                counts = com.example.model.CategoryContentCounts(
+                    prelimsCount = prel,
+                    mainsCount = main,
+                    generalCount = gen,
+                    allCount = all
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
+    fun deleteQuestion(questionId: String, appId: String = currentActiveAppId.value) {
+        val q = questionsState.find { it.id == questionId }
+        val targetApp = q?.appId?.ifBlank { appId } ?: appId
+        questionsState.removeIf { it.id == questionId }
+        invalidateQuestionIndex()
+        deleteQuestionFromRoomAsync(questionId)
+        // Auto-delete from Cloud Firestore
+        try {
+            com.example.util.FirebaseSyncManager.deleteQuestionFromFirestore(targetApp, questionId)
+            // Refresh real-time category counts
+            val subjects = getSubjectsForApp(targetApp)
+            val prel = subjects.count { it.matchesCategoryFilter("PRELIMS") }
+            val main = subjects.count { it.matchesCategoryFilter("MAINS") }
+            val gen = subjects.count { it.matchesCategoryFilter("GENERAL") }
+            val all = questionsState.count { it.appId == targetApp && it.isActive }
+            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                appId = targetApp,
+                counts = com.example.model.CategoryContentCounts(
+                    prelimsCount = prel,
+                    mainsCount = main,
+                    generalCount = gen,
+                    allCount = all
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
+    private class QuestionHierarchyIndex(
+        val snapshotSize: Int,
+        val bySubject: Map<String, List<Question>>,
+        val byUnit: Map<String, List<Question>>,
+        val byTopic: Map<String, List<Question>>,
+        val byTopicIdOnly: Map<String, List<Question>>,
+        val distinctSubtopicsByTopic: Map<String, List<String>>,
+        val subjectAppIdMap: Map<String, String>
+    ) {
+        val setsCache = java.util.concurrent.ConcurrentHashMap<String, List<PracticeSetModel>>()
+    }
+
+    @Volatile
+    private var cachedQuestionIndex: QuestionHierarchyIndex? = null
+
+    fun invalidateQuestionIndex() {
+        cachedQuestionIndex = null
+        activeQuestionRevisionState.intValue += 1
+        val revision = activeQuestionRevisionState.intValue
+        sampleDataBackgroundScope.launch {
+            val built = buildQuestionIndexDirect()
+            if (activeQuestionRevisionState.intValue == revision &&
+                built.snapshotSize == questionsState.size &&
+                built.subjectAppIdMap.size == subjectsState.size
+            ) {
+                cachedQuestionIndex = built
+            }
+        }
+    }
+
+    private fun buildQuestionIndexDirect(): QuestionHierarchyIndex {
+        val snapshotList = try { questionsState.toList() } catch (_: Exception) { emptyList() }
+        val size = snapshotList.size
+        val subjSnapshot = try { subjectsState.toList() } catch (_: Exception) { emptyList() }
+        val subjCount = subjSnapshot.size
+
+        val bySubject = HashMap<String, MutableList<Question>>(64)
+        val byUnit = HashMap<String, MutableList<Question>>(256)
+        val byTopic = HashMap<String, MutableList<Question>>(1024)
+        val byTopicIdOnly = HashMap<String, MutableList<Question>>(1024)
+        val subtopicsSetByTopic = HashMap<String, LinkedHashMap<String, String>>(1024)
+
+        val subjMap = HashMap<String, String>(subjCount.coerceAtLeast(16))
+        val unitsByAppSubject = HashMap<String, Map<String, Set<String>>>(subjCount.coerceAtLeast(16))
+        for (s in subjSnapshot) {
+            subjMap[s.id] = s.appId
+            val unitMap = HashMap<String, Set<String>>(s.units.size.coerceAtLeast(4))
+            for (u in s.units) {
+                unitMap[u.id] = u.topics.mapTo(HashSet()) { it.id }
+            }
+            unitsByAppSubject["${s.appId}|${s.id}"] = unitMap
+        }
+
+        for (q in snapshotList) {
+            if (!q.isActive) continue
+            val appKey = q.appId
+            val subjectUnits = unitsByAppSubject["$appKey|${q.subjectId}"]
+            if (subjSnapshot.isNotEmpty() && subjMap.containsKey(q.subjectId) && subjectUnits == null) {
+                continue
+            }
+            if (subjectUnits != null && q.unitId.isNotBlank()) {
+                val topicIds = subjectUnits[q.unitId] ?: continue
+                if (q.topicId.isNotBlank() && topicIds.isNotEmpty() && q.topicId !in topicIds) {
+                    continue
+                }
+            }
+            val subjKey = "$appKey|${q.subjectId}"
+            bySubject.getOrPut(subjKey) { ArrayList() }.add(q)
+            bySubject.getOrPut("|${q.subjectId}") { ArrayList() }.add(q)
+
+            if (q.unitId.isNotBlank()) {
+                val unitKey = "$appKey|${q.subjectId}|${q.unitId}"
+                byUnit.getOrPut(unitKey) { ArrayList() }.add(q)
+                byUnit.getOrPut("|${q.subjectId}|${q.unitId}") { ArrayList() }.add(q)
+            }
+            if (q.topicId.isNotBlank()) {
+                val topicKey = "$appKey|${q.subjectId}|${q.unitId}|${q.topicId}"
+                byTopic.getOrPut(topicKey) { ArrayList() }.add(q)
+                byTopic.getOrPut("|${q.subjectId}|${q.unitId}|${q.topicId}") { ArrayList() }.add(q)
+
+                val topicOnlyKey = "$appKey|${q.topicId}"
+                byTopicIdOnly.getOrPut(topicOnlyKey) { ArrayList() }.add(q)
+                byTopicIdOnly.getOrPut("|${q.topicId}") { ArrayList() }.add(q)
+
+                val trimmedSub = q.subtopic.trim()
+                if (trimmedSub.isNotEmpty()) {
+                    val lowerSub = trimmedSub.lowercase()
+                    subtopicsSetByTopic.getOrPut(topicOnlyKey) { LinkedHashMap() }.putIfAbsent(lowerSub, trimmedSub)
+                    subtopicsSetByTopic.getOrPut("|${q.topicId}") { LinkedHashMap() }.putIfAbsent(lowerSub, trimmedSub)
+                }
+            }
+        }
+
+        val distinctSubtopicsByTopic = HashMap<String, List<String>>(subtopicsSetByTopic.size)
+        for ((k, mapVal) in subtopicsSetByTopic) {
+            distinctSubtopicsByTopic[k] = mapVal.values.toList()
+        }
+
+        val built = QuestionHierarchyIndex(
+            snapshotSize = size,
+            bySubject = bySubject,
+            byUnit = byUnit,
+            byTopic = byTopic,
+            byTopicIdOnly = byTopicIdOnly,
+            distinctSubtopicsByTopic = distinctSubtopicsByTopic,
+            subjectAppIdMap = subjMap
+        )
+        return built
+    }
+
+    private fun getQuestionIndex(): QuestionHierarchyIndex {
+        val existing = cachedQuestionIndex
+        if (existing != null &&
+            existing.snapshotSize == questionsState.size &&
+            existing.subjectAppIdMap.size == subjectsState.size
+        ) {
+            return existing
+        }
+        return buildQuestionIndexDirect().also { cachedQuestionIndex = it }
+    }
+
+    private fun resolveTargetAppId(subjectId: String, appId: String, index: QuestionHierarchyIndex): String {
+        if (appId.isNotBlank()) return appId
+        return index.subjectAppIdMap[subjectId] ?: currentActiveAppId.value
+    }
+
+    private fun isExplicitTenantAppId(appId: String): Boolean =
+        appId.isNotBlank() && !appId.equals("ALL", ignoreCase = true)
+
+    fun getQuestionsForTopicFast(topicId: String, subjectId: String = "", appId: String = ""): List<Question> {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val byApp = index.byTopicIdOnly["$targetAppId|$topicId"]
+        val raw = if (isExplicitTenantAppId(appId)) {
+            byApp ?: emptyList()
+        } else {
+            if (!byApp.isNullOrEmpty()) byApp else (index.byTopicIdOnly["|$topicId"] ?: emptyList())
+        }
+        return if (subjectId.isBlank()) raw else raw.filter { it.subjectId.isBlank() || it.subjectId == subjectId }
+    }
+
+    fun getQuestionsCountForSubject(subjectId: String, appId: String = ""): Int {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val exactCount = index.bySubject["$targetAppId|$subjectId"]?.size
+        if (isExplicitTenantAppId(appId)) {
+            return exactCount ?: 0
+        }
+        return exactCount
+            ?: index.bySubject["|$subjectId"]?.size
+            ?: 0
+    }
+
+    fun getQuestionsCountForUnit(subjectId: String, unitId: String, appId: String = ""): Int {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val exactCount = index.byUnit["$targetAppId|$subjectId|$unitId"]?.size
+        if (isExplicitTenantAppId(appId)) {
+            return exactCount ?: 0
+        }
+        return exactCount
+            ?: index.byUnit["|$subjectId|$unitId"]?.size
+            ?: 0
+    }
+
+    fun getQuestionsCountForTopic(subjectId: String, unitId: String, topicId: String, appId: String = ""): Int {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val exactByHierarchy = index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]?.size
+        val exactByTopicId = index.byTopicIdOnly["$targetAppId|$topicId"]?.size
+        if (isExplicitTenantAppId(appId)) {
+            return exactByHierarchy ?: exactByTopicId ?: 0
+        }
+        return exactByHierarchy
+            ?: index.byTopic["|$subjectId|$unitId|$topicId"]?.size
+            ?: exactByTopicId
+            ?: index.byTopicIdOnly["|$topicId"]?.size
+            ?: 0
+    }
+
+    fun getQuestionsCountForSubtopic(subjectId: String, unitId: String, topicId: String, subtopic: String, appId: String = ""): Int {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val topicQs = if (isExplicitTenantAppId(appId)) {
+            index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"] ?: return 0
+        } else {
+            index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]
+                ?: index.byTopic["|$subjectId|$unitId|$topicId"]
+                ?: return 0
+        }
+        if (subtopic.isBlank()) return topicQs.size
+        return topicQs.count { it.subtopic.equals(subtopic, ignoreCase = true) }
+    }
+
+    // App-Specific Data Isolation & Queries (Strictly isolated by appId)
+    fun getSubjects(appId: String): List<Subject> = getSubjectsForApp(appId)
+
+    fun getUnits(appId: String, subjectId: String): List<UnitModel> {
+        val subject = getSubjectsForApp(appId).find { it.id == subjectId }
+        return subject?.units ?: emptyList()
+    }
+
+    fun getTopics(appId: String, unitId: String): List<TopicModel> {
+        val subjects = getSubjectsForApp(appId)
+        for (subj in subjects) {
+            val unit = subj.units.find { it.id == unitId }
+            if (unit != null) return unit.topics
+        }
+        return emptyList()
+    }
+
+    // Dynamic cache of subtopics count per topic (cache key: "$appId:$topicId")
+    val dynamicSubtopicCounts = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    fun getSubtopics(appId: String, topicId: String): List<String> {
+        val subjects = getSubjectsForApp(appId)
+        for (subj in subjects) {
+            for (unit in subj.units) {
+                val topic = unit.topics.find { it.id == topicId }
+                if (topic != null && topic.subtopics.isNotEmpty()) return topic.subtopics
+            }
+        }
+        val index = getQuestionIndex()
+        val fromIndex = index.distinctSubtopicsByTopic["$appId|$topicId"]
+            ?: index.distinctSubtopicsByTopic["|$topicId"]
+        if (!fromIndex.isNullOrEmpty()) return fromIndex
+        return emptyList()
+    }
+
+    /**
+     * Accurately resolves the number of subtopics for an individual topic and app in O(1) time
+     * using QuestionHierarchyIndex, without mutating SnapshotStateMaps during composition.
+     */
+    fun getSubtopicCount(appId: String, topicId: String, fallbackSubtopics: List<String> = emptyList()): Int {
+        val cacheKey = "$appId:$topicId"
+        val index = getQuestionIndex()
+        val indexedSubs = index.distinctSubtopicsByTopic["$appId|$topicId"]
+            ?: index.distinctSubtopicsByTopic["|$topicId"]
+        if (!indexedSubs.isNullOrEmpty()) {
+            return indexedSubs.size
+        }
+
+        dynamicSubtopicCounts[cacheKey]?.let { if (it > 0) return it }
+
+        if (fallbackSubtopics.isNotEmpty()) {
+            val count = fallbackSubtopics.count { it.isNotBlank() }
+            if (count > 0) {
+                return count
+            }
+        }
+
+        val subs = getSubtopics(appId, topicId)
+        if (subs.isNotEmpty()) {
+            return subs.size
+        }
+
+        return 0
+    }
+
+    /**
+     * Updates dynamic subtopic count for a topic fetched from the Firestore database.
+     */
+    fun updateDynamicSubtopicCount(appId: String, topicId: String, count: Int) {
+        if (count > 0) {
+            dynamicSubtopicCounts["$appId:$topicId"] = count
+        }
+    }
+
+    fun getMCQs(
+        appId: String,
+        subjectId: String = "",
+        unitId: String = "",
+        topicId: String = "",
+        subtopic: String = ""
+    ): List<Question> {
+        val index = getQuestionIndex()
+        val strictApp = isExplicitTenantAppId(appId)
+        val baseList = when {
+            subjectId.isNotBlank() && unitId.isNotBlank() && topicId.isNotBlank() ->
+                index.byTopic["$appId|$subjectId|$unitId|$topicId"]
+                    ?: (if (strictApp) null else index.byTopic["|$subjectId|$unitId|$topicId"])
+                    ?: emptyList()
+            subjectId.isNotBlank() && unitId.isNotBlank() ->
+                index.byUnit["$appId|$subjectId|$unitId"]
+                    ?: (if (strictApp) null else index.byUnit["|$subjectId|$unitId"])
+                    ?: emptyList()
+            subjectId.isNotBlank() ->
+                index.bySubject["$appId|$subjectId"]
+                    ?: (if (strictApp) null else index.bySubject["|$subjectId"])
+                    ?: emptyList()
+            else -> questionsState.filter { it.appId == appId && it.isActive }
+        }
+        return if (subtopic.isBlank()) {
+            baseList
+        } else {
+            baseList.filter { it.subtopic.equals(subtopic, ignoreCase = true) }
+        }
+    }
+
+    fun getQuestionsForPractice(subjectId: String, unitId: String, topicId: String, subtopic: String, appId: String = ""): List<Question> {
+        if (subjectId == "subj-current-affairs") {
+            val activeResolvedMonths = getMonthlyCurrentAffairs()
+            val monthlyCA = activeResolvedMonths.find { it.id == unitId }
+                ?: activeResolvedMonths.firstOrNull { it.sets.any { s -> s.id == topicId || s.title.equals(subtopic, ignoreCase = true) } }
+                ?: monthlyCurrentAffairsState.find { it.id == unitId }
+                ?: monthlyCurrentAffairsState.firstOrNull { it.sets.any { s -> s.id == topicId || s.title.equals(subtopic, ignoreCase = true) } }
+            if (monthlyCA != null) {
+                val matchedSet = monthlyCA.sets.find {
+                    it.id == topicId || it.title.equals(subtopic, ignoreCase = true)
+                }
+                if (matchedSet != null && matchedSet.questions.isNotEmpty()) {
+                    return matchedSet.questions
+                }
+                val allMonthQuestions = monthlyCA.sets.flatMap { it.questions }
+                if (allMonthQuestions.isNotEmpty()) {
+                    return allMonthQuestions
+                }
+            }
+        }
+
+        val index = getQuestionIndex()
+        val strictApp = isExplicitTenantAppId(appId)
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val baseList = when {
+            unitId.isNotBlank() && topicId.isNotBlank() ->
+                index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]
+                    ?: (if (strictApp) null else index.byTopic["|$subjectId|$unitId|$topicId"])
+                    ?: emptyList()
+            unitId.isNotBlank() ->
+                index.byUnit["$targetAppId|$subjectId|$unitId"]
+                    ?: (if (strictApp) null else index.byUnit["|$subjectId|$unitId"])
+                    ?: emptyList()
+            else ->
+                index.bySubject["$targetAppId|$subjectId"]
+                    ?: (if (strictApp) null else index.bySubject["|$subjectId"])
+                    ?: emptyList()
+        }
+        return if (subtopic.isBlank()) {
+            baseList
+        } else {
+            baseList.filter { it.subtopic.equals(subtopic, ignoreCase = true) }
+        }
+    }
+
+    fun getSetsForHierarchyLevel(subjectId: String, unitId: String = "", topicId: String = "", appId: String = ""): List<PracticeSetModel> {
+        val index = getQuestionIndex()
+        val strictApp = isExplicitTenantAppId(appId)
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val cacheKey = "$targetAppId|$subjectId|$unitId|$topicId"
+        return index.setsCache.getOrPut(cacheKey) {
+            val filtered = when {
+                unitId.isNotBlank() && topicId.isNotBlank() ->
+                    index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]
+                        ?: (if (strictApp) null else index.byTopic["|$subjectId|$unitId|$topicId"])
+                        ?: emptyList()
+                unitId.isNotBlank() ->
+                    index.byUnit["$targetAppId|$subjectId|$unitId"]
+                        ?: (if (strictApp) null else index.byUnit["|$subjectId|$unitId"])
+                        ?: emptyList()
+                else ->
+                    index.bySubject["$targetAppId|$subjectId"]
+                        ?: (if (strictApp) null else index.bySubject["|$subjectId"])
+                        ?: emptyList()
+            }
+            val candidates = if (topicId.isNotBlank()) {
+                val nonSub = filtered.filter { !it.contentLevel.equals("SUBTOPIC", ignoreCase = true) }
+                if (nonSub.isNotEmpty()) nonSub else filtered
+            } else if (filtered.isNotEmpty()) {
+                filtered
+            } else {
+                val subjectAll = index.bySubject["$targetAppId|$subjectId"]
+                    ?: (if (strictApp) null else index.bySubject["|$subjectId"])
+                    ?: emptyList()
+                if (unitId.isBlank()) {
+                    subjectAll
+                } else {
+                    subjectAll.filter { it.unitId == unitId || it.unitId.isBlank() }
+                }
+            }
+            if (candidates.isEmpty()) return@getOrPut emptyList()
+
+            val grouped = candidates.groupBy { it.setName.takeIf { name -> name.isNotBlank() } ?: "Set 1" }
+
+            var currentStartQ = 1
+            var setIndex = 1
+            grouped.map { (name, qs) ->
+                val setNumber = Regex("""\d+""").find(name)?.value?.toIntOrNull() ?: setIndex
+                val startNum = currentStartQ
+                val endNum = currentStartQ + qs.size - 1
+                currentStartQ += qs.size
+                setIndex++
+
+                PracticeSetModel(
+                    id = "set-$subjectId-$unitId-$topicId-$setNumber",
+                    setNumber = setNumber,
+                    title = name,
+                    subtitle = "${qs.size} Qs • Q$startNum – Q$endNum",
+                    questionsCount = qs.size,
+                    startQuestionNumber = startNum,
+                    endQuestionNumber = endNum,
+                    status = "Not Started",
+                    isCompleted = false,
+                    durationMinutes = if (qs.size > 5) 10 else 5,
+                    totalMarks = qs.size,
+                    negativeMarks = 0.33,
+                    difficulty = "Medium",
+                    badge = when (setNumber % 5) {
+                        1 -> "Foundation"
+                        2 -> "Concept Booster"
+                        3 -> "Exam Mastery"
+                        4 -> "Speed & Precision"
+                        else -> "High Yield"
+                    },
+                    questions = qs
+                )
+            }.sortedBy { it.setNumber }
+        }
+    }
+
+    fun getPracticeSetsForTopic(subjectId: String, unit: UnitModel, topic: TopicModel): List<PracticeSetModel> {
+        return getSetsForHierarchyLevel(subjectId, unit.id, topic.id)
+    }
+
+    // =========================================================================
+    // 4. CURRENT AFFAIRS & MONTHLY BUNDLES (CONFIGURED VIA ADMIN)
+    // =========================================================================
+
+    val currentAffairsState = mutableStateListOf<CurrentAffair>()
+    val monthlyCurrentAffairsState = mutableStateListOf<MonthlyCurrentAffairsModel>()
+    val currentAffairsDepartmentConfigState = androidx.compose.runtime.mutableStateMapOf<String, CurrentAffairsDepartmentConfig>()
+    val currentAffairsAuditLogsState = mutableStateListOf<CurrentAffairsAuditLog>()
+
+    fun getCurrentAffairsDepartmentConfig(appId: String = currentActiveAppId.value): CurrentAffairsDepartmentConfig {
+        return currentAffairsDepartmentConfigState[appId]
+            ?: CurrentAffairsDepartmentConfig(appId = appId)
+    }
+
+    fun upsertCurrentAffairsDepartmentConfigLocal(config: CurrentAffairsDepartmentConfig) {
+        val targetAppId = config.appId.ifBlank { currentActiveAppId.value }
+        currentAffairsDepartmentConfigState[targetAppId] = config.copy(appId = targetAppId)
+    }
+
+    fun appendCurrentAffairsAuditLogLocal(log: CurrentAffairsAuditLog) {
+        currentAffairsAuditLogsState.removeAll { it.id == log.id }
+        currentAffairsAuditLogsState.add(0, log)
+        if (currentAffairsAuditLogsState.size > 200) {
+            currentAffairsAuditLogsState.removeRange(200, currentAffairsAuditLogsState.size)
+        }
+    }
+
+    fun getMonthlyCurrentAffairs(): List<MonthlyCurrentAffairsModel> {
+        val activeApp = getActiveApp()
+        val activeAppId = activeApp.id
+        val normalizedActiveId = com.example.util.TenantAuthManager.normalizeInternalAppId(activeAppId)
+
+        fun matchesActiveApp(candidateAppId: String, mappedIds: List<String>): Boolean {
+            if (mappedIds.isEmpty()) return true
+            if (mappedIds.any { it.equals("ALL", ignoreCase = true) }) return true
+            val normCand = com.example.util.TenantAuthManager.normalizeInternalAppId(candidateAppId)
+            if (candidateAppId == activeAppId || normCand == normalizedActiveId) return true
+            return mappedIds.any { id ->
+                id == activeAppId || com.example.util.TenantAuthManager.normalizeInternalAppId(id) == normalizedActiveId
+            }
+        }
+
+        // 1. Dynamically resolve Universal Multilingual Compilations in the active app's assigned Medium
+        val universalResolved = com.example.util.UniversalCurrentAffairsManager.universalCompilationsState
+            .filter { comp -> matchesActiveApp(activeAppId, comp.mappedAppIds) }
+            .map { comp ->
+                com.example.util.UniversalCurrentAffairsManager.toMonthlyCurrentAffairsModelForApp(comp, activeApp)
+            }
+
+        // 2. Prefer an app-specific Firestore projection when available so updates arrive live.
+        val legacyFiltered = monthlyCurrentAffairsState.filter { item ->
+            matchesActiveApp(item.appId, item.mappedAppIds)
+        }
+        val remoteMonthKeys = legacyFiltered.map { "${it.month.lowercase()}-${it.year}" }.toSet()
+
+        return legacyFiltered + universalResolved.filterNot {
+            remoteMonthKeys.contains("${it.month.lowercase()}-${it.year}")
+        }
+    }
+
+    val defaultCurrentAffairs: List<CurrentAffair>
+        get() = getCurrentAffairsForApp(currentActiveAppId.value)
+
+    fun getCurrentAffairsForApp(appId: String): List<CurrentAffair> {
+        val normalizedTarget = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        return currentAffairsState.filter { item ->
+            item.mappedAppIds.any { it.equals("ALL", ignoreCase = true) } ||
+                item.mappedAppIds.any { it == appId || com.example.util.TenantAuthManager.normalizeInternalAppId(it) == normalizedTarget } ||
+                item.appId == appId ||
+                com.example.util.TenantAuthManager.normalizeInternalAppId(item.appId) == normalizedTarget
+        }
+    }
+
+    fun upsertCurrentAffairLocalOnly(ca: CurrentAffair) {
+        val idx = currentAffairsState.indexOfFirst { it.id == ca.id }
+        if (idx != -1) {
+            currentAffairsState[idx] = ca
+        } else {
+            currentAffairsState.add(0, ca)
+        }
+    }
+
+    fun deleteCurrentAffairLocalOnly(id: String) {
+        currentAffairsState.removeAll { it.id == id }
+    }
+
+    fun upsertMonthlyCurrentAffairsLocalOnly(model: MonthlyCurrentAffairsModel) {
+        val idx = monthlyCurrentAffairsState.indexOfFirst { it.id == model.id }
+        if (idx != -1) {
+            monthlyCurrentAffairsState[idx] = model
+        } else {
+            monthlyCurrentAffairsState.add(0, model)
+        }
+        persistMonthlyCaToDisk()
+    }
+
+    fun deleteMonthlyCurrentAffairsLocalOnly(id: String) {
+        monthlyCurrentAffairsState.removeAll { it.id == id }
+        persistMonthlyCaToDisk()
+    }
+
+    fun publishCurrentAffairToApps(ca: CurrentAffair, targetAppIds: List<String>) {
+        val updatedCa = ca.copy(
+            mappedAppIds = targetAppIds,
+            isSharedMultiApp = targetAppIds.size > 1
+        )
+        upsertCurrentAffairLocalOnly(updatedCa)
+    }
+
+    fun processCurrentAffairsMcqs(
+        jsonString: String,
+        month: String,
+        year: String,
+        targetAppIds: List<String> = emptyList(),
+        isActive: Boolean = true,
+        startDate: String? = null,
+        startTime: String = "00:00",
+        endDate: String = "2030-12-31",
+        endTime: String = "23:59",
+        cardImageUrl: String? = null,
+        selectedLanguage: String = "English"
+    ): Result<Int> {
+        val parsed = prepareCurrentAffairsImport(
+            jsonString = jsonString,
+            month = month,
+            year = year,
+            targetAppIds = targetAppIds,
+            isActive = isActive,
+            startDate = startDate,
+            startTime = startTime,
+            endDate = endDate,
+            endTime = endTime,
+            cardImageUrl = cardImageUrl,
+            selectedLanguage = selectedLanguage
+        )
+        return parsed.map { prepared ->
+            when (prepared) {
+                is CurrentAffairsPreparedImport.UniversalV2 -> {
+                    val published = com.example.util.UniversalCurrentAffairsManager.publishUniversalCompilation(
+                        compilation = prepared.compilation,
+                        actionType = "UNIVERSAL_JSON_PUBLISH"
+                    )
+                    published.questions.size
+                }
+                is CurrentAffairsPreparedImport.Legacy -> {
+                    commitLegacyCurrentAffairsLocalState(prepared)
+                    try {
+                        com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestore(prepared.model)
+                        if (prepared.questions.isNotEmpty()) {
+                            val primaryAppId = prepared.targetAppIds.firstOrNull { !it.equals("ALL", ignoreCase = true) }
+                                ?: currentActiveAppId.value
+                            com.example.util.FirebaseSyncManager.syncQuestionsBatchToFirestore(primaryAppId, prepared.questions)
+                        }
+                    } catch (_: Exception) {}
+                    prepared.questions.size
+                }
+            }
+        }
+    }
+
+    suspend fun processCurrentAffairsMcqsAndAwait(
+        jsonString: String,
+        month: String,
+        year: String,
+        targetAppIds: List<String> = emptyList(),
+        isActive: Boolean = true,
+        startDate: String? = null,
+        startTime: String = "00:00",
+        endDate: String = "2030-12-31",
+        endTime: String = "23:59",
+        cardImageUrl: String? = null,
+        selectedLanguage: String = "English"
+    ): Result<Int> {
+        val parsed = prepareCurrentAffairsImport(
+            jsonString = jsonString,
+            month = month,
+            year = year,
+            targetAppIds = targetAppIds,
+            isActive = isActive,
+            startDate = startDate,
+            startTime = startTime,
+            endDate = endDate,
+            endTime = endTime,
+            cardImageUrl = cardImageUrl,
+            selectedLanguage = selectedLanguage
+        )
+        val prepared = parsed.getOrElse { return Result.failure(it) }
+        return try {
+            when (prepared) {
+                is CurrentAffairsPreparedImport.UniversalV2 -> {
+                    val publishResult = com.example.util.UniversalCurrentAffairsManager.publishUniversalCompilationAndAwait(
+                        compilation = prepared.compilation,
+                        actionType = "UNIVERSAL_JSON_PUBLISH"
+                    )
+                    publishResult.map { it.questions.size }
+                }
+                is CurrentAffairsPreparedImport.Legacy -> {
+                    commitLegacyCurrentAffairsLocalState(prepared)
+                    val cleanTargets = prepared.targetAppIds
+                        .filter { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }
+                        .ifEmpty { listOf(currentActiveAppId.value) }
+                    if (cleanTargets.size > 1) {
+                        for (appIdTarget in cleanTargets) {
+                            val scopedCa = prepared.model.copy(appId = appIdTarget)
+                            com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestoreAndAwait(scopedCa).getOrThrow()
+                            if (prepared.questions.isNotEmpty()) {
+                                val scopedQuestions = prepared.questions.map { it.copy(appId = appIdTarget) }
+                                com.example.util.FirebaseSyncManager.syncQuestionsBatchToFirestoreAndAwait(appIdTarget, scopedQuestions).getOrThrow()
+                            }
+                        }
+                    } else {
+                        val primaryAppId = cleanTargets.first()
+                        val scopedCa = prepared.model.copy(appId = primaryAppId)
+                        com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestoreAndAwait(scopedCa).getOrThrow()
+                        if (prepared.questions.isNotEmpty()) {
+                            val scopedQuestions = prepared.questions.map { it.copy(appId = primaryAppId) }
+                            com.example.util.FirebaseSyncManager.syncQuestionsBatchToFirestoreAndAwait(primaryAppId, scopedQuestions).getOrThrow()
+                        }
+                    }
+                    Result.success(prepared.questions.size)
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Cloud publish failed for Current Affairs: ${e.message}", e))
+        }
+    }
+
+    private sealed class CurrentAffairsPreparedImport {
+        data class UniversalV2(
+            val compilation: com.example.util.UniversalCurrentAffairsManager.UniversalMonthlyCompilation
+        ) : CurrentAffairsPreparedImport()
+
+        data class Legacy(
+            val targetMonth: String,
+            val targetYear: String,
+            val compilationTitle: String,
+            val caSets: List<MonthlyMcqSetModel>,
+            val questions: List<Question>,
+            val model: MonthlyCurrentAffairsModel,
+            val targetAppIds: List<String>
+        ) : CurrentAffairsPreparedImport()
+    }
+
+    private fun commitLegacyCurrentAffairsLocalState(prepared: CurrentAffairsPreparedImport.Legacy) {
+        val existingCaIndex = monthlyCurrentAffairsState.indexOfFirst {
+            it.month.equals(prepared.targetMonth, ignoreCase = true) && it.year == prepared.targetYear
+        }
+        if (existingCaIndex != -1) {
+            monthlyCurrentAffairsState[existingCaIndex] = prepared.model
+        } else {
+            monthlyCurrentAffairsState.add(prepared.model)
+        }
+        persistMonthlyCaToDisk()
+    }
+
+    private fun prepareCurrentAffairsImport(
+        jsonString: String,
+        month: String,
+        year: String,
+        targetAppIds: List<String>,
+        isActive: Boolean,
+        startDate: String?,
+        startTime: String,
+        endDate: String,
+        endTime: String,
+        cardImageUrl: String?,
+        selectedLanguage: String
+    ): Result<CurrentAffairsPreparedImport> {
+        try {
+            val trimmed = jsonString.trimStart('\uFEFF').trim()
+            if (trimmed.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Current Affairs JSON content is empty."))
+            }
+            if (trimmed.startsWith("{")) {
+                val probeObj = org.json.JSONObject(trimmed)
+                val isUniversalV2 = probeObj.optString("document_type", "") == "universal_monthly_current_affairs" ||
+                    probeObj.optString("schema_version", "") == "2.0" ||
+                    (probeObj.optJSONArray("questions")?.optJSONObject(0)?.has("translations") == true)
+
+                if (isUniversalV2) {
+                    val validation = com.example.util.UniversalCurrentAffairsManager.validateUniversalJson(
+                        jsonString = trimmed,
+                        fallbackMonth = month,
+                        fallbackYear = year.toIntOrNull() ?: 2026,
+                        targetAppIds = targetAppIds.ifEmpty { listOf("ALL") }
+                    )
+                    if (!validation.isValid || validation.parsedCompilation == null) {
+                        return Result.failure(
+                            IllegalArgumentException(validation.errors.joinToString("\n• ", prefix = "Validation Failed:\n• "))
+                        )
+                    }
+                    val missingTranslations = com.example.util.UniversalCurrentAffairsManager
+                        .validateTranslationsForApps(validation.parsedCompilation, targetAppIds)
+                    if (missingTranslations.isNotEmpty()) {
+                        return Result.failure(
+                            IllegalArgumentException(
+                                missingTranslations.joinToString(
+                                    "\n• ",
+                                    prefix = "Cannot publish with missing selected-app translations:\n• "
+                                )
+                            )
+                        )
+                    }
+                    val compWithSchedule = validation.parsedCompilation.copy(
+                        isActive = isActive,
+                        startDate = startDate ?: validation.parsedCompilation.startDate,
+                        startTime = startTime,
+                        endDate = endDate,
+                        endTime = endTime,
+                        cardImageUrl = cardImageUrl ?: validation.parsedCompilation.cardImageUrl
+                    )
+                    return Result.success(CurrentAffairsPreparedImport.UniversalV2(compWithSchedule))
+                }
+            }
+            val monthNames = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+            
+            var targetMonth = month
+            var targetYear = year
+            var compilationTitle = "$month $year Current Affairs"
+            var language = selectedLanguage.ifBlank { "English" }
+
+            val jsonArray: org.json.JSONArray = if (trimmed.startsWith("{")) {
+                val rootObj = org.json.JSONObject(trimmed)
+                val rawTitle = rootObj.optString("title", "")
+                if (rawTitle.isNotBlank()) {
+                    compilationTitle = rawTitle
+                    for (m in monthNames) {
+                        if (rawTitle.contains(m, ignoreCase = true)) {
+                            targetMonth = m
+                            break
+                        }
+                    }
+                    val yMatch = Regex("""\b(202\d|203\d)\b""").find(rawTitle)
+                    if (yMatch != null) {
+                        targetYear = yMatch.value
+                    }
+                }
+                language = selectedLanguage.ifBlank { rootObj.optString("language", "English") }
+                
+                when {
+                    rootObj.has("questions") -> rootObj.getJSONArray("questions")
+                    rootObj.has("mcqs") -> rootObj.getJSONArray("mcqs")
+                    rootObj.has("data") -> rootObj.getJSONArray("data")
+                    rootObj.has("items") -> rootObj.getJSONArray("items")
+                    else -> throw IllegalArgumentException("Root JSON object must contain 'questions' or 'mcqs' array.")
+                }
+            } else if (trimmed.startsWith("[")) {
+                org.json.JSONArray(trimmed)
+            } else {
+                throw IllegalArgumentException("Invalid format: Must be a JSON object or array.")
+            }
+
+            val newQuestions = mutableListOf<Question>()
+            val optionLetters = listOf("A", "B", "C", "D", "E", "F")
+            
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val questionText = obj.optString("questionText", obj.optString("question", "")).trim()
+                if (questionText.isBlank()) continue
+                
+                val optionsMap = mutableMapOf<String, String>()
+                if (obj.has("options")) {
+                    val optRaw = obj.get("options")
+                    if (optRaw is org.json.JSONArray) {
+                        for (idx in 0 until optRaw.length()) {
+                            val letter = optionLetters.getOrElse(idx) { ('A' + idx).toString() }
+                            optionsMap[letter] = optRaw.getString(idx).trim()
+                        }
+                    } else if (optRaw is org.json.JSONObject) {
+                        val keys = optRaw.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next().trim().uppercase()
+                            optionsMap[k] = optRaw.optString(k, "").trim()
+                        }
+                    }
+                } else {
+                    // Fallback for flat option keys
+                    listOf("A", "B", "C", "D").forEach { key ->
+                        val value = obj.optString("option$key", obj.optString(key, "")).trim()
+                        if (value.isNotBlank()) optionsMap[key] = value
+                    }
+                }
+
+                val explanation = obj.optString("explanation", obj.optString("expl", obj.optString("note", ""))).trim()
+
+                // Determine correct option
+                var correctOption = obj.optString(
+                    "correctOption",
+                    obj.optString("correct_option", obj.optString("answer", obj.optString("correctAnswer", "")))
+                ).trim().uppercase()
+
+                if (correctOption.length > 1 && optionsMap.containsValue(correctOption)) {
+                    // Answer was given as the option text directly
+                    correctOption = optionsMap.entries.firstOrNull { it.value.equals(correctOption, ignoreCase = true) }?.key ?: "A"
+                } else if (correctOption.isEmpty() && explanation.isNotBlank() && optionsMap.isNotEmpty()) {
+                    // Smart Answer Inference from explanation text
+                    val matchingOptions = optionsMap.filter { (_, text) ->
+                        text.isNotBlank() && explanation.contains(text, ignoreCase = true)
+                    }
+                    correctOption = matchingOptions.maxByOrNull { it.value.length }?.key ?: "A"
+                } else if (correctOption.isEmpty()) {
+                    correctOption = "A"
+                }
+                
+                val q = Question(
+                    id = "ca-q-${targetMonth.lowercase()}-$targetYear-${i + 1}-${java.util.UUID.randomUUID().toString().take(6)}",
+                    appId = currentActiveAppId.value,
+                    subjectId = "subj-current-affairs",
+                    unitId = "",
+                    topicId = "",
+                    contentLevel = "SUBJECT",
+                    subtopic = "$targetMonth $targetYear Current Affairs",
+                    questionText = questionText,
+                    options = optionsMap,
+                    correctOption = correctOption,
+                    explanation = explanation.ifEmpty { null },
+                    language = language
+                )
+                newQuestions.add(q)
+            }
+            
+            if (newQuestions.isEmpty()) {
+                return Result.failure(Exception("No valid Current Affairs MCQs found in the JSON."))
+            }
+
+            val caSets = newQuestions.chunked(10).mapIndexed { idx, chunk ->
+                val startQ = idx * 10 + 1
+                val endQ = startQ + chunk.size - 1
+                MonthlyMcqSetModel(
+                    id = "ca-set-$targetMonth-$targetYear-${idx + 1}",
+                    title = "Set ${idx + 1} (Q$startQ – Q$endQ)",
+                    month = targetMonth,
+                    year = targetYear,
+                    questions = chunk
+                )
+            }
+
+            val finalStartDate = startDate ?: java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+
+            val existingCaIndex = monthlyCurrentAffairsState.indexOfFirst { it.month.equals(targetMonth, ignoreCase = true) && it.year == targetYear }
+            val syncedMonthlyCa: MonthlyCurrentAffairsModel = if (existingCaIndex != -1) {
+                val existingCa = monthlyCurrentAffairsState[existingCaIndex]
+                val updatedSets = existingCa.sets + caSets
+                val updatedMappedApps = (existingCa.mappedAppIds + targetAppIds).distinct()
+                existingCa.copy(
+                    title = compilationTitle.ifBlank { existingCa.title },
+                    sets = updatedSets,
+                    mappedAppIds = if (updatedMappedApps.isNotEmpty()) updatedMappedApps else existingCa.mappedAppIds,
+                    isActive = isActive,
+                    startDate = finalStartDate,
+                    startTime = startTime,
+                    endDate = endDate,
+                    endTime = endTime,
+                    cardImageUrl = if (!cardImageUrl.isNullOrBlank()) cardImageUrl else existingCa.cardImageUrl
+                )
+            } else {
+                val apps = if (targetAppIds.isNotEmpty()) targetAppIds else listOf(currentActiveAppId.value, "ALL")
+                MonthlyCurrentAffairsModel(
+                    id = "ca-$targetMonth-$targetYear",
+                    appId = apps.firstOrNull() ?: currentActiveAppId.value,
+                    mappedAppIds = apps,
+                    month = targetMonth,
+                    year = targetYear,
+                    title = compilationTitle,
+                    sets = caSets,
+                    isActive = isActive,
+                    startDate = finalStartDate,
+                    startTime = startTime,
+                    endDate = endDate,
+                    endTime = endTime,
+                    cardImageUrl = cardImageUrl ?: ""
+                )
+            }
+
+            return Result.success(
+                CurrentAffairsPreparedImport.Legacy(
+                    targetMonth = targetMonth,
+                    targetYear = targetYear,
+                    compilationTitle = compilationTitle,
+                    caSets = caSets,
+                    questions = newQuestions,
+                    model = syncedMonthlyCa,
+                    targetAppIds = targetAppIds
+                )
+            )
+        } catch (e: Exception) {
+            return Result.failure(Exception("Failed to process Current Affairs JSON: ${e.message}"))
+        }
+    }
+
+    fun deleteMonthlyCurrentAffairs(id: String) {
+        monthlyCurrentAffairsState.removeAll { it.id == id }
+        try {
+            com.example.util.FirebaseSyncManager.deleteMonthlyCurrentAffairsFromFirestore(id)
+        } catch (_: Exception) {}
+    }
+
+    fun unlinkMonthlyCurrentAffairFromApp(id: String, appIdToUnlink: String) {
+        val index = monthlyCurrentAffairsState.indexOfFirst { it.id == id }
+        if (index != -1) {
+            val item = monthlyCurrentAffairsState[index]
+            val updated = item.copy(
+                mappedAppIds = item.mappedAppIds.filter { it != appIdToUnlink }
+            )
+            monthlyCurrentAffairsState[index] = updated
+            try {
+                com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateMonthlyCurrentAffairsApps(id: String, targetAppIds: List<String>) {
+        val index = monthlyCurrentAffairsState.indexOfFirst { it.id == id }
+        if (index != -1) {
+            val item = monthlyCurrentAffairsState[index]
+            val updated = item.copy(
+                mappedAppIds = targetAppIds
+            )
+            monthlyCurrentAffairsState[index] = updated
+            try {
+                com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateMonthlyCurrentAffairs(
+        id: String,
+        title: String? = null,
+        isActive: Boolean? = null,
+        cardImageUrl: String? = null,
+        mappedAppIds: List<String>? = null,
+        startDate: String? = null,
+        startTime: String? = null,
+        endDate: String? = null,
+        endTime: String? = null,
+        displayOrder: Int? = null
+    ) {
+        val index = monthlyCurrentAffairsState.indexOfFirst { it.id == id }
+        if (index != -1) {
+            val old = monthlyCurrentAffairsState[index]
+            val updated = old.copy(
+                title = title ?: old.title,
+                isActive = isActive ?: old.isActive,
+                cardImageUrl = cardImageUrl ?: old.cardImageUrl,
+                mappedAppIds = mappedAppIds ?: old.mappedAppIds,
+                startDate = startDate ?: old.startDate,
+                startTime = startTime ?: old.startTime,
+                endDate = endDate ?: old.endDate,
+                endTime = endTime ?: old.endTime,
+                displayOrder = displayOrder ?: old.displayOrder
+            )
+            monthlyCurrentAffairsState[index] = updated
+            try {
+                com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateAllMonthlyCurrentAffairsWallpaper(imageUrl: String) {
+        for (i in monthlyCurrentAffairsState.indices) {
+            val updated = monthlyCurrentAffairsState[i].copy(cardImageUrl = imageUrl)
+            monthlyCurrentAffairsState[i] = updated
+            try {
+                com.example.util.FirebaseSyncManager.syncMonthlyCurrentAffairsToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    // =========================================================================
+    // 5. PROMOTIONAL POSTERS & BANNERS (CONFIGURED VIA ADMIN)
+    // =========================================================================
+
+    val initialPosters: List<PromotionalPosterModel> = listOf()
+
+    val postersState = mutableStateListOf<PromotionalPosterModel>().apply {
+        addAll(initialPosters)
+    }
+
+    val defaultPosters: List<PromotionalPosterModel>
+        get() = postersState.filter { it.mappedAppIds.contains("ALL") || it.mappedAppIds.contains(currentActiveAppId.value) }
+
+    fun getPostersForApp(appId: String): List<PromotionalPosterModel> {
+        val matches = postersState.filter { it.mappedAppIds.contains("ALL") || it.mappedAppIds.contains(appId) || it.appId == appId || it.appId == "ALL" }
+        return if (matches.isEmpty()) initialPosters else matches
+    }
+
+    fun upsertPosterLocalOnly(poster: PromotionalPosterModel) {
+        val idx = postersState.indexOfFirst { it.id == poster.id }
+        if (idx != -1) {
+            postersState[idx] = poster
+        } else {
+            postersState.add(poster)
+        }
+        persistPostersToDisk()
+    }
+
+    suspend fun publishPosterToAppsAndAwait(poster: PromotionalPosterModel, targetAppIds: List<String>) {
+        val cleanTargets = targetAppIds.filter { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }
+            .ifEmpty { listOf(currentActiveAppId.value) }
+        val updatedPoster = poster.copy(
+            appId = poster.appId.ifBlank { cleanTargets.first() },
+            mappedAppIds = cleanTargets,
+            isSharedMultiApp = cleanTargets.size > 1
+        )
+        upsertPosterLocalOnly(updatedPoster)
+        com.example.util.FirebaseSyncManager.syncPosterToFirestoreAndAwait(updatedPoster)
+    }
+
+    fun publishPosterToApps(poster: PromotionalPosterModel, targetAppIds: List<String>) {
+        val updatedPoster = poster.copy(
+            mappedAppIds = targetAppIds,
+            isSharedMultiApp = targetAppIds.size > 1
+        )
+        upsertPosterLocalOnly(updatedPoster)
+        try {
+            com.example.util.FirebaseSyncManager.syncPosterToFirestore(updatedPoster)
+        } catch (_: Exception) {}
+    }
+
+    // =========================================================================
+    // 6. LOGIN QUOTATIONS & BACKGROUND MANAGEMENT (CONFIGURED VIA ADMIN)
+    // =========================================================================
+
+    val loginQuotationsState = mutableStateListOf<LoginQuotationModel>()
+
+    fun addLoginQuotation(quote: LoginQuotationModel) {
+        val maxOrder = loginQuotationsState.maxOfOrNull { it.order } ?: -1
+        loginQuotationsState.add(quote.copy(order = maxOrder + 1))
+    }
+
+    fun updateLoginQuotation(quote: LoginQuotationModel) {
+        val idx = loginQuotationsState.indexOfFirst { it.id == quote.id }
+        if (idx != -1) {
+            loginQuotationsState[idx] = quote
+        }
+    }
+
+    fun deleteLoginQuotation(id: String) {
+        loginQuotationsState.removeAll { it.id == id }
+        val sorted = loginQuotationsState.sortedBy { it.order }
+        loginQuotationsState.clear()
+        sorted.forEachIndexed { index, item ->
+            loginQuotationsState.add(item.copy(order = index))
+        }
+    }
+
+    fun reorderQuotationMoveUp(id: String) {
+        val list = loginQuotationsState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = list[index]
+            val prev = list[index - 1]
+            list[index] = prev.copy(order = item.order)
+            list[index - 1] = item.copy(order = prev.order)
+            loginQuotationsState.clear()
+            loginQuotationsState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    fun reorderQuotationMoveDown(id: String) {
+        val list = loginQuotationsState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index != -1 && index < list.size - 1) {
+            val item = list[index]
+            val next = list[index + 1]
+            list[index] = next.copy(order = item.order)
+            list[index + 1] = item.copy(order = next.order)
+            loginQuotationsState.clear()
+            loginQuotationsState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    // --- Login Backgrounds Management ---
+    val loginBackgroundsState = mutableStateListOf<LoginBgImageModel>()
+
+    fun addLoginBackground(bg: LoginBgImageModel) {
+        val maxOrder = loginBackgroundsState.maxOfOrNull { it.order } ?: -1
+        loginBackgroundsState.add(bg.copy(order = maxOrder + 1))
+    }
+
+    fun updateLoginBackground(bg: LoginBgImageModel) {
+        val idx = loginBackgroundsState.indexOfFirst { it.id == bg.id }
+        if (idx != -1) {
+            loginBackgroundsState[idx] = bg
+        }
+    }
+
+    fun deleteLoginBackground(id: String) {
+        loginBackgroundsState.removeAll { it.id == id }
+        val sorted = loginBackgroundsState.sortedBy { it.order }
+        loginBackgroundsState.clear()
+        sorted.forEachIndexed { index, item ->
+            loginBackgroundsState.add(item.copy(order = index))
+        }
+    }
+
+    fun reorderBgMoveUp(id: String) {
+        val list = loginBackgroundsState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = list[index]
+            val prev = list[index - 1]
+            list[index] = prev.copy(order = item.order)
+            list[index - 1] = item.copy(order = prev.order)
+            loginBackgroundsState.clear()
+            loginBackgroundsState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    fun reorderBgMoveDown(id: String) {
+        val list = loginBackgroundsState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index != -1 && index < list.size - 1) {
+            val item = list[index]
+            val next = list[index + 1]
+            list[index] = next.copy(order = item.order)
+            list[index + 1] = item.copy(order = next.order)
+            loginBackgroundsState.clear()
+            loginBackgroundsState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    // =========================================================================
+    // 7. APP WALLPAPER MANAGEMENT (CONFIGURED VIA ADMIN)
+    // =========================================================================
+
+    val appWallpapersState = mutableStateListOf<AppWallpaperModel>()
+
+    fun addAppWallpaper(wallpaper: AppWallpaperModel) {
+        val maxOrder = appWallpapersState.maxOfOrNull { it.order } ?: -1
+        val added = wallpaper.copy(order = maxOrder + 1)
+        appWallpapersState.add(added)
+        persistAppWallpapersToDisk()
+        try {
+            com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(added)
+        } catch (_: Exception) {}
+    }
+
+    fun updateAppWallpaper(wallpaper: AppWallpaperModel) {
+        val idx = appWallpapersState.indexOfFirst { it.id == wallpaper.id }
+        if (idx != -1) {
+            appWallpapersState[idx] = wallpaper
+            persistAppWallpapersToDisk()
+            try {
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(wallpaper)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun deleteAppWallpaper(id: String) {
+        appWallpapersState.removeAll { it.id == id }
+        try {
+            com.example.util.FirebaseSyncManager.deleteWallpaperFromFirestore(id)
+        } catch (_: Exception) {}
+        val sorted = appWallpapersState.sortedBy { it.order }
+        appWallpapersState.clear()
+        sorted.forEachIndexed { index, item ->
+            val reordered = item.copy(order = index)
+            appWallpapersState.add(reordered)
+            try {
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(reordered)
+            } catch (_: Exception) {}
+        }
+        persistAppWallpapersToDisk()
+    }
+
+    fun reorderWallpaperMoveUp(id: String) {
+        val list = appWallpapersState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = list[index]
+            val prev = list[index - 1]
+            val u1 = prev.copy(order = item.order)
+            val u2 = item.copy(order = prev.order)
+            list[index] = u1
+            list[index - 1] = u2
+            appWallpapersState.clear()
+            appWallpapersState.addAll(list.sortedBy { it.order })
+            persistAppWallpapersToDisk()
+            try {
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(u1)
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(u2)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun reorderWallpaperMoveDown(id: String) {
+        val list = appWallpapersState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index != -1 && index < list.size - 1) {
+            val item = list[index]
+            val next = list[index + 1]
+            val u1 = next.copy(order = item.order)
+            val u2 = item.copy(order = next.order)
+            list[index] = u1
+            list[index + 1] = u2
+            appWallpapersState.clear()
+            appWallpapersState.addAll(list.sortedBy { it.order })
+            persistAppWallpapersToDisk()
+            try {
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(u1)
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(u2)
+            } catch (_: Exception) {}
+        }
+    }
+
+    // =========================================================================
+    // 8. SUBSCRIPTIONS & MONETIZATION (CONFIGURED VIA ADMIN)
+    // =========================================================================
+
+    val subscriptionPlansState = mutableStateListOf<SubscriptionPlanModel>()
+
+    fun getSubscriptionPlansForApp(appId: String): List<SubscriptionPlanModel> {
+        return subscriptionPlansState.filter { it.appId == appId }
+    }
+
+    val pdfDocumentsState = mutableStateListOf<PdfDocumentModel>()
+
+    fun getPdfsForSubject(appId: String, subjectId: String, includeUnpublished: Boolean = false): List<PdfDocumentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        if (cleanSubjId.isBlank()) return emptyList()
+        return pdfDocumentsState.filter { doc ->
+            val matchApp = doc.appId.isBlank() || doc.appId.equals("ALL", ignoreCase = true) ||
+                    cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                    doc.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = doc.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchPublished = doc.isPublished || isAdmin
+            matchApp && matchSubject && doc.isSubjectLevel && matchPublished
+        }
+    }
+
+    fun getPdfsForUnit(appId: String, subjectId: String, unitId: String, includeUnpublished: Boolean = false): List<PdfDocumentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        val cleanUnitId = unitId.trim()
+        if (cleanUnitId.isBlank()) return emptyList()
+        return pdfDocumentsState.filter { doc ->
+            val matchApp = doc.appId.isBlank() || doc.appId.equals("ALL", ignoreCase = true) ||
+                    cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                    doc.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = doc.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchUnit = doc.unitId.trim().equals(cleanUnitId, ignoreCase = true)
+            val isUnitDoc = doc.isUnitLevel
+            val matchPublished = doc.isPublished || isAdmin
+            matchApp && matchSubject && matchUnit && isUnitDoc && matchPublished
+        }
+    }
+
+    fun getPdfsForTopic(appId: String, subjectId: String, unitId: String, topicId: String, includeUnpublished: Boolean = false): List<PdfDocumentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        val cleanUnitId = unitId.trim()
+        val cleanTopicId = topicId.trim()
+        return pdfDocumentsState.filter { doc ->
+            val matchApp = doc.appId.isBlank() || doc.appId.equals("ALL", ignoreCase = true) ||
+                    cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                    doc.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = doc.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchUnit = doc.unitId.trim().equals(cleanUnitId, ignoreCase = true)
+            val matchTopic = doc.topicId.trim().equals(cleanTopicId, ignoreCase = true)
+            val matchPublished = doc.isPublished || isAdmin
+            matchApp && matchSubject && matchUnit && matchTopic && matchPublished
+        }
+    }
+
+    fun savePdfDocument(pdfDoc: PdfDocumentModel) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val index = pdfDocumentsState.indexOfFirst { it.id == pdfDoc.id }
+            if (index != -1) {
+                pdfDocumentsState[index] = pdfDoc
+            } else {
+                pdfDocumentsState.add(pdfDoc)
+            }
+        }
+        persistPdfDocumentsToDisk()
+        com.example.util.FirebaseSyncManager.syncPdfDocumentToFirestore(pdfDoc)
+    }
+
+    suspend fun savePdfDocumentAndAwait(pdfDoc: PdfDocumentModel): Result<Unit> {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                val index = pdfDocumentsState.indexOfFirst { it.id == pdfDoc.id }
+                if (index != -1) {
+                    pdfDocumentsState[index] = pdfDoc
+                } else {
+                    pdfDocumentsState.add(pdfDoc)
+                }
+            }
+        }
+        persistPdfDocumentsToDisk()
+        return com.example.util.FirebaseSyncManager.syncPdfDocumentToFirestoreAndAwait(pdfDoc)
+    }
+
+    fun deletePdfDocument(pdfId: String) {
+        val doc = pdfDocumentsState.find { it.id == pdfId }
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            pdfDocumentsState.removeAll { it.id == pdfId }
+        }
+        persistPdfDocumentsToDisk()
+        com.example.util.FirebaseSyncManager.deletePdfDocumentFromFirestore(
+            pdfId = pdfId,
+            appId = doc?.appId.orEmpty(),
+            storagePath = doc?.storagePath.orEmpty()
+        )
+    }
+
+    fun removePdfDocumentFromLocalState(pdfId: String) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            pdfDocumentsState.removeAll { it.id == pdfId }
+        }
+        persistPdfDocumentsToDisk()
+    }
+
+    fun togglePublishPdfDocument(pdfId: String) {
+        val index = pdfDocumentsState.indexOfFirst { it.id == pdfId }
+        if (index != -1) {
+            val current = pdfDocumentsState[index]
+            val updated = current.copy(isPublished = !current.isPublished, updatedAt = System.currentTimeMillis())
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                pdfDocumentsState[index] = updated
+            }
+            persistPdfDocumentsToDisk()
+            com.example.util.FirebaseSyncManager.syncPdfDocumentToFirestore(updated)
+        }
+    }
+
+    fun syncPdfDocumentsFromRemote(remoteDocs: List<PdfDocumentModel>) {
+        if (remoteDocs.isEmpty()) return
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            remoteDocs.forEach { remote ->
+                val idx = pdfDocumentsState.indexOfFirst { it.id == remote.id }
+                if (idx != -1) {
+                    if (pdfDocumentsState[idx] != remote) {
+                        pdfDocumentsState[idx] = remote
+                    }
+                } else {
+                    pdfDocumentsState.add(remote)
+                }
+            }
+        }
+        persistPdfDocumentsToDisk()
+    }
+
+    @Volatile
+    private var appContext: android.content.Context? = null
+    fun getAppContext(): android.content.Context? = appContext
+    fun setAppContext(context: android.content.Context) {
+        appContext = context.applicationContext
+    }
+
+    var userProfileState = mutableStateOf(UserProfileModel(
+        name = "",
+        email = "",
+        phone = "",
+        district = "Visakhapatnam",
+        targetExam = initialAppsList.first().name,
+        targetAppId = getInitialFlavorTenantId(),
+        preferredLanguage = "English",
+        dailyGoalQuestions = 30,
+        streakDays = 0,
+        isProSubscribed = false,
+        proPlanName = "",
+        isLoggedIn = false,
+        isPhoneVerified = false,
+        isEmailVerified = false
+    ))
+
+    fun hasValidSession(context: android.content.Context? = appContext): Boolean {
+        return try {
+            val user = com.example.util.FirebaseSyncManager.auth.currentUser
+            user != null &&
+                !user.isAnonymous &&
+                com.example.util.TenantAuthManager.isUserValidForActiveTenant(
+                    user = user,
+                    appIdOverride = currentActiveAppId.value,
+                    context = context ?: appContext
+                )
+        } catch (e: Exception) {
+            android.util.Log.e("SampleData", "Unable to verify tenant Firebase Auth session", e)
+            false
+        }
+    }
+
+    fun initializeWithContext(context: android.content.Context) {
+        val appCtx = context.applicationContext
+        appContext = appCtx
+        com.example.util.TenantAuthManager.ensureInitialized(appCtx)
+        com.example.util.GoogleOneTapAuthManager.initialize(appCtx)
+
+        sampleDataBackgroundScope.launch {
+            loadAppsConfigJson(appCtx)
+        }
+        restoreUploadedCatalogsFromDiskAsync(appCtx)
+        try {
+            val activeBinding = com.example.util.TenantAuthManager.resolveActiveTenantBinding(
+                appIdOverride = currentActiveAppId.value,
+                context = appCtx
+            )
+            val activeTenantId = activeBinding.internalAppTenantId
+            val hasValidTenantSession = com.example.util.TenantAuthManager.enforceActiveTenantSessionOrSignOut(
+                auth = com.example.util.FirebaseSyncManager.auth,
+                context = appCtx,
+                appIdOverride = activeTenantId
+            )
+            val firebaseUser = if (hasValidTenantSession) {
+                try {
+                    com.example.util.FirebaseSyncManager.auth.currentUser
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            val activeIdentity = com.example.util.TenantAuthManager.currentAccountIdentity(
+                appIdOverride = activeTenantId,
+                context = appCtx
+            )
+
+            val hasVerifiedAdminSession = firebaseUser != null &&
+                com.example.util.AdminSessionManager.hasActiveVerifiedAdminSession(
+                    context = appCtx,
+                    currentFirebaseUid = firebaseUser.uid
+                )
+
+            if (!com.example.util.TenantLocalDataIsolation.isCurrentScope(
+                    context = appCtx,
+                    appId = activeTenantId,
+                    identity = activeIdentity
+                )
+            ) {
+                if (hasVerifiedAdminSession && activeIdentity != null) {
+                    sampleDataBackgroundScope.launch {
+                        try {
+                            com.example.util.TenantLocalDataIsolation.prepareForIdentity(
+                                context = appCtx,
+                                appId = activeTenantId,
+                                identity = activeIdentity,
+                                forceClear = false
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.w("SampleData", "Failed aligning admin local scope on restart: ${e.message}")
+                        }
+                    }
+                } else {
+                    userProfileState.value = UserProfileModel(
+                        name = "",
+                        email = "",
+                        phone = "",
+                        district = "Visakhapatnam",
+                        targetExam = activeBinding.appName,
+                        targetAppId = activeTenantId,
+                        preferredLanguage = activeBinding.medium,
+                        dailyGoalQuestions = 30,
+                        streakDays = 0,
+                        isProSubscribed = false,
+                        proPlanName = "",
+                        isLoggedIn = false,
+                        isPhoneVerified = false,
+                        isEmailVerified = false,
+                        firebaseUid = "",
+                        firebaseAuthTenantId = "",
+                        firebaseProjectId = ""
+                    )
+                    if (activeIdentity != null) {
+                        com.example.util.FirebaseSyncManager.auth.signOut()
+                        com.example.util.FirebaseSyncManager.auth.setTenantId(activeBinding.firebaseAuthTenantId)
+                    }
+                    sampleDataBackgroundScope.launch {
+                        com.example.util.TenantLocalDataIsolation.prepareForIdentity(
+                            context = appCtx,
+                            appId = activeTenantId,
+                            identity = null,
+                            forceClear = true
+                        )
+                    }
+                    restoreThemeAppearanceLocalCache(appCtx)
+                    return
+                }
+            }
+
+            val scopedPrefsName = com.example.util.TenantAuthManager.getScopedProfilePrefsName(activeTenantId)
+            val scopedPrefs = appCtx.getSharedPreferences(scopedPrefsName, android.content.Context.MODE_PRIVATE)
+            var savedJson = scopedPrefs.getString("user_profile_json", null)
+            if (savedJson.isNullOrBlank()) {
+                val legacyPrefs = appCtx.getSharedPreferences("appsc_user_profile_prefs", android.content.Context.MODE_PRIVATE)
+                val legacyJson = legacyPrefs.getString("user_profile_json", null)
+                if (!legacyJson.isNullOrBlank()) {
+                    val parsedLegacy = try { sharedGson.fromJson(legacyJson, UserProfileModel::class.java) } catch (_: Exception) { null }
+                    if (parsedLegacy != null &&
+                        activeIdentity != null &&
+                        parsedLegacy.firebaseUid == activeIdentity.uid &&
+                        parsedLegacy.firebaseAuthTenantId == activeIdentity.firebaseAuthTenantId &&
+                        parsedLegacy.firebaseProjectId == activeIdentity.firebaseProjectId &&
+                        com.example.util.TenantAuthManager.normalizeInternalAppId(parsedLegacy.targetAppId) == activeTenantId
+                    ) {
+                        savedJson = legacyJson
+                        scopedPrefs.edit().putString("user_profile_json", legacyJson).apply()
+                    }
+                }
+            }
+
+            if (!savedJson.isNullOrBlank()) {
+                val restored = sharedGson.fromJson(savedJson, UserProfileModel::class.java)
+                if (restored != null) {
+                    val isLegacyDemoProfile = restored.email == "candidate@prep.portal" ||
+                        (restored.proPlanName == "Lifetime Pass" && restored.activatedAt == 0L)
+                    val matchesActiveTenant = com.example.util.TenantAuthManager.normalizeInternalAppId(restored.targetAppId) == activeTenantId
+                    val matchesActiveAccount = activeIdentity != null &&
+                        restored.firebaseUid == activeIdentity.uid &&
+                        restored.firebaseAuthTenantId == activeIdentity.firebaseAuthTenantId &&
+                        restored.firebaseProjectId == activeIdentity.firebaseProjectId &&
+                        activeIdentity.appId == activeTenantId
+                    val hasActualAccount = restored.email.isNotBlank() &&
+                        !isLegacyDemoProfile &&
+                        matchesActiveTenant &&
+                        matchesActiveAccount
+                    userProfileState.value = if (isLegacyDemoProfile || !matchesActiveTenant || !matchesActiveAccount) {
+                        UserProfileModel(
+                            name = "",
+                            email = "",
+                            phone = "",
+                            district = restored.district,
+                            targetExam = activeBinding.appName,
+                            targetAppId = activeTenantId,
+                            preferredLanguage = activeBinding.medium,
+                            dailyGoalQuestions = 30,
+                            streakDays = 0,
+                            isProSubscribed = false,
+                            proPlanName = "",
+                            isLoggedIn = false,
+                            isPhoneVerified = false,
+                            isEmailVerified = false,
+                            firebaseUid = "",
+                            firebaseAuthTenantId = "",
+                            firebaseProjectId = ""
+                        )
+                    } else {
+                        restored.copy(
+                            targetAppId = activeTenantId,
+                            targetExam = activeBinding.appName,
+                            isLoggedIn = restored.isLoggedIn && hasActualAccount && hasValidTenantSession
+                        )
+                    }
+                }
+            } else {
+                userProfileState.value = UserProfileModel(
+                    name = "",
+                    email = "",
+                    phone = "",
+                    district = "Visakhapatnam",
+                    targetExam = activeBinding.appName,
+                    targetAppId = activeTenantId,
+                    preferredLanguage = activeBinding.medium,
+                    dailyGoalQuestions = 30,
+                    streakDays = 0,
+                    isProSubscribed = false,
+                    proPlanName = "",
+                    isLoggedIn = false,
+                    isPhoneVerified = false,
+                    isEmailVerified = false,
+                    firebaseUid = "",
+                    firebaseAuthTenantId = "",
+                    firebaseProjectId = ""
+                )
+            }
+
+            if (hasValidTenantSession &&
+                activeIdentity != null &&
+                firebaseUser != null &&
+                !firebaseUser.email.isNullOrBlank()
+            ) {
+                val current = userProfileState.value
+                val adminDefaultUrl = com.example.util.AppProfilePictureManager.getDefaultProfileUrlForApp(activeTenantId, appCtx)
+                    .takeIf { it.isNotBlank() }
+                val effectivePhotoUrl = when {
+                    !current.customProfileImageUrl.isNullOrBlank() -> current.customProfileImageUrl
+                    adminDefaultUrl != null -> adminDefaultUrl
+                    current.hasResetToAdminDefault -> null
+                    else -> current.profileImageUrl?.takeIf { it.isNotBlank() }
+                        ?: firebaseUser.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+                }
+                userProfileState.value = current.copy(
+                    name = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: current.name,
+                    email = firebaseUser.email ?: current.email,
+                    phone = firebaseUser.phoneNumber?.takeIf { it.isNotBlank() } ?: current.phone,
+                    profileImageUrl = effectivePhotoUrl,
+                    targetAppId = activeTenantId,
+                    targetExam = activeBinding.appName,
+                    isLoggedIn = true,
+                    isEmailVerified = firebaseUser.isEmailVerified || current.isEmailVerified,
+                    role = if (hasVerifiedAdminSession) UserRole.ADMIN else current.role,
+                    firebaseUid = activeIdentity?.uid.orEmpty(),
+                    firebaseAuthTenantId = activeIdentity?.firebaseAuthTenantId.orEmpty(),
+                    firebaseProjectId = activeIdentity?.firebaseProjectId.orEmpty()
+                )
+            }
+            com.example.util.AppProfilePictureManager.startObservingAppDefault(activeTenantId, appCtx)
+        } catch (e: Exception) {
+            android.util.Log.w("SampleData", "Failed to initialize userProfile from preferences: ${e.message}")
+        }
+
+        restoreThemeAppearanceLocalCache(appCtx)
+    }
+
+    /**
+     * Synchronizes and persists the active authenticated Admin profile so app restarts preserve
+     * both Firebase Auth tenant identity and Admin Portal role cleanly.
+     */
+    fun syncAuthenticatedAdminProfile(
+        context: android.content.Context,
+        uid: String,
+        email: String,
+        displayName: String? = null,
+        appId: String = currentActiveAppId.value,
+        firebaseAuthTenantId: String,
+        firebaseProjectId: String
+    ) {
+        val appCtx = context.applicationContext
+        val normalizedAppId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val binding = com.example.util.TenantAuthManager.resolveBindingForAppId(normalizedAppId)
+        val current = userProfileState.value
+        val updated = current.copy(
+            name = displayName?.trim()?.takeIf { it.isNotBlank() }
+                ?: com.example.util.AdminSessionManager.getAdminName(appCtx).ifBlank { current.name },
+            email = email.trim().ifBlank { current.email },
+            targetAppId = normalizedAppId,
+            targetExam = binding.appName.ifBlank { current.targetExam },
+            role = UserRole.ADMIN,
+            isLoggedIn = true,
+            isEmailVerified = true,
+            firebaseUid = uid.trim(),
+            firebaseAuthTenantId = firebaseAuthTenantId.trim(),
+            firebaseProjectId = firebaseProjectId.trim()
+        )
+        userProfileState.value = updated
+        try {
+            val scopedPrefsName = com.example.util.TenantAuthManager.getScopedProfilePrefsName(normalizedAppId)
+            appCtx.getSharedPreferences(scopedPrefsName, android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString("user_profile_json", sharedGson.toJson(updated))
+                .apply()
+        } catch (e: Exception) {
+            android.util.Log.w("SampleData", "Failed persisting admin profile snapshot: ${e.message}")
+        }
+    }
+
+    fun restoreThemeAppearanceLocalCache(context: android.content.Context) {
+        try {
+            val prefs = context.applicationContext.getSharedPreferences(
+                "theme_appearance_local_cache",
+                android.content.Context.MODE_PRIVATE
+            )
+            if (prefs.all.isEmpty()) return
+            val targetScope = prefs.getString("target_scope", "CURRENT") ?: "CURRENT"
+            val scopeType = when (targetScope) {
+                "ALL" -> TargetScopeType.ALL_APPS
+                "SELECTED" -> TargetScopeType.SELECT_APPS
+                else -> TargetScopeType.SINGLE_APP
+            }
+            val selectedIds = prefs.getString("selected_app_ids_csv", null)
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.ifEmpty { listOf(currentActiveAppId.value) }
+                ?: listOf(currentActiveAppId.value)
+
+            val borderJson = prefs.getString("card_border_json", null)
+            val borderConfig = if (!borderJson.isNullOrBlank()) {
+                try { sharedGson.fromJson(borderJson, CardBorderConfig::class.java) } catch (_: Exception) { null }
+            } else null
+
+            val resolvedBorder = borderConfig ?: CardBorderConfig(
+                topBorderColorHex = prefs.getLong("top_border_long", 0xFFFFD700L),
+                otherBorderColorHex = prefs.getLong("other_border_long", 0xFFD4AF37L),
+                topBorderWidthDp = prefs.getInt("top_border_width", 2),
+                otherBorderWidthDp = prefs.getInt("other_border_width", 2),
+                cornerRadiusDp = prefs.getInt("corner_radius", 16),
+                targetScope = targetScope,
+                selectedAppIds = selectedIds
+            )
+            updateCardBorderConfig(resolvedBorder, selectedIds)
+
+            val themeJson = prefs.getString("dynamic_theme_json", null)
+            val parsedTheme = if (!themeJson.isNullOrBlank()) {
+                try { sharedGson.fromJson(themeJson, DynamicThemeConfigModel::class.java) } catch (_: Exception) { null }
+            } else null
+
+            val defaults = DynamicThemeConfigModel(appId = currentActiveAppId.value)
+            val resolvedTheme = parsedTheme ?: defaults.copy(
+                setsBgColorHex = prefs.getString("sets_bg_hex", defaults.setsBgColorHex) ?: defaults.setsBgColorHex,
+                subtopicsBgColorHex = prefs.getString("subtopics_bg_hex", defaults.subtopicsBgColorHex) ?: defaults.subtopicsBgColorHex,
+                targetScope = targetScope,
+                selectedAppIds = selectedIds
+            )
+            updateDynamicThemeConfig(resolvedTheme, scope = scopeType, selectedAppIds = selectedIds)
+        } catch (e: Exception) {
+            android.util.Log.w("SampleData", "Failed to restore theme_appearance_local_cache: ${e.message}")
+        }
+    }
+
+    @Volatile
+    private var isAncientHistoryLoaded = false
+
+    private val sampleDataBackgroundScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    )
+
+    private fun persistSubjectToRoomAsync(subject: Subject) {
+        val ctx = appContext ?: return
+        sampleDataBackgroundScope.launch {
+            try {
+                CatalogPersistenceStore.markSubjectModifiedLocally(ctx, subject.id)
+                AppDatabase.getDatabase(ctx).subjectDao().insertSubject(subject.toEntity())
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Failed persisting subject ${subject.id} to Room: ${e.message}")
+            }
+        }
+    }
+
+    private fun deleteSubjectFromRoomAsync(subjectId: String, appId: String) {
+        val ctx = appContext ?: return
+        sampleDataBackgroundScope.launch {
+            try {
+                CatalogPersistenceStore.markSubjectDeleted(ctx, subjectId)
+                val db = AppDatabase.getDatabase(ctx)
+                db.subjectDao().deleteSubjectById(subjectId)
+                db.questionDao().deleteQuestionsBySubject(subjectId, appId)
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Failed deleting subject $subjectId from Room: ${e.message}")
+            }
+        }
+    }
+
+    private fun persistQuestionsToRoomAsync(questions: List<Question>) {
+        if (questions.isEmpty()) return
+        val ctx = appContext ?: return
+        sampleDataBackgroundScope.launch {
+            try {
+                val fallbackApp = currentActiveAppId.value
+                val entities = questions.map { q -> q.toEntity(q.appId.ifBlank { fallbackApp }) }
+                AppDatabase.getDatabase(ctx).questionDao().insertQuestions(entities)
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Failed persisting ${questions.size} questions to Room: ${e.message}")
+            }
+        }
+    }
+
+    private fun deleteQuestionFromRoomAsync(questionId: String) {
+        val ctx = appContext ?: return
+        sampleDataBackgroundScope.launch {
+            try {
+                AppDatabase.getDatabase(ctx).questionDao().deleteQuestionById(questionId)
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Failed deleting question $questionId from Room: ${e.message}")
+            }
+        }
+    }
+
+    private fun persistPdfDocumentsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { pdfDocumentsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.savePdfDocuments(ctx, snapshot)
+        }
+    }
+
+    private fun persistPostersToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { postersState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.savePosters(ctx, snapshot)
+        }
+    }
+
+    private fun persistCardImagesToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { cardImagesState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveCardImages(ctx, snapshot)
+        }
+    }
+
+    private fun persistAppWallpapersToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { appWallpapersState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveAppWallpapers(ctx, snapshot)
+        }
+    }
+
+    private fun persistMonthlyCaToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { monthlyCurrentAffairsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveMonthlyCurrentAffairs(ctx, snapshot)
+        }
+    }
+
+    private fun persistLoginQuotationsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { loginQuotationsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveLoginQuotations(ctx, snapshot)
+        }
+    }
+
+    private fun persistLoginBackgroundsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { loginBackgroundsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveLoginBackgrounds(ctx, snapshot)
+        }
+    }
+
+    fun restoreUploadedCatalogsFromDiskAsync(context: android.content.Context) {
+        val ctx = context.applicationContext ?: context
+        sampleDataBackgroundScope.launch {
+            try {
+                val db = AppDatabase.getDatabase(ctx)
+                val deletedIds = CatalogPersistenceStore.loadDeletedSubjectIds(ctx)
+                val dirtySubjectTimestamps = CatalogPersistenceStore.loadDirtySubjectTimestamps(ctx)
+                val dbSubjects = db.subjectDao().getAllSubjects().firstOrNull().orEmpty()
+                    .map { it.toDomain() }
+                    .filter { it.id !in deletedIds }
+                val dbQuestions = db.questionDao().getAllQuestionsEveryAppDirect()
+                    .map { it.toDomainQuestion() }
+                val diskPdfs = CatalogPersistenceStore.loadPdfDocuments(ctx)
+                val diskPosters = CatalogPersistenceStore.loadPosters(ctx)
+                val diskCards = CatalogPersistenceStore.loadCardImages(ctx)
+                val diskWallpapers = CatalogPersistenceStore.loadAppWallpapers(ctx)
+                val diskMonthlyCa = CatalogPersistenceStore.loadMonthlyCurrentAffairs(ctx)
+                val diskQuotes = CatalogPersistenceStore.loadLoginQuotations(ctx)
+                val diskBgs = CatalogPersistenceStore.loadLoginBackgrounds(ctx)
+
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                        if (deletedIds.isNotEmpty()) {
+                            subjectsState.removeAll { it.id in deletedIds }
+                        }
+                        if (dbSubjects.isNotEmpty()) {
+                            var changed = false
+                            for (dbSubj in dbSubjects) {
+                                val existingIdx = subjectsState.indexOfFirst { it.id == dbSubj.id }
+                                if (existingIdx == -1) {
+                                    subjectsState.add(dbSubj)
+                                    changed = true
+                                } else if (dirtySubjectTimestamps.containsKey(dbSubj.id)) {
+                                    subjectsState[existingIdx] = dbSubj
+                                    changed = true
+                                } else {
+                                    val merged = mergeSubjectImagesNonDestructively(
+                                        local = dbSubj,
+                                        remote = subjectsState[existingIdx]
+                                    )
+                                    if (merged != subjectsState[existingIdx]) {
+                                        subjectsState[existingIdx] = merged
+                                        changed = true
+                                    }
+                                }
+                            }
+                            if (changed) {
+                                subjectUpdateRevision.intValue += 1
+                            }
+                        }
+                        if (dbQuestions.isNotEmpty()) {
+                            val existingIndexByKey = HashMap<String, Int>(questionsState.size)
+                            questionsState.forEachIndexed { idx, q ->
+                                existingIndexByKey["${q.appId}|${q.id}"] = idx
+                            }
+                            for (dbQ in dbQuestions) {
+                                val key = "${dbQ.appId}|${dbQ.id}"
+                                val existingIdx = existingIndexByKey[key]
+                                if (existingIdx == null) {
+                                    questionsState.add(dbQ)
+                                } else {
+                                    questionsState[existingIdx] = dbQ
+                                }
+                            }
+                        }
+                        if (diskPdfs.isNotEmpty()) {
+                            val ids = pdfDocumentsState.mapTo(HashSet()) { it.id }
+                            pdfDocumentsState.addAll(diskPdfs.filter { it.id !in ids })
+                        }
+                        if (diskPosters.isNotEmpty()) {
+                            val ids = postersState.mapTo(HashSet()) { it.id }
+                            postersState.addAll(diskPosters.filter { it.id !in ids })
+                        }
+                        if (diskCards.isNotEmpty()) {
+                            val ids = cardImagesState.mapTo(HashSet()) { it.id }
+                            cardImagesState.addAll(diskCards.filter { it.id !in ids })
+                        }
+                        if (diskWallpapers.isNotEmpty()) {
+                            val ids = appWallpapersState.mapTo(HashSet()) { it.id }
+                            appWallpapersState.addAll(diskWallpapers.filter { it.id !in ids })
+                        }
+                        if (diskMonthlyCa.isNotEmpty()) {
+                            val ids = monthlyCurrentAffairsState.mapTo(HashSet()) { it.id }
+                            monthlyCurrentAffairsState.addAll(diskMonthlyCa.filter { it.id !in ids })
+                        }
+                        if (diskQuotes.isNotEmpty()) {
+                            val ids = loginQuotationsState.mapTo(HashSet()) { it.id }
+                            loginQuotationsState.addAll(diskQuotes.filter { it.id !in ids })
+                        }
+                        if (diskBgs.isNotEmpty()) {
+                            val ids = loginBackgroundsState.mapTo(HashSet()) { it.id }
+                            loginBackgroundsState.addAll(diskBgs.filter { it.id !in ids })
+                        }
+                    }
+                    invalidateQuestionIndex()
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Error restoring uploaded catalogs from disk/Room: ${e.message}")
+            }
+        }
+    }
+
+    fun saveUserProfile(context: android.content.Context? = appContext) {
+        val ctx = context?.applicationContext ?: appContext ?: return
+        val currentProfile = userProfileState.value
+        if (isInAdminPortalState.value &&
+            com.example.util.AdminSessionManager.isAdminLoggedIn(ctx) &&
+            currentProfile.role == com.example.model.UserRole.ADMIN
+        ) {
+            return
+        }
+        val activeBinding = com.example.util.TenantAuthManager.resolveActiveTenantBinding(
+            appIdOverride = currentActiveAppId.value,
+            context = ctx
+        )
+        val identity = com.example.util.TenantAuthManager.currentAccountIdentity(
+            appIdOverride = activeBinding.internalAppTenantId,
+            context = ctx
+        )
+        val isMismatchedAccount = identity != null && !(
+            currentProfile.firebaseUid == identity.uid &&
+            currentProfile.firebaseAuthTenantId == identity.firebaseAuthTenantId &&
+            currentProfile.firebaseProjectId == identity.firebaseProjectId &&
+            com.example.util.TenantAuthManager.normalizeInternalAppId(currentProfile.targetAppId) == identity.appId
+        )
+        val profile = if (isMismatchedAccount) {
+            UserProfileModel(
+                name = "",
+                email = "",
+                phone = "",
+                district = "Visakhapatnam",
+                targetExam = activeBinding.appName,
+                targetAppId = activeBinding.internalAppTenantId,
+                preferredLanguage = activeBinding.medium,
+                dailyGoalQuestions = 30,
+                streakDays = 0,
+                isProSubscribed = false,
+                proPlanName = "",
+                isLoggedIn = false,
+                isPhoneVerified = false,
+                isEmailVerified = false,
+                firebaseUid = "",
+                firebaseAuthTenantId = "",
+                firebaseProjectId = ""
+            )
+        } else {
+            currentProfile.copy(
+                targetAppId = activeBinding.internalAppTenantId,
+                targetExam = currentProfile.targetExam.ifBlank { activeBinding.appName }
+            )
+        }
+        if (isMismatchedAccount) userProfileState.value = profile
+        sampleDataBackgroundScope.launch {
+            try {
+                val scopedPrefsName = com.example.util.TenantAuthManager.getScopedProfilePrefsName(activeBinding.internalAppTenantId)
+                val prefs = ctx.getSharedPreferences(scopedPrefsName, android.content.Context.MODE_PRIVATE)
+                val json = sharedGson.toJson(profile)
+                prefs.edit().putString("user_profile_json", json).apply()
+                if (!isMismatchedAccount && profile.email.isNotBlank()) {
+                    com.example.util.FirebaseSyncManager.syncUserProfileToFirestore(profile)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("SampleData", "Failed to save userProfile: ${e.message}")
+            }
+        }
+    }
+
+    var sampleUserProfile: UserProfileModel
+        get() = userProfileState.value
+        set(value) {
+            userProfileState.value = value
+            saveUserProfile()
+        }
+
+    fun logout() {
+        val activeBinding = com.example.util.TenantAuthManager.resolveActiveTenantBinding(
+            appIdOverride = currentActiveAppId.value,
+            context = appContext
+        )
+        try {
+            val auth = com.example.util.FirebaseSyncManager.auth
+            auth.signOut()
+            auth.setTenantId(activeBinding.firebaseAuthTenantId)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        userProfileState.value = userProfileState.value.copy(
+            name = "",
+            email = "",
+            phone = "",
+            profileImageUrl = null,
+            customProfileImageUrl = null,
+            hasResetToAdminDefault = false,
+            activeSessionId = null,
+            targetAppId = activeBinding.internalAppTenantId,
+            targetExam = activeBinding.appName,
+            isLoggedIn = false,
+            isProSubscribed = false,
+            proPlanName = "",
+            expiresAt = 0L,
+            firebaseUid = "",
+            firebaseAuthTenantId = "",
+            firebaseProjectId = ""
+        )
+        appContext?.let { ctx ->
+            val scopedPrefs = ctx.getSharedPreferences(
+                com.example.util.TenantAuthManager.getScopedProfilePrefsName(activeBinding.internalAppTenantId),
+                android.content.Context.MODE_PRIVATE
+            )
+            scopedPrefs.edit().clear().apply()
+            sampleDataBackgroundScope.launch {
+                try {
+                    com.example.util.TenantLocalDataIsolation.prepareForIdentity(
+                        context = ctx,
+                        appId = activeBinding.internalAppTenantId,
+                        identity = null,
+                        forceClear = true
+                    )
+                    ctx.getSharedPreferences("practice_session_prefs", android.content.Context.MODE_PRIVATE)
+                        .edit()
+                        .clear()
+                        .commit()
+                } catch (e: Exception) {
+                    android.util.Log.e("SampleData", "Unable to clear tenant-local account data on logout.", e)
+                }
+                try {
+                    UserMetadataDataStoreRepository(ctx).clearUser()
+                } catch (e: Exception) {
+                    android.util.Log.w("SampleData", "Failed clearing DataStore on logout: ${e.message}")
+                }
+                try {
+                    androidx.credentials.CredentialManager.create(ctx)
+                        .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+                } catch (e: Exception) {
+                    android.util.Log.d("SampleData", "Credential state clear notice: ${e.message}")
+                }
+            }
+        }
+        com.example.util.UserMetadataManager.resetSyncState()
+        com.example.util.SubscriptionAdManager.onUserSessionChanged(appContext)
+    }
+
+    /**
+     * Genuine user account deletion complying with Google Play User Data & Account Deletion Policy.
+     * Purges user profile, cloud Firestore progress, local Room database tables, and active Firebase Auth sessions.
+     */
+    fun deleteUserAccount(context: android.content.Context, onComplete: (Boolean) -> Unit = {}) {
+        val appCtx = context.applicationContext ?: context
+        val currentUser = try { com.example.util.FirebaseSyncManager.auth.currentUser } catch (_: Exception) { null }
+        val userUid = currentUser?.uid
+        val activeBinding = com.example.util.TenantAuthManager.resolveActiveTenantBinding(
+            appIdOverride = currentActiveAppId.value,
+            context = appCtx
+        )
+        val activeTenantId = activeBinding.internalAppTenantId
+
+        sampleDataBackgroundScope.launch {
+            var success = true
+            try {
+                // 1. Purge tenant-scoped user documents from Cloud Firestore
+                if (!userUid.isNullOrBlank()) {
+                    try {
+                        com.example.util.FirebaseSyncManager.firestore
+                            .collection("apps")
+                            .document(activeTenantId)
+                            .collection("users")
+                            .document(userUid)
+                            .delete()
+                    } catch (_: Exception) {}
+                    try {
+                        com.example.util.FirebaseSyncManager.firestore
+                            .collection("users")
+                            .document(com.example.util.TenantAuthManager.getScopedUserDocId(activeTenantId, userUid))
+                            .delete()
+                    } catch (_: Exception) {}
+                }
+
+                // 2. Clear user-scoped Room tables only (preserve shared uploaded syllabus, MCQs & study catalogs)
+                try {
+                    val db = com.example.db.AppDatabase.getDatabase(appCtx)
+                    com.example.util.TenantLocalDataIsolation.clearUserScopedData(db)
+                } catch (e: Exception) {
+                    android.util.Log.w("SampleData", "Error clearing user-scoped local room tables: ${e.message}")
+                }
+
+                // 3. Clear tenant-scoped SharedPreferences
+                try {
+                    val scopedPrefs = appCtx.getSharedPreferences(
+                        com.example.util.TenantAuthManager.getScopedProfilePrefsName(activeTenantId),
+                        android.content.Context.MODE_PRIVATE
+                    )
+                    scopedPrefs.edit().clear().apply()
+                    val sessionPrefs = appCtx.getSharedPreferences("practice_session_prefs", android.content.Context.MODE_PRIVATE)
+                    sessionPrefs.edit().clear().apply()
+                } catch (_: Exception) {}
+
+                // 4. Delete Firebase Auth user credentials (tenant-scoped)
+                if (currentUser != null) {
+                    try {
+                        currentUser.delete()
+                    } catch (_: Exception) {
+                        try { com.example.util.FirebaseSyncManager.auth.signOut() } catch (_: Exception) {}
+                    }
+                }
+                try {
+                    com.example.util.FirebaseSyncManager.auth.setTenantId(activeBinding.firebaseAuthTenantId)
+                } catch (_: Exception) {}
+
+                // 5. Reset in-memory state to clean guest state with dynamic tenant branding
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    userProfileState.value = UserProfileModel(
+                        name = "",
+                        email = "",
+                        phone = "",
+                        district = "Visakhapatnam",
+                        targetExam = activeBinding.appName,
+                        targetAppId = activeTenantId,
+                        preferredLanguage = activeBinding.medium,
+                        dailyGoalQuestions = 30,
+                        streakDays = 0,
+                        isProSubscribed = false,
+                        proPlanName = "",
+                        isLoggedIn = false,
+                        isPhoneVerified = false,
+                        isEmailVerified = false
+                    )
+                    com.example.util.SubscriptionAdManager.onUserSessionChanged(appCtx)
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SampleData", "Account deletion error: ${e.message}", e)
+                success = false
+            }
+
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete(success)
+            }
+        }
+    }
+    
+    private fun hasCurrentProfileIdentity(): Boolean {
+        val identity = com.example.util.TenantAuthManager.currentAccountIdentity(
+            appIdOverride = currentActiveAppId.value,
+            context = appContext
+        ) ?: return false
+        val profile = userProfileState.value
+        return profile.firebaseUid == identity.uid &&
+            profile.firebaseAuthTenantId == identity.firebaseAuthTenantId &&
+            profile.firebaseProjectId == identity.firebaseProjectId &&
+            com.example.util.TenantAuthManager.normalizeInternalAppId(profile.targetAppId) == identity.appId
+    }
+
+    fun updateSubscription(planName: String, durationHours: Long = 24L) {
+        if (!hasCurrentProfileIdentity()) {
+            android.util.Log.w("SampleData", "Ignoring subscription activation without a matching tenant account.")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val expiresAt = now + (durationHours * 60 * 60 * 1000)
+        sampleUserProfile = sampleUserProfile.copy(
+            isProSubscribed = true,
+            proPlanName = planName,
+            activatedAt = now,
+            expiresAt = expiresAt,
+            isSubscriptionCancelled = false
+        )
+        saveUserProfile()
+        com.example.util.SubscriptionAdManager.onSubscriptionVerifiedAndActivated(expiresAt)
+    }
+
+    fun cancelSubscription(reason: String, details: String? = null) {
+        if (!hasCurrentProfileIdentity()) {
+            android.util.Log.w("SampleData", "Ignoring subscription cancellation without a matching tenant account.")
+            return
+        }
+        sampleUserProfile = sampleUserProfile.copy(
+            isProSubscribed = false,
+            isSubscriptionCancelled = true,
+            cancellationReason = reason,
+            cancellationDetails = details
+        )
+        saveUserProfile()
+        com.example.util.SubscriptionAdManager.onSubscriptionExpiredOrRevoked(appContext)
+    }
+
+    fun isUserPremium(): Boolean {
+        if (!hasCurrentProfileIdentity()) return false
+        val profile = userProfileState.value
+        val now = System.currentTimeMillis()
+        return profile.isProSubscribed && !profile.isSubscriptionCancelled && profile.expiresAt > now
+    }
+
+    /**
+     * Retrieves the first subject displayed on the Home Screen for the given app.
+     * This subject is completely free for every user without requiring any subscription.
+     */
+    fun getFirstSubjectForApp(appId: String = currentActiveAppId.value): Subject? {
+        val subjects = getSubjectsForApp(appId)
+            .filter { it.id != "subj-current-affairs" && !it.id.contains("current-affairs") }
+        return subjects.firstOrNull()
+    }
+
+    /**
+     * Checks if a subject is completely free.
+     * The first Subject displayed on the Home Screen is 100% FREE for every user,
+     * allowing full access to all its Units, Topics, Sets, Subtopics, MCQs, and explanations.
+     */
+    fun isSubjectCompletelyFree(subjectId: String, appId: String = currentActiveAppId.value): Boolean {
+        val firstSubject = getFirstSubjectForApp(appId) ?: return false
+        return subjectId.isNotBlank() && (subjectId == firstSubject.id || subjectId.equals(firstSubject.id, ignoreCase = true))
+    }
+
+    /**
+     * Centralized secure backend check for content access.
+     * Returns true if user is premium OR if the subject is the free first subject.
+     */
+    fun hasAccessToSubject(subjectId: String, appId: String = currentActiveAppId.value): Boolean {
+        if (isSubjectCompletelyFree(subjectId, appId)) {
+            return true
+        }
+        return isUserPremium()
+    }
+
+    // =========================================================================
+    // 9. DYNAMIC LISTS DERIVED FROM REAL STATE
+    // =========================================================================
+
+    val samplePackages: List<SubscriptionPackage>
+        get() = subscriptionPlansState.map { plan ->
+            SubscriptionPackage(
+                id = plan.id,
+                appId = plan.appId,
+                name = plan.name,
+                price = plan.price,
+                currencySymbol = plan.currencySymbol,
+                billingCycle = plan.duration,
+                features = plan.features,
+                isPopular = plan.isPopular
+            )
+        }
+
+    val testResultsState = mutableStateListOf<TestResult>()
+
+    val sampleMockTests: List<MockTestModel>
+        get() = generatedMockTestsState.map { test ->
+            MockTestModel(
+                id = test.id,
+                appId = test.appId,
+                title = test.title,
+                paperType = "Custom Mock Test",
+                durationMinutes = test.durationMinutes,
+                totalQuestions = test.questions.size,
+                totalMarks = test.questions.size,
+                difficulty = "Exam Standard",
+                description = "User created custom mock test.",
+                isFree = true
+            )
+        }
+
+    // Admin Panel Managed Data Collections (Real Data)
+    val transactionsState = androidx.compose.runtime.mutableStateListOf<com.example.model.TransactionModel>()
+
+    val refundsState = androidx.compose.runtime.mutableStateListOf<com.example.model.RefundRequestModel>()
+
+    val adminUsersState = androidx.compose.runtime.mutableStateListOf<com.example.model.AdminUserModel>()
+
+    fun ensureAdminUser(user: com.example.model.AdminUserModel) {
+        val targetTenantId = com.example.util.TenantAuthManager.normalizeInternalAppId(user.appId)
+        val scopedUser = user.copy(appId = targetTenantId)
+        val idx = adminUsersState.indexOfFirst {
+            val sameTenant = com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == targetTenantId
+            sameTenant && it.id == scopedUser.id
+        }
+        if (idx != -1) {
+            adminUsersState[idx] = scopedUser
+        } else {
+            adminUsersState.add(0, scopedUser)
+        }
+    }
+
+    fun findUserByGmail(
+        email: String,
+        appId: String = currentActiveAppId.value
+    ): com.example.model.AdminUserModel? {
+        val query = email.trim().lowercase()
+        if (query.isBlank()) return null
+        val targetTenantId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        return adminUsersState.find {
+            it.email.trim().lowercase() == query &&
+                com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == targetTenantId
+        }
+    }
+
+    fun assignOrUpdateUserSubscription(
+        userId: String,
+        userEmail: String,
+        planTitle: String,
+        durationDays: Int,
+        adminEmail: String,
+        action: String = "ASSIGN",
+        appId: String = currentActiveAppId.value,
+        reason: String = ""
+    ): com.example.model.AdminUserModel {
+        require(userId.isNotBlank()) { "A Firebase UID is required for subscription administration." }
+        val now = System.currentTimeMillis()
+        val normalizedTenantId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        val resolvedAppName = appsListState.find { it.id == normalizedTenantId }?.name ?: "Exam"
+        val existingIndex = adminUsersState.indexOfFirst {
+            val sameTenant = com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == normalizedTenantId
+            sameTenant && it.id == userId
+        }
+
+        val baseUser = if (existingIndex != -1) {
+            adminUsersState[existingIndex]
+        } else {
+            val displayName = userEmail.substringBefore("@")
+                .replace(".", " ")
+                .split(" ")
+                .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                .ifBlank { "Candidate" }
+            com.example.model.AdminUserModel(
+                id = userId,
+                appId = normalizedTenantId,
+                name = displayName,
+                email = userEmail,
+                phone = "",
+                registeredAt = now,
+                lastActiveAt = now,
+                isPremium = false,
+                subscriptionPlan = null,
+                status = com.example.model.UserAccountStatus.ACTIVE,
+                totalMcqsAttempted = 0,
+                totalMockTestsAttempted = 0,
+                averageAccuracy = 0.0
+            )
+        }
+
+        val updatedUser = when (action.uppercase()) {
+            "REVOKE" -> {
+                baseUser.copy(
+                    isPremium = false,
+                    subscriptionPlan = null,
+                    expiresAt = 0L,
+                    subscriptionSource = com.example.model.SubscriptionSource.NONE,
+                    grantReason = "Revoked by $adminEmail: ${reason.ifBlank { "Administrative action" }}",
+                    grantedByAdmin = adminEmail
+                )
+            }
+            "EXTEND" -> {
+                val currentExpiry = baseUser.expiresAt ?: 0L
+                val baseTime = if (currentExpiry > now) currentExpiry else now
+                val newExpiry = baseTime + (durationDays.toLong() * 24L * 60L * 60L * 1000L)
+                baseUser.copy(
+                    isPremium = true,
+                    subscriptionPlan = planTitle.ifBlank { baseUser.subscriptionPlan ?: "$resolvedAppName Pro Pass" },
+                    expiresAt = newExpiry,
+                    subscriptionSource = com.example.model.SubscriptionSource.ADMIN_GRANTED,
+                    grantReason = "Extended +$durationDays days by $adminEmail",
+                    grantedByAdmin = adminEmail
+                )
+            }
+            else -> {
+                val newExpiry = now + (durationDays.toLong() * 24L * 60L * 60L * 1000L)
+                baseUser.copy(
+                    isPremium = true,
+                    subscriptionPlan = planTitle,
+                    activatedAt = now,
+                    expiresAt = newExpiry,
+                    subscriptionSource = com.example.model.SubscriptionSource.ADMIN_GRANTED,
+                    grantReason = "$action: $planTitle ($durationDays days) by $adminEmail",
+                    grantedByAdmin = adminEmail
+                )
+            }
+        }
+
+        if (existingIndex != -1) {
+            adminUsersState[existingIndex] = updatedUser
+        } else {
+            adminUsersState.add(0, updatedUser)
+        }
+
+        transactionsState.add(
+            0,
+            com.example.model.TransactionModel(
+                id = "TX_ADMIN_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}",
+                appId = normalizedTenantId,
+                userId = updatedUser.id,
+                userName = updatedUser.name,
+                planId = "admin_grant",
+                planName = planTitle,
+                amount = 0.0,
+                discountAmount = 0.0,
+                paymentMethod = com.example.model.PaymentMethod.UPI,
+                status = if (action.uppercase() == "REVOKE") com.example.model.PaymentStatus.CANCELLED else com.example.model.PaymentStatus.SUCCESS,
+                timestamp = now
+            )
+        )
+
+        return updatedUser
+    }
+
+    val adminNotificationsState = androidx.compose.runtime.mutableStateListOf<com.example.model.AdminNotificationModel>()
+
+    fun getUnreadNotificationCount(): Int {
+        return adminNotificationsState.count { it.status == com.example.model.NotificationStatus.SENT && !it.isRead }
+    }
+
+    fun markAllNotificationsAsRead() {
+        for (i in 0 until adminNotificationsState.size) {
+            val item = adminNotificationsState[i]
+            if (item.status == com.example.model.NotificationStatus.SENT && !item.isRead) {
+                adminNotificationsState[i] = item.copy(isRead = true)
+            }
+        }
+    }
+
+    fun markNotificationAsRead(id: String) {
+        val index = adminNotificationsState.indexOfFirst { it.id == id }
+        if (index != -1) {
+            adminNotificationsState[index] = adminNotificationsState[index].copy(isRead = true)
+        }
+    }
+
+    fun deleteNotification(id: String) {
+        adminNotificationsState.removeAll { it.id == id }
+        try {
+            com.example.util.FirebaseSyncManager.deleteNotificationFromFirestore(id)
+        } catch (_: Exception) {}
+    }
+
+    val adminLegalDocsState = androidx.compose.runtime.mutableStateListOf<com.example.model.LegalDocumentModel>()
+
+    val adminFAQsState = androidx.compose.runtime.mutableStateListOf<com.example.model.FAQModel>()
+
+    val adminSocialLinksState = androidx.compose.runtime.mutableStateListOf<com.example.model.SocialMediaLinkModel>()
+
+    val adminSupportContactState = androidx.compose.runtime.mutableStateOf(
+        com.example.model.SupportContactModel(
+            email = "support@appscprep.com",
+            phone = "+91 98765 43210",
+            targetAppIds = listOf("ALL")
+        )
+    )
+
+    val loginCarouselAutoSlideSecondsState = androidx.compose.runtime.mutableIntStateOf(5)
+    val loginCarouselHeightDpState = androidx.compose.runtime.mutableIntStateOf(180)
+    val loginScreenBgThemeState = androidx.compose.runtime.mutableStateOf("ROYAL_BLUE")
+    val loginCardBgStyleState = androidx.compose.runtime.mutableStateOf("CLASSIC_WHITE")
+    val loginCardBorderStyleState = androidx.compose.runtime.mutableStateOf("SILVER_OUTLINE")
+
+    val sampleQuestions: List<Question> get() = questionsState
+
+    fun addLoginBgImage(bg: LoginBgImageModel) = addLoginBackground(bg)
+    fun updateLoginBgImage(bg: LoginBgImageModel) = updateLoginBackground(bg)
+    fun deleteLoginBgImage(id: String) = deleteLoginBackground(id)
+    fun reorderMoveUp(id: String) = reorderBgMoveUp(id)
+    fun reorderMoveDown(id: String) = reorderBgMoveDown(id)
+
+    suspend fun deletePosterAndAwait(id: String, appId: String = currentActiveAppId.value) {
+        com.example.util.FirebaseSyncManager.deletePosterFromFirestoreAndAwait(id, appId)
+        postersState.removeAll { it.id == id }
+    }
+
+    fun deletePoster(id: String) {
+        val targetAppId = postersState.find { it.id == id }?.appId?.ifBlank { currentActiveAppId.value }
+            ?: currentActiveAppId.value
+        postersState.removeAll { it.id == id }
+        try {
+            com.example.util.FirebaseSyncManager.deletePosterFromFirestore(id, targetAppId)
+        } catch (_: Exception) {}
+    }
+
+    fun reorderPosterMoveUp(id: String) {
+        val list = postersState.sortedBy { it.priorityOrder }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = list[index]
+            val prev = list[index - 1]
+            val u1 = prev.copy(priorityOrder = item.priorityOrder)
+            val u2 = item.copy(priorityOrder = prev.priorityOrder)
+            list[index] = u1
+            list[index - 1] = u2
+            postersState.clear()
+            postersState.addAll(list.sortedBy { it.priorityOrder })
+            try {
+                com.example.util.FirebaseSyncManager.syncPosterToFirestore(u1)
+                com.example.util.FirebaseSyncManager.syncPosterToFirestore(u2)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun reorderPosterMoveDown(id: String) {
+        val list = postersState.sortedBy { it.priorityOrder }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index != -1 && index < list.size - 1) {
+            val item = list[index]
+            val next = list[index + 1]
+            val u1 = next.copy(priorityOrder = item.priorityOrder)
+            val u2 = item.copy(priorityOrder = next.priorityOrder)
+            list[index] = u1
+            list[index + 1] = u2
+            postersState.clear()
+            postersState.addAll(list.sortedBy { it.priorityOrder })
+            try {
+                com.example.util.FirebaseSyncManager.syncPosterToFirestore(u1)
+                com.example.util.FirebaseSyncManager.syncPosterToFirestore(u2)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun addSubject(subject: Subject) {
+        val idx = subjectsState.indexOfFirst { it.id == subject.id }
+        if (idx != -1) {
+            subjectsState[idx] = subject
+        } else {
+            subjectsState.add(subject)
+        }
+        subjectUpdateRevision.intValue += 1
+        persistSubjectToRoomAsync(subject)
+        try {
+            com.example.util.FirebaseSyncManager.syncSubjectToFirestore(subject)
+            val activeId = subject.appId.ifBlank { currentActiveAppId.value }
+            val subjects = getSubjectsForApp(activeId)
+            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                appId = activeId,
+                counts = com.example.model.CategoryContentCounts(
+                    prelimsCount = subjects.count { it.matchesCategoryFilter("PRELIMS") },
+                    mainsCount = subjects.count { it.matchesCategoryFilter("MAINS") },
+                    generalCount = subjects.count { it.matchesCategoryFilter("GENERAL") },
+                    allCount = questionsState.count { it.appId == activeId && it.isActive }
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
+    fun updateSubject(subject: Subject) {
+        val idx = subjectsState.indexOfFirst { it.id == subject.id }
+        if (idx != -1) {
+            val oldUrl = subjectsState[idx].imageUrl
+            subjectsState[idx] = subject
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, subject.imageUrl)
+            subjectUpdateRevision.intValue += 1
+        } else {
+            subjectsState.add(subject)
+            subjectUpdateRevision.intValue += 1
+        }
+        persistSubjectToRoomAsync(subject)
+        try {
+            com.example.util.FirebaseSyncManager.syncSubjectToFirestore(subject)
+        } catch (_: Exception) {}
+    }
+
+    fun deleteSubject(subjectId: String) {
+        val target = subjectsState.find { it.id == subjectId }
+        val targetApp = target?.appId ?: currentActiveAppId.value
+        subjectsState.removeAll { it.id == subjectId }
+        val removedAnyQuestions = questionsState.removeAll {
+            it.subjectId == subjectId && (targetApp.isBlank() || it.appId == targetApp || it.appId == "ALL")
+        }
+        if (removedAnyQuestions) {
+            invalidateQuestionIndex()
+        }
+        com.example.util.ImageStorageManager.evictFromCoil(appContext, target?.imageUrl)
+        subjectUpdateRevision.intValue += 1
+        deleteSubjectFromRoomAsync(subjectId, targetApp)
+        try {
+            com.example.util.FirebaseSyncManager.deleteSubjectFromFirestore(targetApp, subjectId)
+            val subjects = getSubjectsForApp(targetApp)
+            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                appId = targetApp,
+                counts = com.example.model.CategoryContentCounts(
+                    prelimsCount = subjects.count { it.matchesCategoryFilter("PRELIMS") },
+                    mainsCount = subjects.count { it.matchesCategoryFilter("MAINS") },
+                    generalCount = subjects.count { it.matchesCategoryFilter("GENERAL") },
+                    allCount = questionsState.count { it.appId == targetApp && it.isActive }
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
+    fun addUnitToSubject(subjectId: String, unit: UnitModel) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val updated = subject.copy(units = subject.units + unit)
+            subjectsState[idx] = updated
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateUnitInSubject(subjectId: String, unit: UnitModel) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val oldUrl = subject.units.find { it.id == unit.id }?.imageUrl
+            val updatedUnits = subject.units.map { if (it.id == unit.id) unit else it }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, unit.imageUrl)
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun deleteUnitFromSubject(subjectId: String, unitId: String) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val updatedUnits = subject.units.filter { it.id != unitId }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun addTopicToUnit(subjectId: String, unitId: String, topic: TopicModel) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val updatedUnits = subject.units.map { u ->
+                if (u.id == unitId) {
+                    u.copy(topics = u.topics + topic)
+                } else u
+            }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateTopicInUnit(subjectId: String, unitId: String, topic: TopicModel) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val oldUrl = subject.units.find { it.id == unitId }?.topics?.find { it.id == topic.id }?.imageUrl
+            val updatedUnits = subject.units.map { u ->
+                if (u.id == unitId) {
+                    val updatedTopics = u.topics.map { if (it.id == topic.id) topic else it }
+                    u.copy(topics = updatedTopics)
+                } else u
+            }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, topic.imageUrl)
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun deleteTopicFromUnit(subjectId: String, unitId: String, topicId: String) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val updatedUnits = subject.units.map { u ->
+                if (u.id == unitId) {
+                    val updatedTopics = u.topics.filter { it.id != topicId }
+                    u.copy(topics = updatedTopics)
+                } else u
+            }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateSubjectImage(subjectId: String, imageUrl: String) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val oldUrl = subjectsState[idx].imageUrl
+            val updated = subjectsState[idx].copy(imageUrl = imageUrl)
+            subjectsState[idx] = updated
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, imageUrl)
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateUnitImage(subjectId: String, unitId: String, imageUrl: String?) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val oldUrl = subject.units.find { it.id == unitId }?.imageUrl
+            val updatedUnits = subject.units.map { if (it.id == unitId) it.copy(imageUrl = imageUrl) else it }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, imageUrl)
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun updateTopicImage(subjectId: String, unitId: String, topicId: String, imageUrl: String?) {
+        val idx = subjectsState.indexOfFirst { it.id == subjectId }
+        if (idx != -1) {
+            val subject = subjectsState[idx]
+            val oldUrl = subject.units.find { it.id == unitId }?.topics?.find { it.id == topicId }?.imageUrl
+            val updatedUnits = subject.units.map { u ->
+                if (u.id == unitId) {
+                    val updatedTopics = u.topics.map { if (it.id == topicId) it.copy(imageUrl = imageUrl) else it }
+                    u.copy(topics = updatedTopics)
+                } else u
+            }
+            val updated = subject.copy(units = updatedUnits)
+            subjectsState[idx] = updated
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, oldUrl)
+            com.example.util.ImageStorageManager.evictFromCoil(appContext, imageUrl)
+            subjectUpdateRevision.intValue += 1
+            persistSubjectToRoomAsync(updated)
+            try {
+                com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun loadBundledHierarchyJson(context: android.content.Context) {
+        // Bundled demo/sample JSON syllabus & MCQ assets were intentionally removed (Issue 8).
+        // Production subjects and MCQs synchronize directly from Firestore and Admin uploads.
+    }
+
+    @Volatile
+    private var isAppsConfigLoaded = false
+    private val appsConfigLoadLock = Any()
+
+    /**
+     * Loads tenant identities once from the bundled apps_config.json catalog.
+     */
+    fun loadAppsConfigJson(context: android.content.Context) {
+        synchronized(appsConfigLoadLock) {
+            if (isAppsConfigLoaded) return
+            try {
+                val appCtx = context.applicationContext ?: context
+                com.example.util.TenantAuthManager.ensureInitialized(appCtx)
+                val assetManager = appCtx.assets
+                val files = assetManager.list("") ?: emptyArray()
+                if (files.contains("apps_config.json")) {
+                    val jsonString = assetManager.open("apps_config.json").bufferedReader().use { it.readText() }
+                    val gson = com.google.gson.Gson()
+                    val listType = object : com.google.gson.reflect.TypeToken<List<Map<String, Any>>>() {}.type
+                    val rawList: List<Map<String, Any>> = gson.fromJson(jsonString, listType) ?: emptyList()
+
+                    val existingById = com.example.data.ExamAppsData.allExams.associateBy { it.id }
+                    val newApps = rawList.map { map ->
+                        val appId = map["id"]?.toString() ?: ""
+                        val rawMedium = map["medium"]?.toString() ?: "Telugu + English"
+                        val rawName = map["name"]?.toString() ?: ""
+                        val langCode = map["languageCode"]?.toString() ?: "te"
+                        val cleanMedium = com.example.util.MediumStandardizer.standardizeLanguageName(rawMedium)
+                        val cleanName = com.example.util.MediumStandardizer.standardizeAppName(rawName, cleanMedium, langCode)
+                        val authTenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(appId).firebaseAuthTenantId
+                        val category = map["category"]?.toString() ?: "Competitive Exams"
+                        val pkg = map["package"]?.toString() ?: ""
+                        val allowed = (map["allowedLanguages"] as? List<*>)?.mapNotNull { it?.toString() }
+                            ?: listOf(cleanMedium, "English").distinct()
+                        val supported = (map["supportedLanguages"] as? List<*>)?.mapNotNull { it?.toString() }
+                            ?: listOf(langCode, "en")
+                        val legacy = (map["legacyAppIds"] as? List<*>)?.mapNotNull { it?.toString() }
+                            ?: emptyList()
+                        val baseModel = existingById[appId]
+                        if (baseModel != null) {
+                            baseModel.copy(
+                                id = appId,
+                                name = cleanName,
+                                shortName = cleanName,
+                                packageName = pkg.ifBlank { baseModel.packageName },
+                                category = category.ifBlank { baseModel.category },
+                                examName = cleanName,
+                                medium = cleanMedium,
+                                primaryLanguage = map["primaryLanguage"]?.toString() ?: baseModel.primaryLanguage,
+                                allowedLanguages = allowed,
+                                supportedLanguages = supported,
+                                legacyAppIds = legacy,
+                                languageCode = langCode,
+                                firebaseAuthTenantId = authTenantId,
+                                status = AppStatus.ACTIVE
+                            )
+                        } else {
+                            AppTenantModel(
+                                id = appId,
+                                name = cleanName,
+                                shortName = cleanName,
+                                packageName = pkg,
+                                category = category,
+                                examName = cleanName,
+                                medium = cleanMedium,
+                                primaryLanguage = map["primaryLanguage"]?.toString() ?: "Telugu",
+                                allowedLanguages = allowed,
+                                supportedLanguages = supported,
+                                legacyAppIds = legacy,
+                                languageCode = langCode,
+                                firebaseAuthTenantId = authTenantId,
+                                status = AppStatus.ACTIVE
+                            )
+                        }
+                    }
+
+                    if (newApps.isNotEmpty()) {
+                        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                            appsListState.clear()
+                            appsListState.addAll(newApps)
+                        }
+                        isAppsConfigLoaded = true
+                        android.util.Log.d("SampleData", "Successfully loaded ${newApps.size} apps from JSON config")
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("SampleData", "Failed to load apps_config.json: ${e.message}")
+            }
+        }
+    }
+
+    var lastImportExecutionResult by mutableStateOf<ImportExecutionResult?>(null)
+        private set
+
+    /**
+     * Pre-Import Validation Engine
+     * Validates JSON syntax, question completeness, and strict hierarchy conformance.
+     */
+    fun validateImportPackage(
+        jsonString: String,
+        subjectId: String = "",
+        unitId: String = "",
+        topicId: String = "",
+        appId: String = currentActiveAppId.value
+    ): ImportValidationReport {
+        val errors = mutableListOf<String>()
+        val trimmed = jsonString.trim()
+        if (trimmed.isEmpty()) {
+            return ImportValidationReport(
+                totalQuestions = 0,
+                validQuestions = 0,
+                invalidQuestions = 1,
+                errors = listOf("JSON content is empty."),
+                hierarchySummary = "Empty input",
+                targetAppId = appId
+            )
+        }
+
+        val targetSubject = if (subjectId.isNotBlank()) subjectsState.find { it.id == subjectId } else null
+        val targetUnit = if (unitId.isNotBlank() && targetSubject != null) {
+            targetSubject.units.find { it.id == unitId }
+        } else if (unitId.isNotBlank()) {
+            subjectsState.flatMap { it.units }.find { it.id == unitId }
+        } else null
+        val targetTopic = if (topicId.isNotBlank() && targetUnit != null) {
+            targetUnit.topics.find { it.id == topicId }
+        } else null
+
+        val subjName = targetSubject?.name ?: "Auto / From JSON"
+        val unitName = targetUnit?.let { "Unit ${it.unitNumber}: ${it.name}" } ?: "Auto / From JSON"
+        val topicName = targetTopic?.name ?: "All Topics / Auto"
+
+        val parseResult = com.example.util.SyllabusJsonParser.parseJson(trimmed, appId)
+        val allQuestions = mutableListOf<Question>()
+        
+        when (parseResult) {
+            is com.example.util.SyllabusParseResult.HierarchyMcqs -> {
+                parseResult.packages.forEach { pkg ->
+                    pkg.subtopicPackages.forEach { subPkg ->
+                        allQuestions.addAll(subPkg.questions)
+                    }
+                }
+            }
+            is com.example.util.SyllabusParseResult.FlatMcqs -> {
+                allQuestions.addAll(parseResult.questions)
+            }
+            is com.example.util.SyllabusParseResult.Error -> {
+                return ImportValidationReport(
+                    totalQuestions = 0,
+                    validQuestions = 0,
+                    invalidQuestions = 1,
+                    errors = listOf("JSON Parse Error: ${parseResult.message}"),
+                    hierarchySummary = "Syntax / Schema Error",
+                    targetAppId = appId
+                )
+            }
+            else -> {
+                return ImportValidationReport(
+                    totalQuestions = 0,
+                    validQuestions = 0,
+                    invalidQuestions = 1,
+                    errors = listOf("Unsupported JSON format for MCQ import."),
+                    hierarchySummary = "Unrecognized Format",
+                    targetAppId = appId
+                )
+            }
+        }
+
+        val report = com.example.util.QuestionImportValidator.validate(
+            questions = allQuestions,
+            targetAppId = appId,
+            targetSubjectId = subjectId,
+            targetUnitId = unitId,
+            targetTopicId = topicId,
+            targetSubtopic = "", 
+            targetSetName = "", 
+            existingQuestions = questionsState.toList(),
+            subjects = subjectsState.toList()
+        )
+
+        return report.copy(
+            hierarchySummary = when (parseResult) {
+                is com.example.util.SyllabusParseResult.HierarchyMcqs -> "${parseResult.packages.size} Topic Packages, ${allQuestions.size} Questions"
+                is com.example.util.SyllabusParseResult.FlatMcqs -> "Flat MCQ List (${allQuestions.size} items)"
+                else -> "Validated Data"
+            },
+            errors = report.errors.take(15)
+        )
+    }
+
+    fun processUploadedMcqs(
+        jsonString: String,
+        subjectId: String = "",
+        unitId: String = "",
+        topicId: String = "",
+        contentLevel: String = "TOPIC",
+        appId: String = currentActiveAppId.value,
+        allowDuplicates: Boolean = false,
+        adminId: String = "admin-123",
+        adminName: String = "System Admin",
+        fileName: String = "syllabus_upload.json",
+        importBatchId: String = "",
+        onQuestionPackageSyncComplete: ((Exception?) -> Unit)? = null
+    ): Result<Int> {
+        fun failAndNotify(err: Exception): Result<Int> {
+            onQuestionPackageSyncComplete?.invoke(err)
+            return Result.failure(err)
+        }
+
+        try {
+            val trimmed = jsonString.trimStart('\uFEFF').trim()
+            if (trimmed.isEmpty()) return failAndNotify(Exception("JSON content is empty."))
+
+            val jsonHash = com.example.util.SyllabusJsonParser.calculateHash(trimmed)
+            val parseResult = com.example.util.SyllabusJsonParser.parseJson(trimmed, appId)
+
+            val questionsToInsert = mutableListOf<Question>()
+            val skippedCount = 0
+            var rejectedCount = 0
+            var duplicateCount = 0
+
+            when (parseResult) {
+                is com.example.util.SyllabusParseResult.HierarchyMcqs -> {
+                    for (pkg in parseResult.packages) {
+                        // 1. Resolve Target Subject and Unit (STRICT)
+                        var targetSubj: Subject? = null
+                        var targetUnit: UnitModel? = null
+
+                        if (unitId.isNotBlank()) {
+                            for (s in subjectsState) {
+                                val u = s.units.find { it.id == unitId }
+                                if (u != null) {
+                                    targetSubj = s
+                                    targetUnit = u
+                                    break
+                                }
+                            }
+                            if (targetUnit == null) {
+                                return failAndNotify(Exception("Strict Hierarchy Rejection: Selected Unit ID '$unitId' does not exist in any Subject."))
+                            }
+                        } else if (subjectId.isNotBlank()) {
+                            targetSubj = subjectsState.find { it.id == subjectId }
+                            if (targetSubj == null) {
+                                return failAndNotify(Exception("Strict Hierarchy Rejection: Selected Subject ID '$subjectId' not found."))
+                            }
+                        }
+
+                        // FALLBACKS (ONLY when NO target unit or subject was explicitly provided by Admin)
+                        if (targetSubj == null) {
+                            targetSubj = subjectsState.find { it.appId == appId && it.name.equals(pkg.subjectName, ignoreCase = true) }
+                        }
+                        if (targetSubj == null) {
+                            targetSubj = subjectsState.firstOrNull { it.appId == appId }
+                                ?: return failAndNotify(Exception("No subject found for App ID '$appId'"))
+                        }
+
+                        if (targetUnit == null) {
+                            targetUnit = targetSubj.units.find { it.name.equals(pkg.unitName, ignoreCase = true) || (pkg.unitNumber > 0 && it.unitNumber == pkg.unitNumber) }
+                        }
+
+                        if (targetUnit == null) {
+                            val newUnit = UnitModel(
+                                id = "unit-${targetSubj.id}-${System.currentTimeMillis() % 10000}",
+                                appId = appId,
+                                name = pkg.unitName,
+                                unitNumber = if (pkg.unitNumber > 0) pkg.unitNumber else (targetSubj.units.size + 1),
+                                topics = emptyList()
+                            )
+                            val updatedUnits = targetSubj.units + newUnit
+                            val subjIdx = subjectsState.indexOfFirst { it.id == targetSubj!!.id }
+                            if (subjIdx != -1) subjectsState[subjIdx] = targetSubj.copy(units = updatedUnits)
+                            targetUnit = newUnit
+                        }
+
+                        // 2. Resolve Target Topic under the Unit (STRICT)
+                        val currentTopics = targetUnit.topics.toMutableList()
+                        var targetTopic = if (topicId.isNotBlank()) {
+                            currentTopics.find { it.id == topicId }
+                        } else null
+
+                        if (targetTopic == null) {
+                            targetTopic = currentTopics.find { it.name.equals(pkg.topicName, ignoreCase = true) }
+                        }
+
+                        if (targetTopic == null) {
+                            val sanitized = pkg.topicName.lowercase().replace(Regex("[^a-z0-9]"), "-").take(20)
+                            targetTopic = TopicModel(
+                                id = "top-${targetUnit.id}-$sanitized-${java.util.UUID.randomUUID().toString().take(4)}",
+                                appId = appId,
+                                name = pkg.topicName,
+                                subtopics = pkg.subtopicPackages.map { it.subtopicName }.filter { it.isNotBlank() }.distinct()
+                            )
+                            val updatedTopics = targetUnit.topics + targetTopic
+                            targetUnit = targetUnit.copy(topics = updatedTopics)
+                            val updatedUnits = targetSubj.units.toMutableList()
+                            val unitIdx = updatedUnits.indexOfFirst { it.id == targetUnit.id }
+                            if (unitIdx != -1) updatedUnits[unitIdx] = targetUnit
+                            val subjIdx = subjectsState.indexOfFirst { it.id == targetSubj.id }
+                            if (subjIdx != -1) subjectsState[subjIdx] = targetSubj.copy(units = updatedUnits)
+                        } else {
+                            // Ensure subtopics are registered under the existing topic (combining subPkg subtopics and individual question subtopics)
+                            val pkgSubtopicNames = pkg.subtopicPackages.flatMap { subPkg ->
+                                val names = mutableListOf<String>()
+                                if (subPkg.subtopicName.isNotBlank()) names.add(subPkg.subtopicName)
+                                subPkg.questions.forEach { q ->
+                                    if (q.subtopic.isNotBlank()) names.add(q.subtopic)
+                                }
+                                names
+                            }.filter { it.isNotBlank() }.distinct()
+                            val existingSubs = targetTopic.subtopics
+                            val combined = (existingSubs + pkgSubtopicNames).distinct()
+                            if (combined.size > existingSubs.size) {
+                                targetTopic = targetTopic.copy(subtopics = combined)
+                                val topIdx = currentTopics.indexOfFirst { it.id == targetTopic!!.id }
+                                if (topIdx != -1) currentTopics[topIdx] = targetTopic
+                                targetUnit = targetUnit.copy(topics = currentTopics)
+                                val updatedUnits = targetSubj.units.toMutableList()
+                                val unitIdx = updatedUnits.indexOfFirst { it.id == targetUnit.id }
+                                if (unitIdx != -1) updatedUnits[unitIdx] = targetUnit
+                                val subjIdx = subjectsState.indexOfFirst { it.id == targetSubj.id }
+                                if (subjIdx != -1) subjectsState[subjIdx] = targetSubj.copy(units = updatedUnits)
+                            }
+                        }
+
+                        // 3. Prepare Questions with Strict Foreign Keys and Topic-Scoped IDs
+                        pkg.subtopicPackages.forEach { subPkg ->
+                            subPkg.questions.forEach { q ->
+                                // Hierarchy mismatch validation
+                                if (q.unitId.isNotBlank() && unitId.isNotBlank() && q.unitId != targetUnit!!.id) {
+                                    rejectedCount++
+                                    return@forEach
+                                }
+                                if (q.topicId.isNotBlank() && topicId.isNotBlank() && q.topicId != targetTopic!!.id) {
+                                    rejectedCount++
+                                    return@forEach
+                                }
+
+                                val subtopicName = when {
+                                    subPkg.subtopicName.isNotBlank() -> subPkg.subtopicName
+                                    q.subtopic.isNotBlank() -> q.subtopic
+                                    else -> "General"
+                                }
+                                val rawQId = q.id.trim()
+                                // Strict Topic Scoping: prevents simple question IDs (e.g. q1, 1, 2) from colliding across different Topics under the same Unit
+                                val scopedId = if (rawQId.startsWith("${targetTopic!!.id}_")) {
+                                    rawQId
+                                } else if (rawQId.isNotBlank() && !rawQId.startsWith("mcq-")) {
+                                    "${targetTopic!!.id}_$rawQId"
+                                } else {
+                                    "mcq-${targetTopic!!.id}-${java.util.UUID.randomUUID().toString().take(8)}"
+                                }
+
+                                val boundQ = q.copy(
+                                    id = scopedId,
+                                    appId = targetSubj!!.appId.ifBlank { appId },
+                                    subjectId = targetSubj!!.id,
+                                    unitId = targetUnit!!.id,
+                                    topicId = targetTopic!!.id,
+                                    contentLevel = "SUBTOPIC",
+                                    subtopic = subtopicName,
+                                    setName = subtopicName,
+                                    language = pkg.language,
+                                    contentHash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options),
+                                    questionHighlights = emptyList(),
+                                    explanationHighlights = emptyList()
+                                )
+                                questionsToInsert.add(boundQ)
+                            }
+                        }
+                    }
+                }
+                is com.example.util.SyllabusParseResult.FlatMcqs -> {
+                    val isSubjectScope = contentLevel.equals("SUBJECT", ignoreCase = true) && unitId.isBlank()
+                    val isUnitScope = contentLevel.equals("UNIT", ignoreCase = true) && topicId.isBlank()
+                    val targetSubj = if (subjectId.isNotBlank()) subjectsState.find { it.id == subjectId } else subjectsState.firstOrNull { it.appId == appId }
+                    val targetUnit = when {
+                        isSubjectScope -> null
+                        unitId.isNotBlank() && targetSubj != null -> targetSubj.units.find { it.id == unitId }
+                        else -> targetSubj?.units?.firstOrNull()
+                    }
+
+                    parseResult.questions.forEach { q ->
+                        val resolvedSubjectId = if (subjectId.isNotBlank()) subjectId else (targetSubj?.id ?: q.subjectId)
+                        val resolvedUnitId = when {
+                            isSubjectScope -> ""
+                            unitId.isNotBlank() -> unitId
+                            else -> targetUnit?.id ?: q.unitId
+                        }
+
+                        var targetTopic: TopicModel? = null
+                        if (!isSubjectScope && !isUnitScope) {
+                            if (topicId.isNotBlank() && targetUnit != null) {
+                                targetTopic = targetUnit.topics.find { it.id == topicId }
+                            } else if (targetUnit != null) {
+                                val qTopicName = q.topicId.takeIf { it.isNotBlank() } ?: q.subtopic.takeIf { it.isNotBlank() }
+                                if (!qTopicName.isNullOrBlank()) {
+                                    targetTopic = targetUnit.topics.find { it.name.equals(qTopicName, ignoreCase = true) || it.id == qTopicName }
+                                }
+                                if (targetTopic == null) {
+                                    targetTopic = targetUnit.topics.firstOrNull()
+                                }
+                            }
+                        }
+
+                        val resolvedTopicId = when {
+                            isSubjectScope || isUnitScope -> ""
+                            topicId.isNotBlank() -> topicId
+                            else -> targetTopic?.id ?: q.topicId
+                        }
+                        val subtopicName = q.subtopic.ifBlank { "General" }
+                        val scopePrefix = when {
+                            resolvedTopicId.isNotBlank() -> resolvedTopicId
+                            resolvedUnitId.isNotBlank() -> resolvedUnitId
+                            resolvedSubjectId.isNotBlank() -> resolvedSubjectId
+                            else -> appId
+                        }
+                        val rawQId = q.id.trim()
+                        val scopedId = if (scopePrefix.isNotBlank() && !rawQId.startsWith("${scopePrefix}_")) {
+                            if (rawQId.isNotBlank() && !rawQId.startsWith("mcq-")) "${scopePrefix}_$rawQId"
+                            else "mcq-$scopePrefix-${java.util.UUID.randomUUID().toString().take(8)}"
+                        } else {
+                            if (rawQId.isNotBlank()) rawQId else "mcq-${java.util.UUID.randomUUID().toString().take(8)}"
+                        }
+
+                        val resolvedSetName = q.setName.takeIf { it.isNotBlank() && it != "Set 1" } ?: when {
+                            isSubjectScope -> "Subject Practice"
+                            isUnitScope -> "Unit Practice"
+                            else -> subtopicName
+                        }
+
+                        val boundQ = q.copy(
+                            id = scopedId,
+                            appId = targetSubj?.appId?.ifBlank { appId } ?: appId,
+                            subjectId = resolvedSubjectId,
+                            unitId = resolvedUnitId,
+                            topicId = resolvedTopicId,
+                            contentLevel = contentLevel.ifBlank {
+                                when {
+                                    resolvedTopicId.isNotBlank() -> "TOPIC"
+                                    resolvedUnitId.isNotBlank() -> "UNIT"
+                                    else -> "SUBJECT"
+                                }
+                            },
+                            subtopic = subtopicName,
+                            setName = resolvedSetName,
+                            contentHash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options),
+                            questionHighlights = emptyList(),
+                            explanationHighlights = emptyList()
+                        )
+                        questionsToInsert.add(boundQ)
+
+                        // Register extracted subtopics on targetTopic if topic-scoped
+                        if (!isSubjectScope && !isUnitScope && targetTopic != null && subtopicName.isNotBlank() && !targetTopic.subtopics.contains(subtopicName)) {
+                            val updatedSubs = (targetTopic.subtopics + subtopicName).distinct()
+                            val updatedTopic = targetTopic.copy(subtopics = updatedSubs)
+                            targetUnit?.let { u ->
+                                val updatedTopics = u.topics.toMutableList()
+                                val topIdx = updatedTopics.indexOfFirst { it.id == targetTopic.id }
+                                if (topIdx != -1) {
+                                    updatedTopics[topIdx] = updatedTopic
+                                    val updatedUnit = u.copy(topics = updatedTopics)
+                                    targetSubj?.let { s ->
+                                        val updatedUnits = s.units.toMutableList()
+                                        val unitIdx = updatedUnits.indexOfFirst { it.id == u.id }
+                                        if (unitIdx != -1) {
+                                            updatedUnits[unitIdx] = updatedUnit
+                                            val subjIdx = subjectsState.indexOfFirst { it.id == s.id }
+                                            if (subjIdx != -1) subjectsState[subjIdx] = s.copy(units = updatedUnits)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                is com.example.util.SyllabusParseResult.Error -> return failAndNotify(Exception(parseResult.message))
+                else -> return failAndNotify(Exception("Unsupported JSON format for MCQ import."))
+            }
+
+            // 4. Transactional Insertion with Strict Topic Isolation & Intra-Batch Duplicate Protection
+            val existingQuestionsMap = mutableMapOf<String, Int>()
+            questionsState.forEachIndexed { index, q ->
+                existingQuestionsMap["${q.appId}|${q.subjectId}|${q.unitId}|${q.topicId}|${q.id}"] = index
+                q.contentHash?.let { hash ->
+                    existingQuestionsMap["${q.appId}|${q.subjectId}|${q.unitId}|${q.topicId}|$hash"] = index
+                }
+            }
+
+            var importedCount = 0
+            val newQuestions = mutableListOf<Question>()
+            val updatedQuestions = mutableMapOf<Int, Question>()
+            val seenBatchKeys = mutableSetOf<String>()
+
+            questionsToInsert.forEach { rawBoundQ ->
+                val boundQ = com.example.util.MultilingualExamManager.ensureMultilingualDraftForUploadedQuestion(rawBoundQ)
+                val keyById = "${boundQ.appId}|${boundQ.subjectId}|${boundQ.unitId}|${boundQ.topicId}|${boundQ.id}"
+                val keyByHash = boundQ.contentHash?.let { "${boundQ.appId}|${boundQ.subjectId}|${boundQ.unitId}|${boundQ.topicId}|$it" }
+
+                val isIntraBatchDuplicate = !seenBatchKeys.add(keyById) || (keyByHash != null && !seenBatchKeys.add(keyByHash))
+                val existingIdx = existingQuestionsMap[keyById] ?: keyByHash?.let { existingQuestionsMap[it] } ?: -1
+
+                if (isIntraBatchDuplicate) {
+                    if (allowDuplicates) {
+                        val scopeSlug = boundQ.topicId.ifBlank { boundQ.unitId.ifBlank { boundQ.subjectId } }
+                        newQuestions.add(boundQ.copy(id = "mcq-$scopeSlug-${java.util.UUID.randomUUID().toString().take(8)}"))
+                        importedCount++
+                    } else {
+                        duplicateCount++
+                    }
+                } else if (existingIdx != -1) {
+                    if (allowDuplicates) {
+                        val scopeSlug = boundQ.topicId.ifBlank { boundQ.unitId.ifBlank { boundQ.subjectId } }
+                        newQuestions.add(boundQ.copy(id = "mcq-$scopeSlug-${java.util.UUID.randomUUID().toString().take(8)}"))
+                        importedCount++
+                    } else {
+                        updatedQuestions[existingIdx] = boundQ
+                        duplicateCount++
+                    }
+                } else {
+                    newQuestions.add(boundQ)
+                    importedCount++
+                }
+            }
+
+            if (updatedQuestions.isNotEmpty() || newQuestions.isNotEmpty()) {
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                    updatedQuestions.forEach { (index, boundQ) ->
+                        questionsState[index] = boundQ
+                    }
+                    if (newQuestions.isNotEmpty()) {
+                        questionsState.addAll(newQuestions)
+                    }
+                }
+                invalidateQuestionIndex()
+            }
+
+            val targetSubjName = subjectsState.find { it.id == subjectId }?.name ?: "All Subjects"
+            val targetUnitName = subjectsState.flatMap { it.units }.find { it.id == unitId }?.let { "Unit ${it.unitNumber}: ${it.name}" } ?: "All Units"
+            val targetTopicName = subjectsState.flatMap { it.units }.flatMap { it.topics }.find { it.id == topicId }?.name ?: "All Topics"
+
+            val subtopicBreakdown = questionsToInsert.groupingBy { it.subtopic.ifBlank { "General" } }.eachCount()
+
+            val execResult = ImportExecutionResult(
+                isSuccess = true,
+                totalProcessed = questionsToInsert.size,
+                importedCount = importedCount,
+                skippedCount = skippedCount,
+                rejectedCount = rejectedCount,
+                duplicatesCount = duplicateCount,
+                targetAppId = appId,
+                targetSubjectName = targetSubjName,
+                targetUnitName = targetUnitName,
+                targetTopicName = targetTopicName,
+                message = "Import completed: $importedCount inserted, $duplicateCount duplicates updated, $rejectedCount rejected.",
+                jsonHash = jsonHash,
+                subtopicBreakdown = subtopicBreakdown
+            )
+            lastImportExecutionResult = execResult
+
+            // Record Audit Log
+            logAction(
+                adminId = adminId,
+                adminName = adminName,
+                action = "IMPORT_MCQS",
+                appId = appId,
+                appName = getActiveApp().name,
+                details = "File: $fileName | Processed: ${questionsToInsert.size}, Imported: $importedCount, Duplicates: $duplicateCount, Rejected: $rejectedCount | Destination: ($targetSubjName -> $targetUnitName -> $targetTopicName) | SHA-256: $jsonHash"
+            )
+
+            // Sync imported & updated questions AND modified Subjects/Units/Topics/Subtopics locally to Room AND to Cloud Firestore
+            val affectedQuestions = mutableListOf<Question>()
+            affectedQuestions.addAll(newQuestions)
+            affectedQuestions.addAll(updatedQuestions.values)
+            if (affectedQuestions.isNotEmpty()) {
+                persistQuestionsToRoomAsync(affectedQuestions)
+                val affectedSubjectIds = affectedQuestions.map { it.subjectId }.distinct()
+                val affectedSubjects = subjectsState.filter { it.id in affectedSubjectIds || it.appId == appId }
+                affectedSubjects.forEach { persistSubjectToRoomAsync(it) }
+                com.example.util.FirebaseSyncManager.masterSyncScope.launch {
+                    try {
+                        val batchResult = com.example.util.FirebaseSyncManager.syncQuestionsBatchToFirestoreAndAwait(
+                            appId = appId,
+                            questions = affectedQuestions
+                        )
+                        if (batchResult.isFailure) {
+                            throw (batchResult.exceptionOrNull() ?: Exception("Firestore batch question sync failed."))
+                        }
+                        for (subj in affectedSubjects) {
+                            com.example.util.FirebaseSyncManager.syncSubjectToFirestoreAndAwait(subj)
+                        }
+                        val subjects = getSubjectsForApp(appId)
+                        val prel = subjects.count { it.matchesCategoryFilter("PRELIMS") }
+                        val main = subjects.count { it.matchesCategoryFilter("MAINS") }
+                        val gen = subjects.count { it.matchesCategoryFilter("GENERAL") }
+                        val all = questionsState.count { it.appId == appId && it.isActive }
+                        com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestoreAndAwait(
+                            appId = appId,
+                            counts = com.example.model.CategoryContentCounts(
+                                prelimsCount = prel,
+                                mainsCount = main,
+                                generalCount = gen,
+                                allCount = all
+                            )
+                        )
+                        onQuestionPackageSyncComplete?.invoke(null)
+                    } catch (e: Exception) {
+                        onQuestionPackageSyncComplete?.invoke(e)
+                    }
+                }
+            } else {
+                onQuestionPackageSyncComplete?.invoke(null)
+            }
+
+            return Result.success(importedCount)
+        } catch (e: Exception) {
+            return failAndNotify(Exception("Failed to process MCQs: ${e.message}"))
+        }
+    }
+
+    /**
+     * Database Data Integrity Diagnostic Tool
+     * Scans all questions in memory / database for broken foreign keys, orphan links,
+     * cross-app leakage, and duplicate hash conflicts.
+     */
+    fun runDataIntegrityCheck(appId: String = currentActiveAppId.value): DataIntegrityReport {
+        val appSubjects = subjectsState.filter { it.appId == appId }
+        val subjectIds = appSubjects.map { it.id }.toSet()
+        val unitIds = appSubjects.flatMap { it.units }.map { it.id }.toSet()
+        val topicMap = mutableMapOf<String, String>() // topicId -> unitId
+        val unitMap = mutableMapOf<String, String>() // unitId -> subjectId
+
+        appSubjects.forEach { s ->
+            s.units.forEach { u ->
+                unitMap[u.id] = s.id
+                u.topics.forEach { t ->
+                    topicMap[t.id] = u.id
+                }
+            }
+        }
+
+        val appQuestions = questionsState.filter { it.appId == appId }
+        val issues = mutableListOf<QuestionHierarchyDiagnostic>()
+        var correctCount = 0
+        var orphanCount = 0
+        var invalidHierarchyCount = 0
+        var duplicateHashCount = 0
+
+        val seenHashes = mutableSetOf<String>()
+
+        appQuestions.forEach { q ->
+            var hasIssue = false
+
+            // 1. Orphan Subject Check
+            if (q.subjectId.isNotBlank() && !subjectIds.contains(q.subjectId)) {
+                issues.add(
+                    QuestionHierarchyDiagnostic(
+                        questionId = q.id,
+                        questionText = q.questionText.take(50),
+                        issueType = "ORPHAN_SUBJECT",
+                        details = "Subject ID '${q.subjectId}' does not exist in App '$appId'.",
+                        currentAppId = q.appId,
+                        currentSubjectId = q.subjectId,
+                        currentUnitId = q.unitId,
+                        currentTopicId = q.topicId
+                    )
+                )
+                orphanCount++
+                hasIssue = true
+            }
+
+            // 2. Orphan Unit Check
+            if (q.unitId.isNotBlank() && !unitIds.contains(q.unitId)) {
+                issues.add(
+                    QuestionHierarchyDiagnostic(
+                        questionId = q.id,
+                        questionText = q.questionText.take(50),
+                        issueType = "ORPHAN_UNIT",
+                        details = "Unit ID '${q.unitId}' does not exist in any Subject for App '$appId'.",
+                        currentAppId = q.appId,
+                        currentSubjectId = q.subjectId,
+                        currentUnitId = q.unitId,
+                        currentTopicId = q.topicId
+                    )
+                )
+                orphanCount++
+                hasIssue = true
+            }
+
+            // 3. Unit-Subject Mismatch Check
+            if (q.unitId.isNotBlank() && q.subjectId.isNotBlank()) {
+                val expectedSubjectId = unitMap[q.unitId]
+                if (expectedSubjectId != null && expectedSubjectId != q.subjectId) {
+                    issues.add(
+                        QuestionHierarchyDiagnostic(
+                            questionId = q.id,
+                            questionText = q.questionText.take(50),
+                            issueType = "UNIT_SUBJECT_MISMATCH",
+                            details = "Unit '${q.unitId}' belongs to Subject '$expectedSubjectId', but question points to '${q.subjectId}'.",
+                            currentAppId = q.appId,
+                            currentSubjectId = q.subjectId,
+                            currentUnitId = q.unitId,
+                            currentTopicId = q.topicId
+                        )
+                    )
+                    invalidHierarchyCount++
+                    hasIssue = true
+                }
+            }
+
+            // 4. Topic-Unit Mismatch Check
+            if (q.topicId.isNotBlank() && q.unitId.isNotBlank()) {
+                val expectedUnitId = topicMap[q.topicId]
+                if (expectedUnitId != null && expectedUnitId != q.unitId) {
+                    issues.add(
+                        QuestionHierarchyDiagnostic(
+                            questionId = q.id,
+                            questionText = q.questionText.take(50),
+                            issueType = "TOPIC_UNIT_MISMATCH",
+                            details = "Topic '${q.topicId}' belongs to Unit '$expectedUnitId', but question points to '${q.unitId}'.",
+                            currentAppId = q.appId,
+                            currentSubjectId = q.subjectId,
+                            currentUnitId = q.unitId,
+                            currentTopicId = q.topicId
+                        )
+                    )
+                    invalidHierarchyCount++
+                    hasIssue = true
+                }
+            }
+
+            // 5. Duplicate Hash Check
+            val hash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options)
+            val fullKey = "${q.appId}|${q.subjectId}|${q.unitId}|${q.topicId}|$hash"
+            if (seenHashes.contains(fullKey)) {
+                duplicateHashCount++
+            } else {
+                seenHashes.add(fullKey)
+            }
+
+            if (!hasIssue) correctCount++
+        }
+
+        return DataIntegrityReport(
+            totalQuestionsChecked = appQuestions.size,
+            correctMappingsCount = correctCount,
+            orphanQuestionsCount = orphanCount,
+            invalidHierarchyCount = invalidHierarchyCount,
+            duplicateQuestionsCount = duplicateHashCount,
+            issues = issues,
+            summaryText = if (issues.isEmpty()) "All ${appQuestions.size} questions have verified 100% valid hierarchy relationships."
+            else "Found ${issues.size} integrity issues across ${appQuestions.size} questions."
+        )
+    }
+
+    // =========================================================================
+    // 7. CARD IMAGE MANAGEMENT (CURRENT AFFAIRS, MOCK TEST GENERATOR, MOCK TESTS)
+    // =========================================================================
+
+    val cardImagesState = mutableStateListOf<CardImageConfigModel>()
+
+    fun addCardImage(config: CardImageConfigModel) {
+        val maxOrder = cardImagesState.filter { it.cardType == config.cardType }.maxOfOrNull { it.order } ?: -1
+        cardImagesState.add(config.copy(order = maxOrder + 1))
+        persistCardImagesToDisk()
+    }
+
+    fun updateCardImage(config: CardImageConfigModel) {
+        val idx = cardImagesState.indexOfFirst { it.id == config.id }
+        if (idx != -1) {
+            cardImagesState[idx] = config
+            persistCardImagesToDisk()
+        }
+    }
+
+    fun deleteCardImage(id: String) {
+        cardImagesState.removeAll { it.id == id }
+        persistCardImagesToDisk()
+    }
+
+    fun reorderCardImageMoveUp(id: String) {
+        val list = cardImagesState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index > 0) {
+            val item = list[index]
+            val prev = list[index - 1]
+            list[index] = prev.copy(order = item.order)
+            list[index - 1] = item.copy(order = prev.order)
+            cardImagesState.clear()
+            cardImagesState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    fun reorderCardImageMoveDown(id: String) {
+        val list = cardImagesState.sortedBy { it.order }.toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        if (index != -1 && index < list.size - 1) {
+            val item = list[index]
+            val next = list[index + 1]
+            list[index] = next.copy(order = item.order)
+            list[index + 1] = item.copy(order = next.order)
+            cardImagesState.clear()
+            cardImagesState.addAll(list.sortedBy { it.order })
+        }
+    }
+
+    fun getCardImagesForAppAndType(appId: String, cardType: String): List<CardImageConfigModel> {
+        return cardImagesState.filter { it.isEnabled && it.cardType == cardType && (it.mappedAppIds.isEmpty() || it.mappedAppIds.contains(appId) || it.mappedAppIds.contains("ALL")) }
+    }
+
+    // =========================================================================
+    // 1.1 DEFAULT LEGAL & SUPPORT CONTENT
+    // =========================================================================
+
+    fun getDefaultLegalDocs(): List<LegalDocument> {
+        val activeApp = getActiveApp()
+        val appTitle = activeApp.name.ifBlank { "Exam Prep" }
+        val appMedium = activeApp.medium.ifBlank { "English" }
+        val portalBrand = "$appTitle Exam Prep Pro"
+        val supportEmail = activeApp.supportEmail.ifBlank { "sobhadhanaraju1@gmail.com" }
+
+        return listOf(
+            LegalDocument(
+                id = "default_privacy_policy",
+                type = LegalDocType.PRIVACY_POLICY,
+                title = "Privacy Policy",
+                content = """
+                    $portalBrand ($appMedium Medium) ("the App"), operated by SOBHA DHANARAJU ("Merchant", "we", "us", or "our"), is committed to safeguarding candidate data in strict accordance with the Information Technology Act, 2000, the Digital Personal Data Protection Act (DPDP Act), 2023, and Google Play Store Developer Policies.
+
+                    1. Information We Collect
+                    - Identity & Contact: Name, registered email address, and mobile phone number provided during Google Sign-In or Email authentication.
+                    - Educational & Academic Progress: Quiz attempts, scores, mock test results, accuracy analytics, streak logs, and bookmarked questions.
+                    - Transaction & Subscription Identifiers: Razorpay Order ID, Payment ID, transaction timestamps, and Google Play Purchase Tokens. We DO NOT collect, store, or process debit/credit card numbers, CVVs, net banking credentials, or UPI PINs. All financial processing is conducted by RBI-authorized payment aggregators and Google Play Billing.
+                    - Diagnostic & Technical Data: Crash logs and anonymous device metrics via Google Firebase for performance optimization and debugging.
+
+                    2. Purpose & Legal Basis of Processing
+                    - Authenticating your profile securely within this tenant application (${activeApp.packageName}).
+                    - Unlocking premium syllabus sets, grand mock tests, and $appMedium explanations.
+                    - Generating detailed performance analytics and topic mastery reports.
+                    - Facilitating secure customer support, duplicate payment verification, and lawful refunds.
+
+                    3. Data Storage & Security
+                    Your data is stored securely on Google Cloud Firebase Firestore servers in the Asia/Mumbai region, protected by TLS 1.3 encryption in transit and AES-256 encryption at rest. Tenant-isolated Identity Platform authentication and strict Firebase Security Rules prevent cross-app and cross-user access.
+
+                    4. Third-Party Service Providers
+                    We share minimum necessary data with trusted infrastructure providers:
+                    - Google Firebase (Multi-Tenant Authentication, Cloud Firestore, Firebase Storage)
+                    - Google Play Billing (In-App Purchases)
+                    - Razorpay / Cashfree Payment Gateways
+                    We do not sell, rent, or trade your personal data to any marketing brokers or third parties.
+
+                    5. Data Retention & Account Deletion
+                    We retain your academic progress while your account remains active. You possess the full right under the DPDP Act 2023 to request deletion of your account and associated personal data by emailing $supportEmail.
+
+                    6. Grievance Officer & Contact
+                    - Grievance Officer: Sobha Dhanaraju
+                    - Email: $supportEmail / sobhadhanaraju1@gmail.com
+                    - Registered Address: SOBHA DHANARAJU, $portalBrand Division, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
+                    - Redressal Timeline: Acknowledgment within 24 hours, resolution within 15 days.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_disclaimer",
+                type = LegalDocType.DISCLAIMER,
+                title = "Government Non-Affiliation Disclaimer",
+                content = """
+                    IMPORTANT REGULATORY & GOVERNMENT NON-AFFILIATION NOTICE:
+
+                    1. Independent Educational Platform
+                    "$portalBrand" is an independent private educational and test-preparation mobile application developed and managed exclusively by SOBHA DHANARAJU.
+
+                    2. No Government Affiliation
+                    This application is NOT affiliated with, endorsed by, authorized by, or in any way officially connected with the official examination board for $appTitle, any state or central Public Service Commission, or any government ministry, department, or statutory body.
+
+                    3. Official Notifications
+                    For official notifications, application forms, exam schedules, hall tickets, and authentic answer keys, candidates must verify directly with the official examining body website.
+
+                    4. Academic & Practice Purpose
+                    All syllabus breakdowns, model multiple-choice questions (MCQs), current affairs capsules, and mock examinations provided in this application are created by independent educators strictly for self-assessment and academic training purposes.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_terms_conditions",
+                type = LegalDocType.TERMS_CONDITIONS,
+                title = "Terms & Conditions",
+                content = """
+                    Welcome to $portalBrand ($appMedium Medium), operated by SOBHA DHANARAJU ("we", "us", or "our"). By registering, accessing, or subscribing to this mobile application, you agree to be bound by these Terms & Conditions.
+
+                    1. Educational Services & Non-Affiliation
+                    We provide independent digital educational resources, practice question sets, syllabus breakdowns, and timed mock tests tailored for $appTitle candidates.
+
+                    2. Free Access vs Premium Digital Subscription
+                    - Candidates can browse introductory syllabus outlines, sample MCQs, and free study modules at zero cost.
+                    - Complete question banks, unlimited timed mock tests, and full explanations require an active digital pass scoped to your registered account in $portalBrand.
+
+                    3. Single-User Personal License & Restrictions
+                    Your subscription grants a limited, personal, non-exclusive, non-transferable license to access study modules on your registered account. You agree NOT to share credentials or scrape/redistribute copyrighted content.
+
+                    4. Payments & Billing
+                    All prices are stated in Indian Rupees (INR ₹) inclusive of applicable taxes. Payments are processed through Google Play In-App Billing, Razorpay, or Cashfree Payment Gateway.
+
+                    5. Governing Law & Jurisdiction
+                    These Terms shall be governed by and construed in accordance with the laws of India, subject to the jurisdiction of competent courts in Andhra Pradesh, India.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_refund_policy",
+                type = LegalDocType.REFUND_CANCELLATION,
+                title = "Refund & Cancellation Policy",
+                content = """
+                    1. 100% Refund for Duplicate or Failed Charges
+                    If your bank account or UPI wallet is debited multiple times for a single order in $portalBrand, 100% of the duplicate/unfulfilled transaction amount will be refunded without deduction.
+
+                    2. 48-Hour Technical Issue Refund Window
+                    If a verified software defect prevents you from accessing subscribed modules, file a refund request within 48 hours of purchase by emailing $supportEmail with your Payment ID or Google Play Order ID.
+
+                    3. Refund Processing & SLA (5-7 Business Days)
+                    Approved refunds are credited back to the original payment source within 5 to 7 business days.
+
+                    4. Subscription Cancellation
+                    You may cancel auto-renewal at any time; access remains active until the end of the current paid period.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+
+            LegalDocument(
+                id = "default_about_us",
+                type = LegalDocType.ABOUT_US,
+                title = "About Us",
+                content = """
+                    Welcome to $portalBrand ($appMedium Medium), an independent exam-readiness platform founded by SOBHA DHANARAJU.
+
+                    1. Our Academic Mission
+                    Our mission is to empower $appTitle aspirants with structured syllabus breakdowns, concept clarity, and realistic mock exam simulations in $appMedium.
+
+                    2. Support & Operations
+                    - Managing Entity: SOBHA DHANARAJU
+                    - Support Contact: $supportEmail
+                    - App Identifier: ${activeApp.packageName}
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_help_center",
+                type = LegalDocType.HELP_CENTER,
+                title = "Help Center",
+                content = """
+                    Welcome to the $portalBrand Help Desk.
+
+                    1. Getting Started
+                    Select any subject from the home screen to begin practice. Introductory syllabus units and sample sets are free to explore.
+
+                    2. Exam Simulation & Detailed Solutions
+                    Mock tests match official exam marking schemes with instant analytics and explanations upon submission.
+
+                    3. Subscriptions & Instant Activation
+                    Passes purchased via Google Play Billing, Razorpay, or Cashfree activate immediately for $portalBrand. For help, write to $supportEmail.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_contact_us",
+                type = LegalDocType.CONTACT_US,
+                title = "Contact Us",
+                content = """
+                    We are dedicated to supporting every $appTitle aspirant's learning journey.
+
+                    1. Candidate Helpdesk ($portalBrand)
+                    - Primary Email: $supportEmail
+                    - Developer Email: sobhadhanaraju1@gmail.com
+                    - Operating Hours: Monday to Saturday, 9:00 AM - 7:00 PM IST
+                    - Response SLA: Within 24 hours
+
+                    2. Official Grievance Officer
+                    - Officer: Sobha Dhanaraju
+                    - Address: SOBHA DHANARAJU, $portalBrand, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            ),
+            LegalDocument(
+                id = "default_shipping_policy",
+                type = LegalDocType.SHIPPING_DELIVERY,
+                title = "Shipping & Digital Delivery Policy",
+                content = """
+                    1. 100% Digital Educational Service
+                    $portalBrand provides exclusively digital study material, topic-wise MCQs, PDFs, and online mock tests inside the mobile application. No physical books or tangible items are shipped.
+
+                    2. Instant In-App Fulfilment (0-5 Minutes)
+                    Upon payment verification via Razorpay, Cashfree, or Google Play Billing, your premium subscription pass unlocks immediately.
+
+                    3. Shipping & Handling Charges
+                    Shipping and handling charges are ₹0 (Nil) across all subscription plans.
+                """.trimIndent(),
+                mappedAppIds = emptyList()
+            )
+        )
+    }
+
+    fun getDefaultFaqs(): List<SupportFaq> {
+        val activeApp = getActiveApp()
+        val appTitle = activeApp.name.ifBlank { "this exam" }
+        val appMedium = activeApp.medium.ifBlank { "English" }
+        val supportEmail = activeApp.supportEmail.ifBlank { "sobhadhanaraju1@gmail.com" }
+
+        return listOf(
+            SupportFaq(
+                id = "faq_registration",
+                question = "How do I create an account in $appTitle?",
+                answer = "You can sign up in seconds using Google One-Tap Sign-In or Email & Password registration. Your account is dedicated strictly to $appTitle and synced securely to Cloud Firestore.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_login",
+                question = "Do I need a separate account for different exam apps?",
+                answer = "Yes. For data isolation and security, every exam app maintains its own independent authentication tenant, profile, progress history, and subscriptions.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_subjects",
+                question = "What syllabus content is covered in $appTitle?",
+                answer = "The app organizes the complete $appTitle ($appMedium Medium) curriculum into Subjects -> Units -> Topics -> Practice Sets along with Current Affairs and timed Mock Tests.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_mock_tests",
+                question = "How do mock tests work in $appTitle?",
+                answer = "Mock tests follow realistic exam timing and marking schemes. Immediately after submission, you receive accuracy analytics, percentile feedback, and explanations.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_payment_gateways",
+                question = "How can I pay for a subscription pass?",
+                answer = "You can pay securely via Google Play Billing, Razorpay, or Cashfree supporting UPI, Credit/Debit Cards, Net Banking, and Wallets.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_activation",
+                question = "My account was debited, but Pro access is not unlocked. What should I do?",
+                answer = "Digital activation is normally instantaneous. If network lag delayed activation, restart the app or email your transaction ID to $supportEmail for priority activation.",
+                mappedAppIds = emptyList()
+            ),
+            SupportFaq(
+                id = "faq_bookmarks",
+                question = "How do I save questions for quick revision?",
+                answer = "Tap the Bookmark icon on any question during practice or mock test review and revisit them anytime from Saved Questions.",
+                mappedAppIds = emptyList()
+            ),
+
+            SupportFaq(
+                id = "faq_support_contact",
+                question = "How do I contact customer support?",
+                answer = "Email $supportEmail or sobhadhanaraju1@gmail.com. We respond within 24 hours on business days.",
+                mappedAppIds = emptyList()
+            )
+        )
+    }
+}

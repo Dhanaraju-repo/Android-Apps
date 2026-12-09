@@ -1,0 +1,820 @@
+package com.example.model
+
+/**
+ * Platform Multi-App Tenant Model
+ * Single codebase powers multiple applications (e.g. APPSC Group 1, Group 2, SSC, Banking, etc.)
+ */
+data class AppTenantModel(
+    val id: String, // immutable appId: app_001, app_002...
+    val name: String,
+    val shortName: String,
+    val description: String = "",
+    val category: String, // Competitive Exams, Teaching, etc.
+    val examName: String, // APPSC Group 2, UPSC, etc.
+    val orgName: String = "",
+    val logoUrl: String = "",
+    val iconUrl: String = "",
+    val splashLogoUrl: String = "",
+    val primaryLanguage: String = "English",
+    val allowedLanguages: List<String> = listOf("English"),
+    val country: String = "India",
+    val region: String = "", // State/Region
+    val contactEmail: String = "sobhadhanaraju1@gmail.com",
+    val supportPhone: String = "+91 94935 12768",
+    val supportEmail: String = "sobhadhanaraju1@gmail.com",
+    val whatsappNumber: String = "+91 94935 12768",
+    val whatsappLink: String = "https://wa.me/919493512768",
+    val telegramId: String = "@DHANARAJU0",
+    val telegramLink: String = "https://t.me/DHANARAJU0",
+    val isWhatsAppEnabled: Boolean = true,
+    val isTelegramEnabled: Boolean = true,
+    val isEmailSupportEnabled: Boolean = true,
+    val websiteUrl: String = "",
+    val playStoreUrl: String = "",
+    val packageName: String = "",
+    val versionName: String = "1.0.0",
+    val versionCode: Int = 1,
+    val status: AppStatus = AppStatus.DRAFT,
+    val primaryColorHex: Long = 0xFF2563EB,
+    val secondaryColorHex: Long = 0xFF1E40AF,
+    val accentColorHex: Long = 0xFFF59E0B,
+    val backgroundColorHex: Long = 0xFFF8FAFC,
+    val surfaceColorHex: Long = 0xFFFFFFFF,
+    val textColorHex: Long = 0xFF0F172A,
+    val buttonColorHex: Long = 0xFF2563EB,
+    val errorColorHex: Long = 0xFFDC2626,
+    val successColorHex: Long = 0xFF10B981,
+    val fontFamily: String = "Roboto",
+    val currencyCode: String = "INR",
+    val currencySymbol: String = "₹",
+    val featuresEnabled: List<String> = listOf("MCQs", "Current Affairs", "Monthly PDFs", "Posters", "Subscriptions", "Daily Quiz", "Mock Tests"),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val activeUsers: Int = 0,
+    val subscriptionUsers: Int = 0,
+    val contentCount: Int = 0,
+    val medium: String = "English",
+    val languageCode: String = "en",
+    val supportedLanguages: List<String> = emptyList(),
+    val legacyAppIds: List<String> = emptyList(),
+    val isPrelimsCardEnabled: Boolean = true,
+    val isMainsCardEnabled: Boolean = true,
+    val isAllCardEnabled: Boolean = true,
+    val isGeneralCardEnabled: Boolean = true,
+    val firebaseAuthTenantId: String = "",
+    val defaultProfileImageUrl: String = ""
+) {
+    val code: String get() = id.replace("app_", "").uppercase()
+    val examCategory: String get() = examName
+    val isActive: Boolean get() = status == AppStatus.ACTIVE
+}
+
+data class Subject(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val name: String,
+    val category: String = "prelims", // "prelims", "mains", "general", "both", or comma-separated
+    val categories: List<String> = emptyList(), // Multi-category assignment: ["prelims", "mains", "general"]
+    val icon: String = "BookOpen",
+    val imageUrl: String = "",
+    val imageRes: Int? = null,
+    val heroQuote: String = "Explore the Past\nBuild a Better Future",
+    val color: String = "from-amber-600 to-orange-700",
+    val units: List<UnitModel> = emptyList(),
+    val displayOrder: Int = 0
+) {
+    /**
+     * Resolves all normalized categories assigned to this subject (prelims, mains, general).
+     */
+    fun getAssignedCategories(): List<String> {
+        val result = linkedSetOf<String>()
+        if (categories.isNotEmpty()) {
+            categories.forEach { c ->
+                val norm = c.trim().lowercase()
+                if (norm == "both") {
+                    result.add("prelims")
+                    result.add("mains")
+                } else if (norm.isNotBlank()) {
+                    result.add(norm)
+                }
+            }
+        }
+        if (category.isNotBlank()) {
+            category.split(",", "/", "&", "+", "|").forEach { part ->
+                val norm = part.trim().lowercase()
+                if (norm == "both") {
+                    result.add("prelims")
+                    result.add("mains")
+                } else if (norm.isNotBlank()) {
+                    result.add(norm)
+                }
+            }
+        }
+        if (result.isEmpty()) {
+            result.add("prelims")
+        }
+        return result.toList()
+    }
+
+    /**
+     * Checks whether this subject belongs to the requested category filter.
+     * Supported filters: "ALL", "PRELIMS", "MAINS", "GENERAL".
+     */
+    fun matchesCategoryFilter(filter: String): Boolean {
+        if (filter.equals("ALL", ignoreCase = true) || filter.isBlank()) return true
+        val target = filter.trim().lowercase()
+        val assigned = getAssignedCategories()
+        return assigned.contains(target)
+    }
+
+    val displayCategoryLabel: String
+        get() {
+            val assigned = getAssignedCategories()
+            return when {
+                assigned.contains("prelims") && assigned.contains("mains") && assigned.contains("general") -> "PRELIMS • MAINS • GENERAL"
+                assigned.contains("prelims") && assigned.contains("mains") -> "PRELIMS & MAINS"
+                assigned.contains("prelims") && assigned.contains("general") -> "PRELIMS & GENERAL"
+                assigned.contains("mains") && assigned.contains("general") -> "MAINS & GENERAL"
+                assigned.contains("prelims") -> "PRELIMS"
+                assigned.contains("mains") -> "MAINS"
+                assigned.contains("general") -> "GENERAL"
+                else -> category.uppercase()
+            }
+        }
+}
+
+data class UnitModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val name: String,
+    val unitNumber: Int = 1,
+    val subtitle: String? = null,
+    val tagline: String? = null,
+    val quote: String? = null,
+    val slogan: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val imageRes: Int? = null,
+    val estimatedMcqs: String? = null,
+    val completionPercentage: Int? = null,
+    val topics: List<TopicModel> = emptyList(),
+    val displayOrder: Int = 0
+)
+
+data class TopicModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val name: String,
+    val subtitle: String? = null,
+    val tagBadge: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val imageRes: Int? = null,
+    val estimatedMcqs: String? = null,
+    val practiceSetsCount: Int = 3,
+    val difficulty: String = "Medium",
+    val completionPercentage: Int = 0,
+    val notesContent: String? = null,
+    val subtopics: List<String> = emptyList(),
+    val displayOrder: Int = 0
+)
+
+data class PdfDocumentModel(
+    val id: String = "",
+    val appId: String = "appsc-group2",
+    val subjectId: String = "",
+    val unitId: String = "", // Empty if uploaded at Subject level
+    val topicId: String = "", // Empty if uploaded at Subject or Unit level
+    val title: String = "",
+    val fileName: String = "",
+    val pdfUrl: String = "",
+    val fileSizeBytes: Long = 0L,
+    val isPublished: Boolean = true,
+    val uploadedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val tenantId: String = "",
+    val storagePath: String = "",
+    val publicationStatus: String = if (isPublished) "PUBLISHED" else "DRAFT"
+) {
+    val isSubjectLevel: Boolean get() = unitId.isBlank() && topicId.isBlank()
+    val isUnitLevel: Boolean get() = unitId.isNotBlank() && topicId.isBlank()
+    val isTopicLevel: Boolean get() = topicId.isNotBlank()
+    val formattedFileSize: String
+        get() {
+            val kb = fileSizeBytes / 1024.0
+            val mb = kb / 1024.0
+            val gb = mb / 1024.0
+            return when {
+                gb >= 1.0 -> "%.2f GB".format(gb)
+                mb >= 1.0 -> "%.1f MB".format(mb)
+                kb >= 1.0 -> "%.0f KB".format(kb)
+                fileSizeBytes > 0 -> "$fileSizeBytes B"
+                else -> "PDF Document"
+            }
+        }
+}
+
+data class PracticeSetModel(
+    val id: String,
+    val setNumber: Int = 1,
+    val title: String = "Set 1",
+    val subtitle: String = "10 Qs • Q1 – Q10",
+    val questionsCount: Int = 10,
+    val startQuestionNumber: Int = 1,
+    val endQuestionNumber: Int = 10,
+    val status: String = "Not Started", // "Completed", "In Progress", "Not Started"
+    val isCompleted: Boolean = false,
+    val durationMinutes: Int = 10,
+    val totalMarks: Int = 10,
+    val negativeMarks: Double = 0.33,
+    val difficulty: String = "Medium",
+    val badge: String = "High Yield",
+    val bestScore: Int? = null,
+    val questions: List<Question> = emptyList()
+)
+
+enum class ContentLevel(val value: String) {
+    SUBJECT("SUBJECT"),
+    UNIT("UNIT"),
+    TOPIC("TOPIC")
+}
+
+data class Question(
+    val id: String,
+    val appId: String = "appsc-group2", // Exam ID
+    val subjectId: String,
+    val unitId: String = "",
+    val topicId: String = "",
+    val contentLevel: String = "TOPIC", // "SUBJECT", "UNIT", "TOPIC"
+    val subtopic: String = "",
+    val questionText: String,
+    val options: Map<String, String>, // "A" -> text, "B" -> text, etc.
+    val correctOption: String, // "A", "B", "C", "D"
+    val explanation: String? = null,
+    val setName: String = "",
+    val difficulty: String = "Medium",
+    val questionType: String = "SINGLE_CHOICE",
+    val source: String? = null,
+    val tags: List<String> = emptyList(),
+    val language: String = "English / Telugu",
+    val imageUrl: String? = null,
+    val imageRes: Int? = null,
+    val year: String? = null,
+    val exam: String? = null,
+    val marks: Double = 1.0,
+    val negativeMarks: Double = 0.33,
+    val customFields: Map<String, String> = emptyMap(),
+    val contentHash: String? = null,
+    val importBatchId: String? = null,
+    val isActive: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val questionHighlights: List<HighlightRange> = emptyList(),
+    val explanationHighlights: List<HighlightRange> = emptyList(),
+    val languages: Map<String, LocalizedQuestionContent> = emptyMap(),
+    val isVerified: Boolean = true,
+    val status: String = "published" // "published", "draft", "archived"
+) {
+    fun shuffledOptions(): Question {
+        val keys = listOf("A", "B", "C", "D").filter { options.containsKey(it) }
+        if (keys.size <= 1) return this
+        val shuffledIndexOrder = keys.indices.toMutableList().apply { shuffle(kotlin.random.Random) }
+        val newOptions = mutableMapOf<String, String>()
+        var newCorrectOption = correctOption
+        keys.forEachIndexed { newPosition, targetKey ->
+            val sourceKey = keys[shuffledIndexOrder[newPosition]]
+            newOptions[targetKey] = options[sourceKey] ?: ""
+            if (sourceKey.equals(correctOption, ignoreCase = true)) {
+                newCorrectOption = targetKey
+            }
+        }
+        val remappedLanguages = if (languages.isEmpty()) {
+            languages
+        } else {
+            languages.mapValues { (_, localized) ->
+                val remappedLocOptions = mutableMapOf<String, String>()
+                keys.forEachIndexed { newPosition, targetKey ->
+                    val sourceKey = keys[shuffledIndexOrder[newPosition]]
+                    localized.options[sourceKey]?.let { remappedLocOptions[targetKey] = it }
+                }
+                localized.copy(
+                    options = if (remappedLocOptions.isNotEmpty()) remappedLocOptions else localized.options
+                )
+            }
+        }
+        return this.copy(
+            options = newOptions,
+            correctOption = newCorrectOption,
+            languages = remappedLanguages
+        )
+    }
+
+    fun getLocalizedContent(languageCode: String): LocalizedQuestionContent? {
+        return languages[languageCode.trim().lowercase()]
+    }
+
+    fun hasCompleteLanguage(languageCode: String): Boolean {
+        val content = getLocalizedContent(languageCode) ?: return false
+        return content.isComplete
+    }
+}
+
+data class CurrentAffair(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val mappedAppIds: List<String> = listOf("appsc-group2"),
+    val month: String,
+    val year: String = "2026",
+    val category: String = "AP Current Affairs", // "AP Current Affairs", "National", "International", "Economy", "Polity", "Science & Technology", "Environment", "Sports", "Schemes", "Defence", "Reports & Indexes"
+    val title: String,
+    val content: String,
+    val keyPoints: List<String> = emptyList(),
+    val sourceUrl: String? = null,
+    val imageUrl: String? = null,
+    val explanation: String? = null,
+    val publishedDate: String,
+    val readTimeMinutes: Int = 3,
+    val status: String = "PUBLISHED", // "PUBLISHED", "DRAFT", "SCHEDULED", "ARCHIVED"
+    val isSharedMultiApp: Boolean = false,
+    val attachedMcqs: List<Question> = emptyList(),
+    val displayOrder: Int = 0,
+    val summary: String = "",
+    val tags: List<String> = emptyList(),
+    val attachments: List<ArticleAttachment> = emptyList(),
+    val isFeatured: Boolean = false,
+    val isArchived: Boolean = false,
+    val scheduledDate: String = "",
+    val scheduledTime: String = "00:00",
+    val authorName: String = "",
+    val accentColorHex: String = "",
+    val iconName: String = "",
+    val navigationTarget: String = "ARTICLE_DETAIL",
+    val versionHistory: List<ArticleVersionSnapshot> = emptyList(),
+    val updatedAt: Long = 0L,
+    val isSampleContent: Boolean = false,
+    val articleType: String = "INTERNAL", // "INTERNAL" or "EXTERNAL"
+    val externalUrl: String = "",
+    val normalizedExternalUrl: String = "",
+    val sourceWebsiteName: String = "",
+    val language: String = "English"
+) {
+    val isExternalArticle: Boolean
+        get() = articleType.equals("EXTERNAL", ignoreCase = true)
+}
+
+data class SetAppearanceConfig(
+    val backgroundColor: String? = null,
+    val gradientColors: List<String>? = null,
+    val accentColor: String? = null,
+    val textColor: String? = null,
+    val iconColor: String? = null,
+    val iconBackgroundColor: String? = null,
+    val borderColor: String? = null,
+    val cornerRadiusDp: Int = 16,
+    val shadowElevationDp: Int = 2,
+    val iconName: String? = null,
+    val backgroundPattern: String? = null
+)
+
+data class MonthlyMcqSetModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String, // e.g., "Set 1", "Set 2"
+    val month: String,
+    val year: String,
+    val questions: List<Question> = emptyList(),
+    val appearanceConfig: SetAppearanceConfig? = null
+)
+
+data class MonthlyCurrentAffairsModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val appId: String = "appsc-group2",
+    val mappedAppIds: List<String> = listOf("appsc-group2"),
+    val month: String,
+    val year: String = "2026",
+    val title: String, // e.g., "September 2026 Current Affairs"
+    val sets: List<MonthlyMcqSetModel> = emptyList(),
+    val questions: List<Question> = emptyList(),
+    val importantFacts: List<String> = emptyList(),
+    val factItems: List<ImportantFactItem> = emptyList(),
+    val quickStudyNotes: List<String> = emptyList(),
+    val quickStudySummary: String = "",
+    val quickStudyStatus: String = "PUBLISHED", // "PUBLISHED", "DRAFT", "SCHEDULED", "ARCHIVED"
+    val posterBannerText: String = "",
+    val posterThemeColorHex: String = "",
+    val posters: List<MonthlyPosterItem> = emptyList(),
+    val magazine: MonthlyMagazineContent? = null,
+    val articles: List<CurrentAffair> = emptyList(),
+    val publishedDate: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
+    val isActive: Boolean = true,
+    val isArchived: Boolean = false,
+    val startDate: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
+    val startTime: String = "00:00",
+    val endDate: String = "2030-12-31",
+    val endTime: String = "23:59",
+    val cardImageUrl: String = "",
+    val pdfUrl: String = "",
+    val pdfStoragePath: String = "",
+    val pdfTitle: String = "",
+    val pdfFileSizeBytes: Long = 0L,
+    val pdfStatus: String = "PUBLISHED", // "PUBLISHED", "DRAFT", "SCHEDULED", "ARCHIVED"
+    val pdfPublishedDate: String = "",
+    val iconName: String = "",
+    val navigationTarget: String = "",
+    val tenantId: String = "",
+    val displayOrder: Int = 0,
+    val updatedAt: Long = 0L,
+    val isSampleContent: Boolean = false
+) {
+    fun getStatus(
+        currentDateStr: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
+        currentTimeStr: String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+    ): PromotionStatus {
+        if (!isActive || isArchived) return PromotionStatus.INACTIVE
+        if (currentDateStr < startDate || (currentDateStr == startDate && currentTimeStr < startTime)) {
+            return PromotionStatus.SCHEDULED
+        }
+        if (currentDateStr > endDate || (currentDateStr == endDate && currentTimeStr > endTime)) {
+            return PromotionStatus.EXPIRED
+        }
+        return PromotionStatus.ACTIVE
+    }
+}
+
+data class SubscriptionPackage(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val name: String,
+    val price: Double,
+    val currencySymbol: String = "₹",
+    val billingCycle: String = "Monthly",
+    val features: List<String> = emptyList(),
+    val isPopular: Boolean = false
+)
+
+data class TestAttemptHistory(
+    val id: String,
+    val title: String,
+    val scoreText: String,
+    val accuracy: String,
+    val date: String
+)
+
+data class TestResult(
+    val id: String,
+    val testName: String,
+    val totalQuestions: Int,
+    val score: Int,
+    val percentage: Int,
+    val accuracy: String,
+    val date: String
+)
+
+data class MockTestModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val title: String,
+    val paperType: String, // "Paper I - GS", "Paper II - AP History & Polity", etc.
+    val durationMinutes: Int,
+    val totalQuestions: Int,
+    val totalMarks: Int,
+    val difficulty: String, // "Easy", "Medium", "Hard", "Exam Standard"
+    val description: String,
+    val isFree: Boolean = true
+)
+
+data class StudyNoteModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val subjectId: String,
+    val title: String,
+    val category: String, // "AP Schemes", "History Table", "Act Summary", "Econ Data"
+    val readTime: String,
+    val content: String,
+    val highlights: List<String> = emptyList()
+)
+
+enum class UserRole {
+    USER, ADMIN
+}
+
+data class UserProfileModel(
+    val name: String,
+    val email: String,
+    val phone: String,
+    val district: String = "Visakhapatnam",
+    val targetExam: String,
+    val targetAppId: String = "appsc-group2",
+    val preferredLanguage: String,
+    val dailyGoalQuestions: Int,
+    val streakDays: Int,
+    val isProSubscribed: Boolean,
+    val proPlanName: String,
+    val activatedAt: Long = 0L,
+    val expiresAt: Long = 0L,
+    val subscriptionSource: String = "DIRECT_PURCHASE",
+    val isLoggedIn: Boolean = false,
+    val profileImageUrl: String? = null,
+    val customProfileImageUrl: String? = null,
+    val hasResetToAdminDefault: Boolean = false,
+    val activeSessionId: String? = null,
+    val isSubscriptionCancelled: Boolean = false,
+    val cancellationReason: String? = null,
+    val cancellationDetails: String? = null,
+    val isPhoneVerified: Boolean = true,
+    val isEmailVerified: Boolean = true,
+    val role: UserRole = UserRole.USER,
+    val firebaseUid: String = "",
+    val firebaseAuthTenantId: String = "",
+    val firebaseProjectId: String = ""
+) {
+    /**
+     * Resolves the effective profile picture URL following strict priority:
+     * 1. User's explicit custom profile picture (never overwritten by Admin default).
+     * 2. App's Admin-configured default profile picture.
+     * 3. Legacy profileImageUrl (e.g., Google photo) only when the user has not reset to Admin default.
+     */
+    fun resolveEffectiveProfileImageUrl(adminDefaultUrl: String?): String? {
+        val custom = customProfileImageUrl?.trim()?.takeIf { it.isNotBlank() }
+        if (custom != null) return custom
+        val adminDefault = adminDefaultUrl?.trim()?.takeIf { it.isNotBlank() }
+        if (adminDefault != null) return adminDefault
+        if (hasResetToAdminDefault) return null
+        return profileImageUrl?.trim()?.takeIf { it.isNotBlank() }
+    }
+}
+
+enum class PromotionStatus {
+    ACTIVE, SCHEDULED, EXPIRED, INACTIVE
+}
+
+data class PosterBottomHeadlineModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val text: String = "",
+    val iconName: String = "TrendingUp",
+    val textColorHex: String = "#0F172A",
+    val iconColorHex: String = "#D97706",
+    val destination: String = "current_affairs",
+    val separatorText: String = "•",
+    val order: Int = 1,
+    val isEnabled: Boolean = true
+)
+
+data class PromotionalPosterModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val mappedAppIds: List<String> = listOf("appsc-group2"),
+    val posterType: String = "Home Screen Poster", // "Home Screen Poster", "Current Affairs Poster", "Subscription Poster", "Exam Update", "Festival Poster", "Announcement", "Promotional Banner", "Study Material Banner"
+    val title: String,
+    val imageUrl: String,
+    val promotionalText: String,
+    val ctaText: String = "Claim Offer",
+    val offerDetails: String = "",
+    val destinationPage: String = "subscription",
+    val targetPages: List<String> = listOf("Home Screen", "Subscription Screen"),
+    val targetPlans: List<String> = listOf("All Plans"),
+    val targetUserTypes: List<String> = listOf("All Users"),
+    val startDate: String = "2026-09-01",
+    val startTime: String = "00:00",
+    val endDate: String = "2026-12-31",
+    val endTime: String = "23:59",
+    val priorityOrder: Int = 1,
+    val isActive: Boolean = true,
+    val isSharedMultiApp: Boolean = false,
+    val showFooter: Boolean = true,
+    val footerBackgroundEnabled: Boolean = true,
+    val footerBackgroundColorHex: String = "#FFF7ED",
+    val footerBackgroundOpacity: Double = 1.0,
+    val footerGradientEnabled: Boolean = false,
+    val footerGradientEndColorHex: String = "#FEF3C7",
+    val footerTextColorHex: String = "#1F2937",
+    val footerAccentColorHex: String = "#EA580C",
+    val footerButtonTextColorHex: String = "#FFFFFF",
+    val footerBorderColorHex: String = "#FDBA74",
+    val footerBorderThicknessDp: Double = 0.0,
+    val footerCornerRadiusDp: Double = 0.0,
+    val footerPaddingDp: Double = 6.0,
+    val showFooterLabel: Boolean = true,
+    val showFooterTitle: Boolean = true,
+    val showFooterDescription: Boolean = true,
+    val showFooterButton: Boolean = true,
+    val posterImageBackgroundColorHex: String = "#FFF7ED",
+    val posterImageAspectRatio: String = "AUTO",
+    val posterImageAlignment: String = "CENTER",
+    val showBottomHeadlines: Boolean = false,
+    val bottomHeadlines: List<PosterBottomHeadlineModel> = emptyList(),
+    val headlineStripBackgroundColorHex: String = "#FFFDF5",
+    val headlineStripBackgroundOpacity: Double = 1.0,
+    val headlineSeparatorText: String = "•"
+) {
+    fun getStatus(
+        currentDateStr: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
+        currentTimeStr: String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+    ): PromotionStatus {
+        if (!isActive) return PromotionStatus.INACTIVE
+        if (currentDateStr < startDate || (currentDateStr == startDate && currentTimeStr < startTime)) {
+            return PromotionStatus.SCHEDULED
+        }
+        if (currentDateStr > endDate || (currentDateStr == endDate && currentTimeStr > endTime)) {
+            return PromotionStatus.EXPIRED
+        }
+        return PromotionStatus.ACTIVE
+    }
+}
+
+data class SubscriptionPlanModel(
+    val id: String,
+    val appId: String = "appsc-group2",
+    val name: String,
+    val price: Double,
+    val promotionalPrice: Double? = null,
+    val currencySymbol: String = "₹",
+    val duration: String = "Monthly",
+    val durationDays: Int = 30,
+    val features: List<String> = emptyList(),
+    val benefits: String = "",
+    val introductoryOfferText: String? = null,
+    val isPopular: Boolean = false,
+    val isActive: Boolean = true
+)
+
+data class LoginBgImageModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val url: String,
+    val title: String = "",
+    val subtitle: String = "",
+    val targetScreen: String = "BOTH", // "LOGIN", "OTP", or "BOTH"
+    val isEnabled: Boolean = true,
+    val order: Int = 0
+)
+
+data class LoginQuotationModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val quoteText: String,
+    val authorOrSource: String = "",
+    val targetScreen: String = "BOTH", // "LOGIN", "OTP", or "BOTH"
+    val themeColor: String = "GOLD", // "GOLD", "EMERALD", "SAPPHIRE", "AMBER", "SUNSET", "PURPLE", "LUXURY_CREAM", "SLATE", "CUSTOM_HEX"
+    val customBgHex: String = "",
+    val customTextHex: String = "",
+    val isEnabled: Boolean = true,
+    val order: Int = 0
+)
+
+data class AppWallpaperModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val url: String,
+    val screenName: String, // e.g., "Home Screen", "Syllabus Explorer", "Mock Test Series", "Current Affairs", "Saved Questions", "Performance Board", "Topic Sets", "Global Default", "Login Screen", "OTP Screen"
+    val isEnabled: Boolean = true,
+    val order: Int = 0,
+    val mappedAppIds: List<String> = emptyList() // Empty list means "All Apps"
+)
+
+data class LoginHeaderConfigModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    // App targeting
+    val targetScope: String = "CURRENT", // "ALL", "SELECTED", "CURRENT"
+    val selectedAppIds: List<String> = emptyList(),
+    val isEnabled: Boolean = true,
+    
+    // Header Slogan
+    val sloganText: String = "Knowledge is the Path to Success",
+    val sloganColorHex: String = "#FFFFFF",
+    val sloganFontSizeSp: Int = 15,
+    val sloganFontWeight: String = "Bold",
+    val sloganBgColorHex: String = "",
+    val sloganAlignment: String = "END",
+    
+    // Header Card Title/Subtitle (empty defaults resolve dynamically from active tenant)
+    val cardTitle: String = "",
+    val cardSubtitle: String = "",
+    val cardBgColorHex: String = "#4C0E4B",
+    val cardTitleColorHex: String = "#FDE047",
+    val cardSubtitleColorHex: String = "#FFFFFF",
+    val cardBorderColorHex: String = "#D4AF37",
+    val cardBorderThicknessDp: Int = 2,
+    val cardCornerRadiusDp: Int = 24,
+    
+    // Logo / Kalash
+    val logoImageUrl: String = "",
+    val logoSizeDp: Int = 66,
+    val isLogoEnabled: Boolean = true,
+    val logoBgColorHex: String = "#FFFFFF",
+    
+    // Legacy badge fields retained disabled for schema compatibility
+    val badgeText: String = "",
+    val badgeBgColorHex: String = "#FFFDF8",
+    val badgeTextColorHex: String = "#0F172A",
+    val badgeStatusDotColorHex: String = "#16A34A",
+    val badgeBorderColorHex: String = "#D4AF37",
+    val isBadgeEnabled: Boolean = false,
+
+    // Advanced Login Screen Customization Studio Fields (Backward-Compatible Defaults)
+    val useCustomStyling: Boolean = false,
+    val showSlogan: Boolean = true,
+    val cardDescription: String = "",
+    val showDescription: Boolean = false,
+    val loginBadgeText: String = "CANDIDATE LOGIN",
+    val googleButtonText: String = "Continue with Google",
+    val googleOneTapButtonText: String = "Continue with Google (One Tap)",
+    val emailButtonText: String = "Login with Email",
+    val createAccountButtonText: String = "Create New Account (Sign Up)",
+    val forgotPasswordText: String = "Forgot Password?",
+    val helpButtonText: String = "Login & Account Help",
+
+    // Typography & Alignment
+    val fontFamily: String = "Serif",
+    val titleFontSizeSp: Int = 21,
+    val subtitleFontSizeSp: Int = 13,
+    val descriptionFontSizeSp: Int = 12,
+    val buttonFontSizeSp: Int = 15,
+    val titleFontWeight: String = "ExtraBold",
+    val subtitleFontWeight: String = "Bold",
+    val isTitleItalic: Boolean = false,
+    val isSloganItalic: Boolean = true,
+    val contentAlignment: String = "CENTER", // LEFT, CENTER, RIGHT
+
+    // Header & Login Card Surfaces, Borders & Text Highlights
+    val headerInnerBgColorHex: String = "#FCF3E2",
+    val headerTitleColorHex: String = "#520935",
+    val headerSubtitleColorHex: String = "#520935",
+    val descriptionColorHex: String = "#475569",
+    val textHighlightBgColorHex: String = "",
+    val textHighlightOpacity: Float = 0.0f,
+    val loginCardBgColorHex: String = "#FBF3E4",
+    val loginCardBorderColorHex: String = "#D4AF37",
+    val loginCardCornerRadiusDp: Int = 26,
+    val loginBadgeBgColorHex: String = "#FCE4EC",
+    val loginBadgeTextColorHex: String = "#520935",
+
+    // Button Styling
+    val googleBtnBgColorHex: String = "#FFE8D6",
+    val googleBtnTextColorHex: String = "#2B1A12",
+    val googleBtnBorderColorHex: String = "#E6C687",
+    val emailBtnBgColorHex: String = "#6B114D",
+    val emailBtnTextColorHex: String = "#FFFFFF",
+    val emailBtnBorderColorHex: String = "#470836",
+    val createAccountBtnBgColorHex: String = "#FCE4EC",
+    val createAccountBtnTextColorHex: String = "#520935",
+    val createAccountBtnBorderColorHex: String = "#520935",
+    val buttonBorderThicknessDp: Int = 2,
+    val buttonCornerRadiusDp: Int = 26,
+
+    // Screen Background (Solid / Gradient / Image)
+    val screenBgType: String = "SOLID", // SOLID, GRADIENT, IMAGE
+    val screenBgColorHex: String = "#F37000",
+    val screenBgGradientEndHex: String = "#F59E0B",
+    val screenBgImageUrl: String = "",
+    val screenBgOverlayColorHex: String = "#000000",
+    val screenBgOverlayOpacity: Float = 0.15f,
+
+    // Spacing & Padding
+    val sectionSpacingDp: Int = 10,
+    val cardPaddingHorizontalDp: Int = 18,
+    val cardPaddingVerticalDp: Int = 14
+)
+
+data class DynamicThemeConfigModel(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val appId: String = "appsc-group2",
+    
+    // Sets Cards
+    val setsBgColorHex: String = "#FFC000",
+    val setsBorderColorHex: String = "#D4AF37",
+    val setsTextColorHex: String = "#0F172A",
+    val setsBadgeBgColorHex: String = "#F59E0B",
+    
+    // Subtopics Cards (Synchronized with Sets Cards default colour scheme)
+    val subtopicsBgColorHex: String = "#FFC000",
+    val subtopicsBorderColorHex: String = "#D4AF37",
+    val subtopicsTitleColorHex: String = "#0F172A",
+    val subtopicsSubtitleColorHex: String = "#0F172A",
+    val subtopicsProgressBarTrackColorHex: String = "#FFFDF5",
+    val subtopicsProgressBarFillColorHex: String = "#2E7D32",
+    val subtopicsStatusBadgeColorHex: String = "#F59E0B",
+    val subtopicsButtonColorHex: String = "#FFFFFF",
+    
+    // Monthly Cards
+    val monthlyCardBgColorHex: String = "#F3F4F6",
+    val monthlyCardBorderColorHex: String = "#E5E7EB",
+    val monthlyCardTitleColorHex: String = "#1F2937",
+    val monthlyCardBadgeColorHex: String = "#6B7280",
+    val monthlyCardIconColorHex: String = "#4B5563",
+    
+    // Login Screen
+    val loginScreenBgColorHex: String = "#F37000",
+    val loginHeaderBgColorHex: String = "#4C0E4B",
+    val loginHeaderTitleColorHex: String = "#FDE047",
+    val loginHeaderSubtitleColorHex: String = "#FFFFFF",
+    val loginCardBgColorHex: String = "#FCF6E8",
+    val loginGoogleButtonBgColorHex: String = "#FFFDF9",
+    val loginEmailButtonBgColorHex: String = "#6E1E62",
+    val loginCreateAccountButtonBgColorHex: String = "#FEF6F6",
+    val loginFooterBgColorHex: String = "#FCF5E5",
+    val loginBorderColorHex: String = "#D4AF37",
+    
+    // Admin Management
+    val targetScope: String = "ALL", // "ALL", "SELECTED", "CURRENT"
+    val selectedAppIds: List<String> = emptyList(),
+    val isEnabled: Boolean = true
+)
+
+

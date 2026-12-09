@@ -1,0 +1,549 @@
+app_config_id,display_name,application_id
+andhra-pradesh-ap-tet-en,AP TET,com.independent.examapps.andhrapradesh.aptet.en
+andhra-pradesh-ap-tet-te,AP TET (Telugu),com.independent.examapps.andhrapradesh.aptet.te
+andhra-pradesh-ap-dsc-en,AP DSC,com.independent.examapps.andhrapradesh.apdsc.en
+andhra-pradesh-ap-dsc-te,AP DSC (Telugu),com.independent.examapps.andhrapradesh.apdsc.te
+andhra-pradesh-appsc-group-1-en,APPSC Group 1,com.independent.examapps.andhrapradesh.appscgroup1.en
+andhra-pradesh-appsc-group-1-te,APPSC Group 1 (Telugu),com.independent.examapps.andhrapradesh.appscgroup1.te
+andhra-pradesh-appsc-group-2-en,APPSC Group 2,com.independent.examapps.andhrapradesh.appscgroup2.en
+andhra-pradesh-appsc-group-2-te,APPSC Group 2 (Telugu),com.independent.examapps.andhrapradesh.appscgroup2.te
+andhra-pradesh-appsc-group-3-en,APPSC Group 3,com.independent.examapps.andhrapradesh.appscgroup3.en
+andhra-pradesh-appsc-group-3-te,APPSC Group 3 (Telugu),com.independent.examapps.andhrapradesh.appscgroup3.te
+andhra-pradesh-appsc-group-4-en,APPSC Group 4,com.independent.examapps.andhrapradesh.appscgroup4.en
+andhra-pradesh-appsc-group-4-te,APPSC Group 4 (Telugu),com.independent.examapps.andhrapradesh.appscgroup4.te
+andhra-pradesh-ap-police-constable-en,AP Police Constable,com.independent.examapps.andhrapradesh.appoliceconstable.en
+andhra-pradesh-ap-police-constable-te,AP Police Constable (Telugu),com.independent.examapps.andhrapradesh.appoliceconstable.te
+andhra-pradesh-ap-police-si-en,AP Police SI,com.independent.examapps.andhrapradesh.appolicesi.en
+andhra-pradesh-ap-police-si-te,AP Police SI (Telugu),com.independent.examapps.andhrapradesh.appolicesi.te
+andhra-pradesh-ap-forest-beat-officer-en,AP Forest Beat Officer,com.independent.examapps.andhrapradesh.apforestbeatofficer.en
+andhra-pradesh-ap-forest-beat-officer-te,AP Forest Beat Officer (Telugu),com.independent.examapps.andhrapradesh.apforestbeatofficer.te
+andhra-pradesh-ap-forest-section-officer-en,AP Forest Section Officer,com.independent.examapps.andhrapradesh.apforestsectionofficer.en
+andhra-pradesh-ap-forest-section-officer-te,AP Forest Section Officer (Telugu),com.independent.examapps.andhrapradesh.apforestsectionofficer.te
+andhra-pradesh-ap-grama-ward-sachivalayam-en,AP Grama/Ward Sachivalayam,com.independent.examapps.andhrapradesh.apgramawardsachivalayam.en
+andhra-pradesh-ap-grama-ward-sachivalayam-te,AP Grama/Ward Sachivalayam (Telugu),com.independent.examapps.andhrapradesh.apgramawardsachivalayam.te
+andhra-pradesh-ap-panchayat-secretary-en,AP Panchayat Secretary,com.independent.examapps.andhrapradesh.appanchayatsecretary.en
+andhra-pradesh-ap-panchayat-secretary-te,AP Panchayat Secretary (Telugu),com.independent.examapps.andhrapradesh.appanchayatsecretary.te
+telangana-tg-tet-en,TG TET,com.independent.examapps.telangana.tgtet.en
+telangana-tg-tet-te,TG TET (Telugu),com.independent.examapps.telangana.tgtet.te
+telangana-tg-dsc-en,TG DSC,com.independent.examapps.telangana.tgdsc.en
+telangana-tg-dsc-te,TG DSC (Telugu),com.independent.examapps.telangana.tgdsc.te
+telangana-tgpsc-group-1-en,TGPSC Group 1,com.independent.examapps.telangana.tgpscgroup1.en
+telangana-tgpsc-group-1-te,TGPSC Group 1 (Telugu),com.independent.examapps.telangana.tgpscgroup1.te
+telangana-tgpsc-group-2-en,TGPSC Group 2,com.independent.examapps.telangana.tgpscgroup2.en
+telangana-tgpsc-group-2-te,TGPSC Group 2 (Telugu),com.independent.examapps.telangana.tgpscgroup2.te
+telangana-tgpsc-group-3-en,TGPSC Group 3,com.independent.examapps.telangana.tgpscgroup3.en
+telangana-tgpsc-group-3-te,TGPSC Group 3 (Telugu),com.independent.examapps.telangana.tgpscgroup3.te
+telangana-tgpsc-group-4-en,TGPSC Group 4,com.independent.examapps.telangana.tgpscgroup4.en
+telangana-tgpsc-group-4-te,TGPSC Group 4 (Telugu),com.independent.examapps.telangana.tgpscgroup4.te
+telangana-telangana-police-constable-en,Telangana Police Constable,com.independent.examapps.telangana.telanganapoliceconstable.en
+telangana-telangana-police-constable-te,Telangana Police Constable (Telugu),com.independent.examapps.telangana.telanganapoliceconstable.te
+telangana-telangana-police-si-en,Telangana Police SI,com.independent.examapps.telangana.telanganapolicesi.en
+telangana-telangana-police-si-te,Telangana Police SI (Telugu),com.independent.examapps.telangana.telanganapolicesi.te
+telangana-telangana-forest-beat-officer-en,Telangana Forest Beat Officer,com.independent.examapps.telangana.telanganaforestbeatofficer.en
+telangana-telangana-forest-beat-officer-te,Telangana Forest Beat Officer (Telugu),com.independent.examapps.telangana.telanganaforestbeatofficer.te
+telangana-telangana-forest-section-officer-en,Telangana Forest Section Officer,com.independent.examapps.telangana.telanganaforestsectionofficer.en
+telangana-telangana-forest-section-officer-te,Telangana Forest Section Officer (Telugu),com.independent.examapps.telangana.telanganaforestsectionofficer.te
+karnataka-kartet-en,KARTET,com.independent.examapps.karnataka.kartet.en
+karnataka-kartet-kn,KARTET (Kannada),com.independent.examapps.karnataka.kartet.kn
+karnataka-karnataka-teacher-recruitment-en,Karnataka Teacher Recruitment,com.independent.examapps.karnataka.karnatakateacherrecruitment.en
+karnataka-karnataka-teacher-recruitment-kn,Karnataka Teacher Recruitment (Kannada),com.independent.examapps.karnataka.karnatakateacherrecruitment.kn
+karnataka-kpsc-group-a-en,KPSC Group A,com.independent.examapps.karnataka.kpscgroupa.en
+karnataka-kpsc-group-a-kn,KPSC Group A (Kannada),com.independent.examapps.karnataka.kpscgroupa.kn
+karnataka-kpsc-group-b-en,KPSC Group B,com.independent.examapps.karnataka.kpscgroupb.en
+karnataka-kpsc-group-b-kn,KPSC Group B (Kannada),com.independent.examapps.karnataka.kpscgroupb.kn
+karnataka-kpsc-group-c-en,KPSC Group C,com.independent.examapps.karnataka.kpscgroupc.en
+karnataka-kpsc-group-c-kn,KPSC Group C (Kannada),com.independent.examapps.karnataka.kpscgroupc.kn
+karnataka-karnataka-police-constable-en,Karnataka Police Constable,com.independent.examapps.karnataka.karnatakapoliceconstable.en
+karnataka-karnataka-police-constable-kn,Karnataka Police Constable (Kannada),com.independent.examapps.karnataka.karnatakapoliceconstable.kn
+karnataka-karnataka-police-si-en,Karnataka Police SI,com.independent.examapps.karnataka.karnatakapolicesi.en
+karnataka-karnataka-police-si-kn,Karnataka Police SI (Kannada),com.independent.examapps.karnataka.karnatakapolicesi.kn
+karnataka-karnataka-forest-guard-en,Karnataka Forest Guard,com.independent.examapps.karnataka.karnatakaforestguard.en
+karnataka-karnataka-forest-guard-kn,Karnataka Forest Guard (Kannada),com.independent.examapps.karnataka.karnatakaforestguard.kn
+karnataka-karnataka-forest-officer-en,Karnataka Forest Officer,com.independent.examapps.karnataka.karnatakaforestofficer.en
+karnataka-karnataka-forest-officer-kn,Karnataka Forest Officer (Kannada),com.independent.examapps.karnataka.karnatakaforestofficer.kn
+karnataka-karnataka-pdo-en,Karnataka PDO,com.independent.examapps.karnataka.karnatakapdo.en
+karnataka-karnataka-pdo-kn,Karnataka PDO (Kannada),com.independent.examapps.karnataka.karnatakapdo.kn
+karnataka-karnataka-fda-en,Karnataka FDA,com.independent.examapps.karnataka.karnatakafda.en
+karnataka-karnataka-fda-kn,Karnataka FDA (Kannada),com.independent.examapps.karnataka.karnatakafda.kn
+karnataka-karnataka-sda-en,Karnataka SDA,com.independent.examapps.karnataka.karnatakasda.en
+karnataka-karnataka-sda-kn,Karnataka SDA (Kannada),com.independent.examapps.karnataka.karnatakasda.kn
+tamil-nadu-tntet-en,TNTET,com.independent.examapps.tamilnadu.tntet.en
+tamil-nadu-tntet-ta,TNTET (Tamil),com.independent.examapps.tamilnadu.tntet.ta
+tamil-nadu-tn-trb-en,TN TRB,com.independent.examapps.tamilnadu.tntrb.en
+tamil-nadu-tn-trb-ta,TN TRB (Tamil),com.independent.examapps.tamilnadu.tntrb.ta
+tamil-nadu-tnpsc-group-1-en,TNPSC Group 1,com.independent.examapps.tamilnadu.tnpscgroup1.en
+tamil-nadu-tnpsc-group-1-ta,TNPSC Group 1 (Tamil),com.independent.examapps.tamilnadu.tnpscgroup1.ta
+tamil-nadu-tnpsc-group-2-en,TNPSC Group 2,com.independent.examapps.tamilnadu.tnpscgroup2.en
+tamil-nadu-tnpsc-group-2-ta,TNPSC Group 2 (Tamil),com.independent.examapps.tamilnadu.tnpscgroup2.ta
+tamil-nadu-tnpsc-group-2a-en,TNPSC Group 2A,com.independent.examapps.tamilnadu.tnpscgroup2a.en
+tamil-nadu-tnpsc-group-2a-ta,TNPSC Group 2A (Tamil),com.independent.examapps.tamilnadu.tnpscgroup2a.ta
+tamil-nadu-tnpsc-group-4-en,TNPSC Group 4,com.independent.examapps.tamilnadu.tnpscgroup4.en
+tamil-nadu-tnpsc-group-4-ta,TNPSC Group 4 (Tamil),com.independent.examapps.tamilnadu.tnpscgroup4.ta
+tamil-nadu-tnusrb-police-constable-en,TNUSRB Police Constable,com.independent.examapps.tamilnadu.tnusrbpoliceconstable.en
+tamil-nadu-tnusrb-police-constable-ta,TNUSRB Police Constable (Tamil),com.independent.examapps.tamilnadu.tnusrbpoliceconstable.ta
+tamil-nadu-tnusrb-police-si-en,TNUSRB Police SI,com.independent.examapps.tamilnadu.tnusrbpolicesi.en
+tamil-nadu-tnusrb-police-si-ta,TNUSRB Police SI (Tamil),com.independent.examapps.tamilnadu.tnusrbpolicesi.ta
+tamil-nadu-tamil-nadu-forest-guard-en,Tamil Nadu Forest Guard,com.independent.examapps.tamilnadu.tamilnaduforestguard.en
+tamil-nadu-tamil-nadu-forest-guard-ta,Tamil Nadu Forest Guard (Tamil),com.independent.examapps.tamilnadu.tamilnaduforestguard.ta
+tamil-nadu-tamil-nadu-forest-watcher-en,Tamil Nadu Forest Watcher,com.independent.examapps.tamilnadu.tamilnaduforestwatcher.en
+tamil-nadu-tamil-nadu-forest-watcher-ta,Tamil Nadu Forest Watcher (Tamil),com.independent.examapps.tamilnadu.tamilnaduforestwatcher.ta
+kerala-ktet-en,KTET,com.independent.examapps.kerala.ktet.en
+kerala-ktet-ml,KTET (Malayalam),com.independent.examapps.kerala.ktet.ml
+kerala-kerala-psc-degree-en,Kerala PSC Degree,com.independent.examapps.kerala.keralapscdegree.en
+kerala-kerala-psc-degree-ml,Kerala PSC Degree (Malayalam),com.independent.examapps.kerala.keralapscdegree.ml
+kerala-kerala-psc-plus-two-en,Kerala PSC Plus Two,com.independent.examapps.kerala.keralapscplustwo.en
+kerala-kerala-psc-plus-two-ml,Kerala PSC Plus Two (Malayalam),com.independent.examapps.kerala.keralapscplustwo.ml
+kerala-kerala-psc-10th-level-en,Kerala PSC 10th Level,com.independent.examapps.kerala.keralapsc10thlevel.en
+kerala-kerala-psc-10th-level-ml,Kerala PSC 10th Level (Malayalam),com.independent.examapps.kerala.keralapsc10thlevel.ml
+kerala-kerala-psc-ldc-en,Kerala PSC LDC,com.independent.examapps.kerala.keralapscldc.en
+kerala-kerala-psc-ldc-ml,Kerala PSC LDC (Malayalam),com.independent.examapps.kerala.keralapscldc.ml
+kerala-kerala-psc-lgs-en,Kerala PSC LGS,com.independent.examapps.kerala.keralapsclgs.en
+kerala-kerala-psc-lgs-ml,Kerala PSC LGS (Malayalam),com.independent.examapps.kerala.keralapsclgs.ml
+kerala-kerala-police-constable-en,Kerala Police Constable,com.independent.examapps.kerala.keralapoliceconstable.en
+kerala-kerala-police-constable-ml,Kerala Police Constable (Malayalam),com.independent.examapps.kerala.keralapoliceconstable.ml
+kerala-kerala-police-si-en,Kerala Police SI,com.independent.examapps.kerala.keralapolicesi.en
+kerala-kerala-police-si-ml,Kerala Police SI (Malayalam),com.independent.examapps.kerala.keralapolicesi.ml
+kerala-kerala-forest-guard-en,Kerala Forest Guard,com.independent.examapps.kerala.keralaforestguard.en
+kerala-kerala-forest-guard-ml,Kerala Forest Guard (Malayalam),com.independent.examapps.kerala.keralaforestguard.ml
+kerala-kerala-excise-officer-en,Kerala Excise Officer,com.independent.examapps.kerala.keralaexciseofficer.en
+kerala-kerala-excise-officer-ml,Kerala Excise Officer (Malayalam),com.independent.examapps.kerala.keralaexciseofficer.ml
+maharashtra-maha-tet-en,MAHA TET,com.independent.examapps.maharashtra.mahatet.en
+maharashtra-maha-tet-mr,MAHA TET (Marathi),com.independent.examapps.maharashtra.mahatet.mr
+maharashtra-tait-en,TAIT,com.independent.examapps.maharashtra.tait.en
+maharashtra-tait-mr,TAIT (Marathi),com.independent.examapps.maharashtra.tait.mr
+maharashtra-maharashtra-teacher-recruitment-en,Maharashtra Teacher Recruitment,com.independent.examapps.maharashtra.maharashtrateacherrecruitment.en
+maharashtra-maharashtra-teacher-recruitment-mr,Maharashtra Teacher Recruitment (Marathi),com.independent.examapps.maharashtra.maharashtrateacherrecruitment.mr
+maharashtra-mpsc-rajyaseva-en,MPSC Rajyaseva,com.independent.examapps.maharashtra.mpscrajyaseva.en
+maharashtra-mpsc-rajyaseva-mr,MPSC Rajyaseva (Marathi),com.independent.examapps.maharashtra.mpscrajyaseva.mr
+maharashtra-mpsc-group-b-en,MPSC Group B,com.independent.examapps.maharashtra.mpscgroupb.en
+maharashtra-mpsc-group-b-mr,MPSC Group B (Marathi),com.independent.examapps.maharashtra.mpscgroupb.mr
+maharashtra-mpsc-group-c-en,MPSC Group C,com.independent.examapps.maharashtra.mpscgroupc.en
+maharashtra-mpsc-group-c-mr,MPSC Group C (Marathi),com.independent.examapps.maharashtra.mpscgroupc.mr
+maharashtra-maharashtra-police-constable-en,Maharashtra Police Constable,com.independent.examapps.maharashtra.maharashtrapoliceconstable.en
+maharashtra-maharashtra-police-constable-mr,Maharashtra Police Constable (Marathi),com.independent.examapps.maharashtra.maharashtrapoliceconstable.mr
+maharashtra-maharashtra-police-si-en,Maharashtra Police SI,com.independent.examapps.maharashtra.maharashtrapolicesi.en
+maharashtra-maharashtra-police-si-mr,Maharashtra Police SI (Marathi),com.independent.examapps.maharashtra.maharashtrapolicesi.mr
+maharashtra-maharashtra-talathi-en,Maharashtra Talathi,com.independent.examapps.maharashtra.maharashtratalathi.en
+maharashtra-maharashtra-talathi-mr,Maharashtra Talathi (Marathi),com.independent.examapps.maharashtra.maharashtratalathi.mr
+maharashtra-maharashtra-forest-guard-en,Maharashtra Forest Guard,com.independent.examapps.maharashtra.maharashtraforestguard.en
+maharashtra-maharashtra-forest-guard-mr,Maharashtra Forest Guard (Marathi),com.independent.examapps.maharashtra.maharashtraforestguard.mr
+gujarat-gujarat-tet-en,Gujarat TET,com.independent.examapps.gujarat.gujarattet.en
+gujarat-gujarat-tet-gu,Gujarat TET (Gujarati),com.independent.examapps.gujarat.gujarattet.gu
+gujarat-gujarat-tat-en,Gujarat TAT,com.independent.examapps.gujarat.gujarattat.en
+gujarat-gujarat-tat-gu,Gujarat TAT (Gujarati),com.independent.examapps.gujarat.gujarattat.gu
+gujarat-gpsc-class-1-en,GPSC Class 1,com.independent.examapps.gujarat.gpscclass1.en
+gujarat-gpsc-class-1-gu,GPSC Class 1 (Gujarati),com.independent.examapps.gujarat.gpscclass1.gu
+gujarat-gpsc-class-2-en,GPSC Class 2,com.independent.examapps.gujarat.gpscclass2.en
+gujarat-gpsc-class-2-gu,GPSC Class 2 (Gujarati),com.independent.examapps.gujarat.gpscclass2.gu
+gujarat-gsssb-en,GSSSB,com.independent.examapps.gujarat.gsssb.en
+gujarat-gsssb-gu,GSSSB (Gujarati),com.independent.examapps.gujarat.gsssb.gu
+gujarat-gpssb-en,GPSSB,com.independent.examapps.gujarat.gpssb.en
+gujarat-gpssb-gu,GPSSB (Gujarati),com.independent.examapps.gujarat.gpssb.gu
+gujarat-gujarat-police-constable-en,Gujarat Police Constable,com.independent.examapps.gujarat.gujaratpoliceconstable.en
+gujarat-gujarat-police-constable-gu,Gujarat Police Constable (Gujarati),com.independent.examapps.gujarat.gujaratpoliceconstable.gu
+gujarat-gujarat-psi-en,Gujarat PSI,com.independent.examapps.gujarat.gujaratpsi.en
+gujarat-gujarat-psi-gu,Gujarat PSI (Gujarati),com.independent.examapps.gujarat.gujaratpsi.gu
+gujarat-gujarat-forest-guard-en,Gujarat Forest Guard,com.independent.examapps.gujarat.gujaratforestguard.en
+gujarat-gujarat-forest-guard-gu,Gujarat Forest Guard (Gujarati),com.independent.examapps.gujarat.gujaratforestguard.gu
+gujarat-gujarat-revenue-talati-en,Gujarat Revenue Talati,com.independent.examapps.gujarat.gujaratrevenuetalati.en
+gujarat-gujarat-revenue-talati-gu,Gujarat Revenue Talati (Gujarati),com.independent.examapps.gujarat.gujaratrevenuetalati.gu
+rajasthan-reet-en,REET,com.independent.examapps.rajasthan.reet.en
+rajasthan-reet-hi,REET (Hindi),com.independent.examapps.rajasthan.reet.hi
+rajasthan-rajasthan-teacher-recruitment-en,Rajasthan Teacher Recruitment,com.independent.examapps.rajasthan.rajasthanteacherrecruitment.en
+rajasthan-rajasthan-teacher-recruitment-hi,Rajasthan Teacher Recruitment (Hindi),com.independent.examapps.rajasthan.rajasthanteacherrecruitment.hi
+rajasthan-rpsc-ras-en,RPSC RAS,com.independent.examapps.rajasthan.rpscras.en
+rajasthan-rpsc-ras-hi,RPSC RAS (Hindi),com.independent.examapps.rajasthan.rpscras.hi
+rajasthan-rpsc-school-lecturer-en,RPSC School Lecturer,com.independent.examapps.rajasthan.rpscschoollecturer.en
+rajasthan-rpsc-school-lecturer-hi,RPSC School Lecturer (Hindi),com.independent.examapps.rajasthan.rpscschoollecturer.hi
+rajasthan-rpsc-senior-teacher-en,RPSC Senior Teacher,com.independent.examapps.rajasthan.rpscseniorteacher.en
+rajasthan-rpsc-senior-teacher-hi,RPSC Senior Teacher (Hindi),com.independent.examapps.rajasthan.rpscseniorteacher.hi
+rajasthan-rpsc-assistant-professor-en,RPSC Assistant Professor,com.independent.examapps.rajasthan.rpscassistantprofessor.en
+rajasthan-rpsc-assistant-professor-hi,RPSC Assistant Professor (Hindi),com.independent.examapps.rajasthan.rpscassistantprofessor.hi
+rajasthan-rssb-cet-en,RSSB CET,com.independent.examapps.rajasthan.rssbcet.en
+rajasthan-rssb-cet-hi,RSSB CET (Hindi),com.independent.examapps.rajasthan.rssbcet.hi
+rajasthan-rajasthan-patwari-en,Rajasthan Patwari,com.independent.examapps.rajasthan.rajasthanpatwari.en
+rajasthan-rajasthan-patwari-hi,Rajasthan Patwari (Hindi),com.independent.examapps.rajasthan.rajasthanpatwari.hi
+rajasthan-rajasthan-police-constable-en,Rajasthan Police Constable,com.independent.examapps.rajasthan.rajasthanpoliceconstable.en
+rajasthan-rajasthan-police-constable-hi,Rajasthan Police Constable (Hindi),com.independent.examapps.rajasthan.rajasthanpoliceconstable.hi
+rajasthan-rajasthan-police-si-en,Rajasthan Police SI,com.independent.examapps.rajasthan.rajasthanpolicesi.en
+rajasthan-rajasthan-police-si-hi,Rajasthan Police SI (Hindi),com.independent.examapps.rajasthan.rajasthanpolicesi.hi
+rajasthan-rajasthan-forest-guard-en,Rajasthan Forest Guard,com.independent.examapps.rajasthan.rajasthanforestguard.en
+rajasthan-rajasthan-forest-guard-hi,Rajasthan Forest Guard (Hindi),com.independent.examapps.rajasthan.rajasthanforestguard.hi
+uttar-pradesh-uptet-en,UPTET,com.independent.examapps.uttarpradesh.uptet.en
+uttar-pradesh-uptet-hi,UPTET (Hindi),com.independent.examapps.uttarpradesh.uptet.hi
+uttar-pradesh-up-teacher-recruitment-en,UP Teacher Recruitment,com.independent.examapps.uttarpradesh.upteacherrecruitment.en
+uttar-pradesh-up-teacher-recruitment-hi,UP Teacher Recruitment (Hindi),com.independent.examapps.uttarpradesh.upteacherrecruitment.hi
+uttar-pradesh-uppsc-pcs-en,UPPSC PCS,com.independent.examapps.uttarpradesh.uppscpcs.en
+uttar-pradesh-uppsc-pcs-hi,UPPSC PCS (Hindi),com.independent.examapps.uttarpradesh.uppscpcs.hi
+uttar-pradesh-uppsc-ro-aro-en,UPPSC RO/ARO,com.independent.examapps.uttarpradesh.uppscroaro.en
+uttar-pradesh-uppsc-ro-aro-hi,UPPSC RO/ARO (Hindi),com.independent.examapps.uttarpradesh.uppscroaro.hi
+uttar-pradesh-upsssc-pet-en,UPSSSC PET,com.independent.examapps.uttarpradesh.upssscpet.en
+uttar-pradesh-upsssc-pet-hi,UPSSSC PET (Hindi),com.independent.examapps.uttarpradesh.upssscpet.hi
+uttar-pradesh-upsssc-junior-assistant-en,UPSSSC Junior Assistant,com.independent.examapps.uttarpradesh.upssscjuniorassistant.en
+uttar-pradesh-upsssc-junior-assistant-hi,UPSSSC Junior Assistant (Hindi),com.independent.examapps.uttarpradesh.upssscjuniorassistant.hi
+uttar-pradesh-upsssc-lekhpal-en,UPSSSC Lekhpal,com.independent.examapps.uttarpradesh.upsssclekhpal.en
+uttar-pradesh-upsssc-lekhpal-hi,UPSSSC Lekhpal (Hindi),com.independent.examapps.uttarpradesh.upsssclekhpal.hi
+uttar-pradesh-up-police-constable-en,UP Police Constable,com.independent.examapps.uttarpradesh.uppoliceconstable.en
+uttar-pradesh-up-police-constable-hi,UP Police Constable (Hindi),com.independent.examapps.uttarpradesh.uppoliceconstable.hi
+uttar-pradesh-up-police-si-en,UP Police SI,com.independent.examapps.uttarpradesh.uppolicesi.en
+uttar-pradesh-up-police-si-hi,UP Police SI (Hindi),com.independent.examapps.uttarpradesh.uppolicesi.hi
+uttar-pradesh-up-forest-guard-en,UP Forest Guard,com.independent.examapps.uttarpradesh.upforestguard.en
+uttar-pradesh-up-forest-guard-hi,UP Forest Guard (Hindi),com.independent.examapps.uttarpradesh.upforestguard.hi
+bihar-btet-en,BTET,com.independent.examapps.bihar.btet.en
+bihar-btet-hi,BTET (Hindi),com.independent.examapps.bihar.btet.hi
+bihar-stet-en,STET,com.independent.examapps.bihar.stet.en
+bihar-stet-hi,STET (Hindi),com.independent.examapps.bihar.stet.hi
+bihar-bpsc-teacher-recruitment-en,BPSC Teacher Recruitment,com.independent.examapps.bihar.bpscteacherrecruitment.en
+bihar-bpsc-teacher-recruitment-hi,BPSC Teacher Recruitment (Hindi),com.independent.examapps.bihar.bpscteacherrecruitment.hi
+bihar-bpsc-tre-en,BPSC TRE,com.independent.examapps.bihar.bpsctre.en
+bihar-bpsc-tre-hi,BPSC TRE (Hindi),com.independent.examapps.bihar.bpsctre.hi
+bihar-bpsc-cce-en,BPSC CCE,com.independent.examapps.bihar.bpsccce.en
+bihar-bpsc-cce-hi,BPSC CCE (Hindi),com.independent.examapps.bihar.bpsccce.hi
+bihar-bssc-cgl-en,BSSC CGL,com.independent.examapps.bihar.bssccgl.en
+bihar-bssc-cgl-hi,BSSC CGL (Hindi),com.independent.examapps.bihar.bssccgl.hi
+bihar-bssc-inter-level-en,BSSC Inter Level,com.independent.examapps.bihar.bsscinterlevel.en
+bihar-bssc-inter-level-hi,BSSC Inter Level (Hindi),com.independent.examapps.bihar.bsscinterlevel.hi
+bihar-bihar-police-constable-en,Bihar Police Constable,com.independent.examapps.bihar.biharpoliceconstable.en
+bihar-bihar-police-constable-hi,Bihar Police Constable (Hindi),com.independent.examapps.bihar.biharpoliceconstable.hi
+bihar-bihar-police-si-en,Bihar Police SI,com.independent.examapps.bihar.biharpolicesi.en
+bihar-bihar-police-si-hi,Bihar Police SI (Hindi),com.independent.examapps.bihar.biharpolicesi.hi
+bihar-bihar-forest-guard-en,Bihar Forest Guard,com.independent.examapps.bihar.biharforestguard.en
+bihar-bihar-forest-guard-hi,Bihar Forest Guard (Hindi),com.independent.examapps.bihar.biharforestguard.hi
+odisha-otet-en,OTET,com.independent.examapps.odisha.otet.en
+odisha-otet-or,OTET (Odia),com.independent.examapps.odisha.otet.or
+odisha-osstet-en,OSSTET,com.independent.examapps.odisha.osstet.en
+odisha-osstet-or,OSSTET (Odia),com.independent.examapps.odisha.osstet.or
+odisha-odisha-teacher-recruitment-en,Odisha Teacher Recruitment,com.independent.examapps.odisha.odishateacherrecruitment.en
+odisha-odisha-teacher-recruitment-or,Odisha Teacher Recruitment (Odia),com.independent.examapps.odisha.odishateacherrecruitment.or
+odisha-opsc-oas-en,OPSC OAS,com.independent.examapps.odisha.opscoas.en
+odisha-opsc-oas-or,OPSC OAS (Odia),com.independent.examapps.odisha.opscoas.or
+odisha-opsc-group-b-en,OPSC Group B,com.independent.examapps.odisha.opscgroupb.en
+odisha-opsc-group-b-or,OPSC Group B (Odia),com.independent.examapps.odisha.opscgroupb.or
+odisha-ossc-cgl-en,OSSC CGL,com.independent.examapps.odisha.ossccgl.en
+odisha-ossc-cgl-or,OSSC CGL (Odia),com.independent.examapps.odisha.ossccgl.or
+odisha-ossc-chsl-en,OSSC CHSL,com.independent.examapps.odisha.osscchsl.en
+odisha-ossc-chsl-or,OSSC CHSL (Odia),com.independent.examapps.odisha.osscchsl.or
+odisha-osssc-ri-en,OSSSC RI,com.independent.examapps.odisha.ossscri.en
+odisha-osssc-ri-or,OSSSC RI (Odia),com.independent.examapps.odisha.ossscri.or
+odisha-osssc-ari-en,OSSSC ARI,com.independent.examapps.odisha.ossscari.en
+odisha-osssc-ari-or,OSSSC ARI (Odia),com.independent.examapps.odisha.ossscari.or
+odisha-osssc-amin-en,OSSSC Amin,com.independent.examapps.odisha.ossscamin.en
+odisha-osssc-amin-or,OSSSC Amin (Odia),com.independent.examapps.odisha.ossscamin.or
+odisha-odisha-police-constable-en,Odisha Police Constable,com.independent.examapps.odisha.odishapoliceconstable.en
+odisha-odisha-police-constable-or,Odisha Police Constable (Odia),com.independent.examapps.odisha.odishapoliceconstable.or
+odisha-odisha-police-si-en,Odisha Police SI,com.independent.examapps.odisha.odishapolicesi.en
+odisha-odisha-police-si-or,Odisha Police SI (Odia),com.independent.examapps.odisha.odishapolicesi.or
+odisha-odisha-forest-guard-en,Odisha Forest Guard,com.independent.examapps.odisha.odishaforestguard.en
+odisha-odisha-forest-guard-or,Odisha Forest Guard (Odia),com.independent.examapps.odisha.odishaforestguard.or
+odisha-odisha-forest-ranger-en,Odisha Forest Ranger,com.independent.examapps.odisha.odishaforestranger.en
+odisha-odisha-forest-ranger-or,Odisha Forest Ranger (Odia),com.independent.examapps.odisha.odishaforestranger.or
+west-bengal-wb-tet-en,WB TET,com.independent.examapps.westbengal.wbtet.en
+west-bengal-wb-tet-bn,WB TET (Bengali),com.independent.examapps.westbengal.wbtet.bn
+west-bengal-wb-primary-teacher-en,WB Primary Teacher,com.independent.examapps.westbengal.wbprimaryteacher.en
+west-bengal-wb-primary-teacher-bn,WB Primary Teacher (Bengali),com.independent.examapps.westbengal.wbprimaryteacher.bn
+west-bengal-wb-slst-en,WB SLST,com.independent.examapps.westbengal.wbslst.en
+west-bengal-wb-slst-bn,WB SLST (Bengali),com.independent.examapps.westbengal.wbslst.bn
+west-bengal-wbpsc-wbcs-en,WBPSC WBCS,com.independent.examapps.westbengal.wbpscwbcs.en
+west-bengal-wbpsc-wbcs-bn,WBPSC WBCS (Bengali),com.independent.examapps.westbengal.wbpscwbcs.bn
+west-bengal-wbpsc-miscellaneous-en,WBPSC Miscellaneous,com.independent.examapps.westbengal.wbpscmiscellaneous.en
+west-bengal-wbpsc-miscellaneous-bn,WBPSC Miscellaneous (Bengali),com.independent.examapps.westbengal.wbpscmiscellaneous.bn
+west-bengal-wbpsc-clerkship-en,WBPSC Clerkship,com.independent.examapps.westbengal.wbpscclerkship.en
+west-bengal-wbpsc-clerkship-bn,WBPSC Clerkship (Bengali),com.independent.examapps.westbengal.wbpscclerkship.bn
+west-bengal-west-bengal-police-constable-en,West Bengal Police Constable,com.independent.examapps.westbengal.westbengalpoliceconstable.en
+west-bengal-west-bengal-police-constable-bn,West Bengal Police Constable (Bengali),com.independent.examapps.westbengal.westbengalpoliceconstable.bn
+west-bengal-west-bengal-police-si-en,West Bengal Police SI,com.independent.examapps.westbengal.westbengalpolicesi.en
+west-bengal-west-bengal-police-si-bn,West Bengal Police SI (Bengali),com.independent.examapps.westbengal.westbengalpolicesi.bn
+west-bengal-west-bengal-forest-guard-en,West Bengal Forest Guard,com.independent.examapps.westbengal.westbengalforestguard.en
+west-bengal-west-bengal-forest-guard-bn,West Bengal Forest Guard (Bengali),com.independent.examapps.westbengal.westbengalforestguard.bn
+west-bengal-west-bengal-excise-constable-en,West Bengal Excise Constable,com.independent.examapps.westbengal.westbengalexciseconstable.en
+west-bengal-west-bengal-excise-constable-bn,West Bengal Excise Constable (Bengali),com.independent.examapps.westbengal.westbengalexciseconstable.bn
+madhya-pradesh-mp-tet-en,MP TET,com.independent.examapps.madhyapradesh.mptet.en
+madhya-pradesh-mp-tet-hi,MP TET (Hindi),com.independent.examapps.madhyapradesh.mptet.hi
+madhya-pradesh-mp-teacher-recruitment-en,MP Teacher Recruitment,com.independent.examapps.madhyapradesh.mpteacherrecruitment.en
+madhya-pradesh-mp-teacher-recruitment-hi,MP Teacher Recruitment (Hindi),com.independent.examapps.madhyapradesh.mpteacherrecruitment.hi
+madhya-pradesh-mppsc-state-service-en,MPPSC State Service,com.independent.examapps.madhyapradesh.mppscstateservice.en
+madhya-pradesh-mppsc-state-service-hi,MPPSC State Service (Hindi),com.independent.examapps.madhyapradesh.mppscstateservice.hi
+madhya-pradesh-mppsc-forest-service-en,MPPSC Forest Service,com.independent.examapps.madhyapradesh.mppscforestservice.en
+madhya-pradesh-mppsc-forest-service-hi,MPPSC Forest Service (Hindi),com.independent.examapps.madhyapradesh.mppscforestservice.hi
+madhya-pradesh-mpesb-group-1-en,MPESB Group 1,com.independent.examapps.madhyapradesh.mpesbgroup1.en
+madhya-pradesh-mpesb-group-1-hi,MPESB Group 1 (Hindi),com.independent.examapps.madhyapradesh.mpesbgroup1.hi
+madhya-pradesh-mpesb-group-2-en,MPESB Group 2,com.independent.examapps.madhyapradesh.mpesbgroup2.en
+madhya-pradesh-mpesb-group-2-hi,MPESB Group 2 (Hindi),com.independent.examapps.madhyapradesh.mpesbgroup2.hi
+madhya-pradesh-mpesb-group-4-en,MPESB Group 4,com.independent.examapps.madhyapradesh.mpesbgroup4.en
+madhya-pradesh-mpesb-group-4-hi,MPESB Group 4 (Hindi),com.independent.examapps.madhyapradesh.mpesbgroup4.hi
+madhya-pradesh-mp-police-constable-en,MP Police Constable,com.independent.examapps.madhyapradesh.mppoliceconstable.en
+madhya-pradesh-mp-police-constable-hi,MP Police Constable (Hindi),com.independent.examapps.madhyapradesh.mppoliceconstable.hi
+madhya-pradesh-mp-police-si-en,MP Police SI,com.independent.examapps.madhyapradesh.mppolicesi.en
+madhya-pradesh-mp-police-si-hi,MP Police SI (Hindi),com.independent.examapps.madhyapradesh.mppolicesi.hi
+madhya-pradesh-mp-patwari-en,MP Patwari,com.independent.examapps.madhyapradesh.mppatwari.en
+madhya-pradesh-mp-patwari-hi,MP Patwari (Hindi),com.independent.examapps.madhyapradesh.mppatwari.hi
+madhya-pradesh-mp-forest-guard-en,MP Forest Guard,com.independent.examapps.madhyapradesh.mpforestguard.en
+madhya-pradesh-mp-forest-guard-hi,MP Forest Guard (Hindi),com.independent.examapps.madhyapradesh.mpforestguard.hi
+chhattisgarh-cg-tet-en,CG TET,com.independent.examapps.chhattisgarh.cgtet.en
+chhattisgarh-cg-tet-hi,CG TET (Hindi),com.independent.examapps.chhattisgarh.cgtet.hi
+chhattisgarh-chhattisgarh-teacher-recruitment-en,Chhattisgarh Teacher Recruitment,com.independent.examapps.chhattisgarh.chhattisgarhteacherrecruitment.en
+chhattisgarh-chhattisgarh-teacher-recruitment-hi,Chhattisgarh Teacher Recruitment (Hindi),com.independent.examapps.chhattisgarh.chhattisgarhteacherrecruitment.hi
+chhattisgarh-cgpsc-state-service-en,CGPSC State Service,com.independent.examapps.chhattisgarh.cgpscstateservice.en
+chhattisgarh-cgpsc-state-service-hi,CGPSC State Service (Hindi),com.independent.examapps.chhattisgarh.cgpscstateservice.hi
+chhattisgarh-cg-vyapam-en,CG Vyapam,com.independent.examapps.chhattisgarh.cgvyapam.en
+chhattisgarh-cg-vyapam-hi,CG Vyapam (Hindi),com.independent.examapps.chhattisgarh.cgvyapam.hi
+chhattisgarh-chhattisgarh-police-constable-en,Chhattisgarh Police Constable,com.independent.examapps.chhattisgarh.chhattisgarhpoliceconstable.en
+chhattisgarh-chhattisgarh-police-constable-hi,Chhattisgarh Police Constable (Hindi),com.independent.examapps.chhattisgarh.chhattisgarhpoliceconstable.hi
+chhattisgarh-chhattisgarh-police-si-en,Chhattisgarh Police SI,com.independent.examapps.chhattisgarh.chhattisgarhpolicesi.en
+chhattisgarh-chhattisgarh-police-si-hi,Chhattisgarh Police SI (Hindi),com.independent.examapps.chhattisgarh.chhattisgarhpolicesi.hi
+chhattisgarh-chhattisgarh-forest-guard-en,Chhattisgarh Forest Guard,com.independent.examapps.chhattisgarh.chhattisgarhforestguard.en
+chhattisgarh-chhattisgarh-forest-guard-hi,Chhattisgarh Forest Guard (Hindi),com.independent.examapps.chhattisgarh.chhattisgarhforestguard.hi
+chhattisgarh-chhattisgarh-patwari-en,Chhattisgarh Patwari,com.independent.examapps.chhattisgarh.chhattisgarhpatwari.en
+chhattisgarh-chhattisgarh-patwari-hi,Chhattisgarh Patwari (Hindi),com.independent.examapps.chhattisgarh.chhattisgarhpatwari.hi
+jharkhand-jtet-en,JTET,com.independent.examapps.jharkhand.jtet.en
+jharkhand-jtet-hi,JTET (Hindi),com.independent.examapps.jharkhand.jtet.hi
+jharkhand-jharkhand-teacher-recruitment-en,Jharkhand Teacher Recruitment,com.independent.examapps.jharkhand.jharkhandteacherrecruitment.en
+jharkhand-jharkhand-teacher-recruitment-hi,Jharkhand Teacher Recruitment (Hindi),com.independent.examapps.jharkhand.jharkhandteacherrecruitment.hi
+jharkhand-jpsc-civil-services-en,JPSC Civil Services,com.independent.examapps.jharkhand.jpsccivilservices.en
+jharkhand-jpsc-civil-services-hi,JPSC Civil Services (Hindi),com.independent.examapps.jharkhand.jpsccivilservices.hi
+jharkhand-jssc-cgl-en,JSSC CGL,com.independent.examapps.jharkhand.jssccgl.en
+jharkhand-jssc-cgl-hi,JSSC CGL (Hindi),com.independent.examapps.jharkhand.jssccgl.hi
+jharkhand-jssc-inter-level-en,JSSC Inter Level,com.independent.examapps.jharkhand.jsscinterlevel.en
+jharkhand-jssc-inter-level-hi,JSSC Inter Level (Hindi),com.independent.examapps.jharkhand.jsscinterlevel.hi
+jharkhand-jharkhand-police-constable-en,Jharkhand Police Constable,com.independent.examapps.jharkhand.jharkhandpoliceconstable.en
+jharkhand-jharkhand-police-constable-hi,Jharkhand Police Constable (Hindi),com.independent.examapps.jharkhand.jharkhandpoliceconstable.hi
+jharkhand-jharkhand-police-si-en,Jharkhand Police SI,com.independent.examapps.jharkhand.jharkhandpolicesi.en
+jharkhand-jharkhand-police-si-hi,Jharkhand Police SI (Hindi),com.independent.examapps.jharkhand.jharkhandpolicesi.hi
+jharkhand-jharkhand-forest-guard-en,Jharkhand Forest Guard,com.independent.examapps.jharkhand.jharkhandforestguard.en
+jharkhand-jharkhand-forest-guard-hi,Jharkhand Forest Guard (Hindi),com.independent.examapps.jharkhand.jharkhandforestguard.hi
+haryana-htet-en,HTET,com.independent.examapps.haryana.htet.en
+haryana-htet-hi,HTET (Hindi),com.independent.examapps.haryana.htet.hi
+haryana-haryana-teacher-recruitment-en,Haryana Teacher Recruitment,com.independent.examapps.haryana.haryanateacherrecruitment.en
+haryana-haryana-teacher-recruitment-hi,Haryana Teacher Recruitment (Hindi),com.independent.examapps.haryana.haryanateacherrecruitment.hi
+haryana-hpsc-hcs-en,HPSC HCS,com.independent.examapps.haryana.hpschcs.en
+haryana-hpsc-hcs-hi,HPSC HCS (Hindi),com.independent.examapps.haryana.hpschcs.hi
+haryana-hssc-cet-en,HSSC CET,com.independent.examapps.haryana.hssccet.en
+haryana-hssc-cet-hi,HSSC CET (Hindi),com.independent.examapps.haryana.hssccet.hi
+haryana-hssc-group-c-en,HSSC Group C,com.independent.examapps.haryana.hsscgroupc.en
+haryana-hssc-group-c-hi,HSSC Group C (Hindi),com.independent.examapps.haryana.hsscgroupc.hi
+haryana-hssc-group-d-en,HSSC Group D,com.independent.examapps.haryana.hsscgroupd.en
+haryana-hssc-group-d-hi,HSSC Group D (Hindi),com.independent.examapps.haryana.hsscgroupd.hi
+haryana-haryana-police-constable-en,Haryana Police Constable,com.independent.examapps.haryana.haryanapoliceconstable.en
+haryana-haryana-police-constable-hi,Haryana Police Constable (Hindi),com.independent.examapps.haryana.haryanapoliceconstable.hi
+haryana-haryana-police-si-en,Haryana Police SI,com.independent.examapps.haryana.haryanapolicesi.en
+haryana-haryana-police-si-hi,Haryana Police SI (Hindi),com.independent.examapps.haryana.haryanapolicesi.hi
+haryana-haryana-patwari-en,Haryana Patwari,com.independent.examapps.haryana.haryanapatwari.en
+haryana-haryana-patwari-hi,Haryana Patwari (Hindi),com.independent.examapps.haryana.haryanapatwari.hi
+haryana-haryana-forest-guard-en,Haryana Forest Guard,com.independent.examapps.haryana.haryanaforestguard.en
+haryana-haryana-forest-guard-hi,Haryana Forest Guard (Hindi),com.independent.examapps.haryana.haryanaforestguard.hi
+punjab-pstet-en,PSTET,com.independent.examapps.punjab.pstet.en
+punjab-pstet-pa,PSTET (Punjabi),com.independent.examapps.punjab.pstet.pa
+punjab-punjab-teacher-recruitment-en,Punjab Teacher Recruitment,com.independent.examapps.punjab.punjabteacherrecruitment.en
+punjab-punjab-teacher-recruitment-pa,Punjab Teacher Recruitment (Punjabi),com.independent.examapps.punjab.punjabteacherrecruitment.pa
+punjab-ppsc-pcs-en,PPSC PCS,com.independent.examapps.punjab.ppscpcs.en
+punjab-ppsc-pcs-pa,PPSC PCS (Punjabi),com.independent.examapps.punjab.ppscpcs.pa
+punjab-psssb-en,PSSSB,com.independent.examapps.punjab.psssb.en
+punjab-psssb-pa,PSSSB (Punjabi),com.independent.examapps.punjab.psssb.pa
+punjab-punjab-police-constable-en,Punjab Police Constable,com.independent.examapps.punjab.punjabpoliceconstable.en
+punjab-punjab-police-constable-pa,Punjab Police Constable (Punjabi),com.independent.examapps.punjab.punjabpoliceconstable.pa
+punjab-punjab-police-si-en,Punjab Police SI,com.independent.examapps.punjab.punjabpolicesi.en
+punjab-punjab-police-si-pa,Punjab Police SI (Punjabi),com.independent.examapps.punjab.punjabpolicesi.pa
+punjab-punjab-patwari-en,Punjab Patwari,com.independent.examapps.punjab.punjabpatwari.en
+punjab-punjab-patwari-pa,Punjab Patwari (Punjabi),com.independent.examapps.punjab.punjabpatwari.pa
+punjab-punjab-forest-guard-en,Punjab Forest Guard,com.independent.examapps.punjab.punjabforestguard.en
+punjab-punjab-forest-guard-pa,Punjab Forest Guard (Punjabi),com.independent.examapps.punjab.punjabforestguard.pa
+himachal-pradesh-hp-tet-en,HP TET,com.independent.examapps.himachalpradesh.hptet.en
+himachal-pradesh-hp-tet-hi,HP TET (Hindi),com.independent.examapps.himachalpradesh.hptet.hi
+himachal-pradesh-himachal-pradesh-teacher-recruitment-en,Himachal Pradesh Teacher Recruitment,com.independent.examapps.himachalpradesh.himachalpradeshteacherrecruitment.en
+himachal-pradesh-himachal-pradesh-teacher-recruitment-hi,Himachal Pradesh Teacher Recruitment (Hindi),com.independent.examapps.himachalpradesh.himachalpradeshteacherrecruitment.hi
+himachal-pradesh-hppsc-hpas-en,HPPSC HPAS,com.independent.examapps.himachalpradesh.hppschpas.en
+himachal-pradesh-hppsc-hpas-hi,HPPSC HPAS (Hindi),com.independent.examapps.himachalpradesh.hppschpas.hi
+himachal-pradesh-hpssc-en,HPSSC,com.independent.examapps.himachalpradesh.hpssc.en
+himachal-pradesh-hpssc-hi,HPSSC (Hindi),com.independent.examapps.himachalpradesh.hpssc.hi
+himachal-pradesh-himachal-pradesh-police-constable-en,Himachal Pradesh Police Constable,com.independent.examapps.himachalpradesh.himachalpradeshpoliceconstable.en
+himachal-pradesh-himachal-pradesh-police-constable-hi,Himachal Pradesh Police Constable (Hindi),com.independent.examapps.himachalpradesh.himachalpradeshpoliceconstable.hi
+himachal-pradesh-himachal-pradesh-police-si-en,Himachal Pradesh Police SI,com.independent.examapps.himachalpradesh.himachalpradeshpolicesi.en
+himachal-pradesh-himachal-pradesh-police-si-hi,Himachal Pradesh Police SI (Hindi),com.independent.examapps.himachalpradesh.himachalpradeshpolicesi.hi
+himachal-pradesh-himachal-pradesh-forest-guard-en,Himachal Pradesh Forest Guard,com.independent.examapps.himachalpradesh.himachalpradeshforestguard.en
+himachal-pradesh-himachal-pradesh-forest-guard-hi,Himachal Pradesh Forest Guard (Hindi),com.independent.examapps.himachalpradesh.himachalpradeshforestguard.hi
+uttarakhand-utet-en,UTET,com.independent.examapps.uttarakhand.utet.en
+uttarakhand-utet-hi,UTET (Hindi),com.independent.examapps.uttarakhand.utet.hi
+uttarakhand-uttarakhand-teacher-recruitment-en,Uttarakhand Teacher Recruitment,com.independent.examapps.uttarakhand.uttarakhandteacherrecruitment.en
+uttarakhand-uttarakhand-teacher-recruitment-hi,Uttarakhand Teacher Recruitment (Hindi),com.independent.examapps.uttarakhand.uttarakhandteacherrecruitment.hi
+uttarakhand-ukpsc-pcs-en,UKPSC PCS,com.independent.examapps.uttarakhand.ukpscpcs.en
+uttarakhand-ukpsc-pcs-hi,UKPSC PCS (Hindi),com.independent.examapps.uttarakhand.ukpscpcs.hi
+uttarakhand-uksssc-en,UKSSSC,com.independent.examapps.uttarakhand.uksssc.en
+uttarakhand-uksssc-hi,UKSSSC (Hindi),com.independent.examapps.uttarakhand.uksssc.hi
+uttarakhand-uttarakhand-police-constable-en,Uttarakhand Police Constable,com.independent.examapps.uttarakhand.uttarakhandpoliceconstable.en
+uttarakhand-uttarakhand-police-constable-hi,Uttarakhand Police Constable (Hindi),com.independent.examapps.uttarakhand.uttarakhandpoliceconstable.hi
+uttarakhand-uttarakhand-police-si-en,Uttarakhand Police SI,com.independent.examapps.uttarakhand.uttarakhandpolicesi.en
+uttarakhand-uttarakhand-police-si-hi,Uttarakhand Police SI (Hindi),com.independent.examapps.uttarakhand.uttarakhandpolicesi.hi
+uttarakhand-uttarakhand-patwari-en,Uttarakhand Patwari,com.independent.examapps.uttarakhand.uttarakhandpatwari.en
+uttarakhand-uttarakhand-patwari-hi,Uttarakhand Patwari (Hindi),com.independent.examapps.uttarakhand.uttarakhandpatwari.hi
+uttarakhand-uttarakhand-lekhpal-en,Uttarakhand Lekhpal,com.independent.examapps.uttarakhand.uttarakhandlekhpal.en
+uttarakhand-uttarakhand-lekhpal-hi,Uttarakhand Lekhpal (Hindi),com.independent.examapps.uttarakhand.uttarakhandlekhpal.hi
+uttarakhand-uttarakhand-forest-guard-en,Uttarakhand Forest Guard,com.independent.examapps.uttarakhand.uttarakhandforestguard.en
+uttarakhand-uttarakhand-forest-guard-hi,Uttarakhand Forest Guard (Hindi),com.independent.examapps.uttarakhand.uttarakhandforestguard.hi
+goa-goa-tet-en,Goa TET,com.independent.examapps.goa.goatet.en
+goa-goa-tet-mr,Goa TET (Marathi),com.independent.examapps.goa.goatet.mr
+goa-goa-teacher-recruitment-en,Goa Teacher Recruitment,com.independent.examapps.goa.goateacherrecruitment.en
+goa-goa-teacher-recruitment-mr,Goa Teacher Recruitment (Marathi),com.independent.examapps.goa.goateacherrecruitment.mr
+goa-gpsc-en,GPSC,com.independent.examapps.goa.gpsc.en
+goa-gpsc-mr,GPSC (Marathi),com.independent.examapps.goa.gpsc.mr
+goa-goa-police-constable-en,Goa Police Constable,com.independent.examapps.goa.goapoliceconstable.en
+goa-goa-police-constable-mr,Goa Police Constable (Marathi),com.independent.examapps.goa.goapoliceconstable.mr
+goa-goa-police-si-en,Goa Police SI,com.independent.examapps.goa.goapolicesi.en
+goa-goa-police-si-mr,Goa Police SI (Marathi),com.independent.examapps.goa.goapolicesi.mr
+goa-goa-forest-guard-en,Goa Forest Guard,com.independent.examapps.goa.goaforestguard.en
+goa-goa-forest-guard-mr,Goa Forest Guard (Marathi),com.independent.examapps.goa.goaforestguard.mr
+assam-assam-tet-en,Assam TET,com.independent.examapps.assam.assamtet.en
+assam-assam-tet-as,Assam TET (Assamese),com.independent.examapps.assam.assamtet.as
+assam-assam-teacher-recruitment-en,Assam Teacher Recruitment,com.independent.examapps.assam.assamteacherrecruitment.en
+assam-assam-teacher-recruitment-as,Assam Teacher Recruitment (Assamese),com.independent.examapps.assam.assamteacherrecruitment.as
+assam-apsc-cce-en,APSC CCE,com.independent.examapps.assam.apsccce.en
+assam-apsc-cce-as,APSC CCE (Assamese),com.independent.examapps.assam.apsccce.as
+assam-assam-direct-recruitment-en,Assam Direct Recruitment,com.independent.examapps.assam.assamdirectrecruitment.en
+assam-assam-direct-recruitment-as,Assam Direct Recruitment (Assamese),com.independent.examapps.assam.assamdirectrecruitment.as
+assam-assam-police-constable-en,Assam Police Constable,com.independent.examapps.assam.assampoliceconstable.en
+assam-assam-police-constable-as,Assam Police Constable (Assamese),com.independent.examapps.assam.assampoliceconstable.as
+assam-assam-police-si-en,Assam Police SI,com.independent.examapps.assam.assampolicesi.en
+assam-assam-police-si-as,Assam Police SI (Assamese),com.independent.examapps.assam.assampolicesi.as
+assam-assam-forest-guard-en,Assam Forest Guard,com.independent.examapps.assam.assamforestguard.en
+assam-assam-forest-guard-as,Assam Forest Guard (Assamese),com.independent.examapps.assam.assamforestguard.as
+assam-assam-forest-ranger-en,Assam Forest Ranger,com.independent.examapps.assam.assamforestranger.en
+assam-assam-forest-ranger-as,Assam Forest Ranger (Assamese),com.independent.examapps.assam.assamforestranger.as
+arunachal-pradesh-arunachal-pradesh-tet-en,Arunachal Pradesh TET,com.independent.examapps.arunachalpradesh.arunachalpradeshtet.en
+arunachal-pradesh-arunachal-pradesh-tet-hi,Arunachal Pradesh TET (Hindi),com.independent.examapps.arunachalpradesh.arunachalpradeshtet.hi
+arunachal-pradesh-arunachal-pradesh-teacher-recruitment-en,Arunachal Pradesh Teacher Recruitment,com.independent.examapps.arunachalpradesh.arunachalpradeshteacherrecruitment.en
+arunachal-pradesh-arunachal-pradesh-teacher-recruitment-hi,Arunachal Pradesh Teacher Recruitment (Hindi),com.independent.examapps.arunachalpradesh.arunachalpradeshteacherrecruitment.hi
+arunachal-pradesh-appsc-civil-services-en,APPSC Civil Services,com.independent.examapps.arunachalpradesh.appsccivilservices.en
+arunachal-pradesh-appsc-civil-services-hi,APPSC Civil Services (Hindi),com.independent.examapps.arunachalpradesh.appsccivilservices.hi
+arunachal-pradesh-arunachal-pradesh-police-constable-en,Arunachal Pradesh Police Constable,com.independent.examapps.arunachalpradesh.arunachalpradeshpoliceconstable.en
+arunachal-pradesh-arunachal-pradesh-police-constable-hi,Arunachal Pradesh Police Constable (Hindi),com.independent.examapps.arunachalpradesh.arunachalpradeshpoliceconstable.hi
+arunachal-pradesh-arunachal-pradesh-police-si-en,Arunachal Pradesh Police SI,com.independent.examapps.arunachalpradesh.arunachalpradeshpolicesi.en
+arunachal-pradesh-arunachal-pradesh-police-si-hi,Arunachal Pradesh Police SI (Hindi),com.independent.examapps.arunachalpradesh.arunachalpradeshpolicesi.hi
+arunachal-pradesh-arunachal-pradesh-forest-guard-en,Arunachal Pradesh Forest Guard,com.independent.examapps.arunachalpradesh.arunachalpradeshforestguard.en
+arunachal-pradesh-arunachal-pradesh-forest-guard-hi,Arunachal Pradesh Forest Guard (Hindi),com.independent.examapps.arunachalpradesh.arunachalpradeshforestguard.hi
+manipur-manipur-tet-en,Manipur TET,com.independent.examapps.manipur.manipurtet.en
+manipur-manipur-tet-mni,Manipur TET (Manipuri),com.independent.examapps.manipur.manipurtet.mni
+manipur-manipur-teacher-recruitment-en,Manipur Teacher Recruitment,com.independent.examapps.manipur.manipurteacherrecruitment.en
+manipur-manipur-teacher-recruitment-mni,Manipur Teacher Recruitment (Manipuri),com.independent.examapps.manipur.manipurteacherrecruitment.mni
+manipur-manipur-psc-en,Manipur PSC,com.independent.examapps.manipur.manipurpsc.en
+manipur-manipur-psc-mni,Manipur PSC (Manipuri),com.independent.examapps.manipur.manipurpsc.mni
+manipur-manipur-police-constable-en,Manipur Police Constable,com.independent.examapps.manipur.manipurpoliceconstable.en
+manipur-manipur-police-constable-mni,Manipur Police Constable (Manipuri),com.independent.examapps.manipur.manipurpoliceconstable.mni
+manipur-manipur-police-si-en,Manipur Police SI,com.independent.examapps.manipur.manipurpolicesi.en
+manipur-manipur-police-si-mni,Manipur Police SI (Manipuri),com.independent.examapps.manipur.manipurpolicesi.mni
+manipur-manipur-forest-guard-en,Manipur Forest Guard,com.independent.examapps.manipur.manipurforestguard.en
+manipur-manipur-forest-guard-mni,Manipur Forest Guard (Manipuri),com.independent.examapps.manipur.manipurforestguard.mni
+meghalaya-meghalaya-tet-en,Meghalaya TET,com.independent.examapps.meghalaya.meghalayatet.en
+meghalaya-meghalaya-tet-hi,Meghalaya TET (Hindi),com.independent.examapps.meghalaya.meghalayatet.hi
+meghalaya-meghalaya-teacher-recruitment-en,Meghalaya Teacher Recruitment,com.independent.examapps.meghalaya.meghalayateacherrecruitment.en
+meghalaya-meghalaya-teacher-recruitment-hi,Meghalaya Teacher Recruitment (Hindi),com.independent.examapps.meghalaya.meghalayateacherrecruitment.hi
+meghalaya-meghalaya-psc-en,Meghalaya PSC,com.independent.examapps.meghalaya.meghalayapsc.en
+meghalaya-meghalaya-psc-hi,Meghalaya PSC (Hindi),com.independent.examapps.meghalaya.meghalayapsc.hi
+meghalaya-meghalaya-police-constable-en,Meghalaya Police Constable,com.independent.examapps.meghalaya.meghalayapoliceconstable.en
+meghalaya-meghalaya-police-constable-hi,Meghalaya Police Constable (Hindi),com.independent.examapps.meghalaya.meghalayapoliceconstable.hi
+meghalaya-meghalaya-police-si-en,Meghalaya Police SI,com.independent.examapps.meghalaya.meghalayapolicesi.en
+meghalaya-meghalaya-police-si-hi,Meghalaya Police SI (Hindi),com.independent.examapps.meghalaya.meghalayapolicesi.hi
+meghalaya-meghalaya-forest-guard-en,Meghalaya Forest Guard,com.independent.examapps.meghalaya.meghalayaforestguard.en
+meghalaya-meghalaya-forest-guard-hi,Meghalaya Forest Guard (Hindi),com.independent.examapps.meghalaya.meghalayaforestguard.hi
+mizoram-mizoram-tet-en,Mizoram TET,com.independent.examapps.mizoram.mizoramtet.en
+mizoram-mizoram-tet-hi,Mizoram TET (Hindi),com.independent.examapps.mizoram.mizoramtet.hi
+mizoram-mizoram-teacher-recruitment-en,Mizoram Teacher Recruitment,com.independent.examapps.mizoram.mizoramteacherrecruitment.en
+mizoram-mizoram-teacher-recruitment-hi,Mizoram Teacher Recruitment (Hindi),com.independent.examapps.mizoram.mizoramteacherrecruitment.hi
+mizoram-mizoram-psc-en,Mizoram PSC,com.independent.examapps.mizoram.mizorampsc.en
+mizoram-mizoram-psc-hi,Mizoram PSC (Hindi),com.independent.examapps.mizoram.mizorampsc.hi
+mizoram-mizoram-police-constable-en,Mizoram Police Constable,com.independent.examapps.mizoram.mizorampoliceconstable.en
+mizoram-mizoram-police-constable-hi,Mizoram Police Constable (Hindi),com.independent.examapps.mizoram.mizorampoliceconstable.hi
+mizoram-mizoram-police-si-en,Mizoram Police SI,com.independent.examapps.mizoram.mizorampolicesi.en
+mizoram-mizoram-police-si-hi,Mizoram Police SI (Hindi),com.independent.examapps.mizoram.mizorampolicesi.hi
+mizoram-mizoram-forest-guard-en,Mizoram Forest Guard,com.independent.examapps.mizoram.mizoramforestguard.en
+mizoram-mizoram-forest-guard-hi,Mizoram Forest Guard (Hindi),com.independent.examapps.mizoram.mizoramforestguard.hi
+nagaland-n-tet-en,N-TET,com.independent.examapps.nagaland.ntet.en
+nagaland-n-tet-hi,N-TET (Hindi),com.independent.examapps.nagaland.ntet.hi
+nagaland-nagaland-teacher-recruitment-en,Nagaland Teacher Recruitment,com.independent.examapps.nagaland.nagalandteacherrecruitment.en
+nagaland-nagaland-teacher-recruitment-hi,Nagaland Teacher Recruitment (Hindi),com.independent.examapps.nagaland.nagalandteacherrecruitment.hi
+nagaland-npsc-en,NPSC,com.independent.examapps.nagaland.npsc.en
+nagaland-npsc-hi,NPSC (Hindi),com.independent.examapps.nagaland.npsc.hi
+nagaland-nagaland-police-constable-en,Nagaland Police Constable,com.independent.examapps.nagaland.nagalandpoliceconstable.en
+nagaland-nagaland-police-constable-hi,Nagaland Police Constable (Hindi),com.independent.examapps.nagaland.nagalandpoliceconstable.hi
+nagaland-nagaland-police-si-en,Nagaland Police SI,com.independent.examapps.nagaland.nagalandpolicesi.en
+nagaland-nagaland-police-si-hi,Nagaland Police SI (Hindi),com.independent.examapps.nagaland.nagalandpolicesi.hi
+nagaland-nagaland-forest-guard-en,Nagaland Forest Guard,com.independent.examapps.nagaland.nagalandforestguard.en
+nagaland-nagaland-forest-guard-hi,Nagaland Forest Guard (Hindi),com.independent.examapps.nagaland.nagalandforestguard.hi
+tripura-tripura-tet-en,Tripura TET,com.independent.examapps.tripura.tripuratet.en
+tripura-tripura-tet-bn,Tripura TET (Bengali),com.independent.examapps.tripura.tripuratet.bn
+tripura-tripura-teacher-recruitment-en,Tripura Teacher Recruitment,com.independent.examapps.tripura.tripurateacherrecruitment.en
+tripura-tripura-teacher-recruitment-bn,Tripura Teacher Recruitment (Bengali),com.independent.examapps.tripura.tripurateacherrecruitment.bn
+tripura-tpsc-en,TPSC,com.independent.examapps.tripura.tpsc.en
+tripura-tpsc-bn,TPSC (Bengali),com.independent.examapps.tripura.tpsc.bn
+tripura-tripura-police-constable-en,Tripura Police Constable,com.independent.examapps.tripura.tripurapoliceconstable.en
+tripura-tripura-police-constable-bn,Tripura Police Constable (Bengali),com.independent.examapps.tripura.tripurapoliceconstable.bn
+tripura-tripura-police-si-en,Tripura Police SI,com.independent.examapps.tripura.tripurapolicesi.en
+tripura-tripura-police-si-bn,Tripura Police SI (Bengali),com.independent.examapps.tripura.tripurapolicesi.bn
+tripura-tripura-forest-guard-en,Tripura Forest Guard,com.independent.examapps.tripura.tripuraforestguard.en
+tripura-tripura-forest-guard-bn,Tripura Forest Guard (Bengali),com.independent.examapps.tripura.tripuraforestguard.bn
+sikkim-sikkim-tet-en,Sikkim TET,com.independent.examapps.sikkim.sikkimtet.en
+sikkim-sikkim-tet-hi,Sikkim TET (Hindi),com.independent.examapps.sikkim.sikkimtet.hi
+sikkim-sikkim-teacher-recruitment-en,Sikkim Teacher Recruitment,com.independent.examapps.sikkim.sikkimteacherrecruitment.en
+sikkim-sikkim-teacher-recruitment-hi,Sikkim Teacher Recruitment (Hindi),com.independent.examapps.sikkim.sikkimteacherrecruitment.hi
+sikkim-spsc-en,SPSC,com.independent.examapps.sikkim.spsc.en
+sikkim-spsc-hi,SPSC (Hindi),com.independent.examapps.sikkim.spsc.hi
+sikkim-sikkim-police-constable-en,Sikkim Police Constable,com.independent.examapps.sikkim.sikkimpoliceconstable.en
+sikkim-sikkim-police-constable-hi,Sikkim Police Constable (Hindi),com.independent.examapps.sikkim.sikkimpoliceconstable.hi
+sikkim-sikkim-police-si-en,Sikkim Police SI,com.independent.examapps.sikkim.sikkimpolicesi.en
+sikkim-sikkim-police-si-hi,Sikkim Police SI (Hindi),com.independent.examapps.sikkim.sikkimpolicesi.hi
+sikkim-sikkim-forest-guard-en,Sikkim Forest Guard,com.independent.examapps.sikkim.sikkimforestguard.en
+sikkim-sikkim-forest-guard-hi,Sikkim Forest Guard (Hindi),com.independent.examapps.sikkim.sikkimforestguard.hi
+central-ssc-ssc-cgl-en,SSC CGL,com.independent.examapps.centralssc.ssccgl.en
+central-ssc-ssc-cgl-hi,SSC CGL (Hindi),com.independent.examapps.centralssc.ssccgl.hi
+central-ssc-ssc-chsl-en,SSC CHSL,com.independent.examapps.centralssc.sscchsl.en
+central-ssc-ssc-chsl-hi,SSC CHSL (Hindi),com.independent.examapps.centralssc.sscchsl.hi
+central-ssc-ssc-mts-en,SSC MTS,com.independent.examapps.centralssc.sscmts.en
+central-ssc-ssc-mts-hi,SSC MTS (Hindi),com.independent.examapps.centralssc.sscmts.hi
+central-ssc-ssc-gd-constable-en,SSC GD Constable,com.independent.examapps.centralssc.sscgdconstable.en
+central-ssc-ssc-gd-constable-hi,SSC GD Constable (Hindi),com.independent.examapps.centralssc.sscgdconstable.hi
+central-ssc-ssc-cpo-en,SSC CPO,com.independent.examapps.centralssc.ssccpo.en
+central-ssc-ssc-cpo-hi,SSC CPO (Hindi),com.independent.examapps.centralssc.ssccpo.hi
+central-ssc-ssc-je-en,SSC JE,com.independent.examapps.centralssc.sscje.en
+central-ssc-ssc-je-hi,SSC JE (Hindi),com.independent.examapps.centralssc.sscje.hi
+central-ssc-ssc-jht-en,SSC JHT,com.independent.examapps.centralssc.sscjht.en
+central-ssc-ssc-jht-hi,SSC JHT (Hindi),com.independent.examapps.centralssc.sscjht.hi
+central-rrb-rrb-ntpc-graduate-en,RRB NTPC Graduate,com.independent.examapps.centralrrb.rrbntpcgraduate.en
+central-rrb-rrb-ntpc-graduate-hi,RRB NTPC Graduate (Hindi),com.independent.examapps.centralrrb.rrbntpcgraduate.hi
+central-rrb-rrb-ntpc-undergraduate-en,RRB NTPC Undergraduate,com.independent.examapps.centralrrb.rrbntpcundergraduate.en
+central-rrb-rrb-ntpc-undergraduate-hi,RRB NTPC Undergraduate (Hindi),com.independent.examapps.centralrrb.rrbntpcundergraduate.hi
+central-rrb-rrb-group-d-en,RRB Group D,com.independent.examapps.centralrrb.rrbgroupd.en
+central-rrb-rrb-group-d-hi,RRB Group D (Hindi),com.independent.examapps.centralrrb.rrbgroupd.hi
+central-rrb-rrb-alp-en,RRB ALP,com.independent.examapps.centralrrb.rrbalp.en
+central-rrb-rrb-alp-hi,RRB ALP (Hindi),com.independent.examapps.centralrrb.rrbalp.hi
+central-rrb-rrb-technician-en,RRB Technician,com.independent.examapps.centralrrb.rrbtechnician.en
+central-rrb-rrb-technician-hi,RRB Technician (Hindi),com.independent.examapps.centralrrb.rrbtechnician.hi
+central-rrb-rrb-je-en,RRB JE,com.independent.examapps.centralrrb.rrbje.en
+central-rrb-rrb-je-hi,RRB JE (Hindi),com.independent.examapps.centralrrb.rrbje.hi
+central-rrb-rpf-constable-en,RPF Constable,com.independent.examapps.centralrrb.rpfconstable.en
+central-rrb-rpf-constable-hi,RPF Constable (Hindi),com.independent.examapps.centralrrb.rpfconstable.hi
+central-rrb-rpf-si-en,RPF SI,com.independent.examapps.centralrrb.rpfsi.en
+central-rrb-rpf-si-hi,RPF SI (Hindi),com.independent.examapps.centralrrb.rpfsi.hi
+central-upsc-upsc-civil-services-en,UPSC Civil Services,com.independent.examapps.centralupsc.upsccivilservices.en
+central-upsc-upsc-civil-services-hi,UPSC Civil Services (Hindi),com.independent.examapps.centralupsc.upsccivilservices.hi
+central-central-teaching-kvs-teacher-recruitment-en,KVS Teacher Recruitment,com.independent.examapps.centralcentralteaching.kvsteacherrecruitment.en
+central-central-teaching-kvs-teacher-recruitment-hi,KVS Teacher Recruitment (Hindi),com.independent.examapps.centralcentralteaching.kvsteacherrecruitment.hi
+central-central-teaching-nvs-teacher-recruitment-en,NVS Teacher Recruitment,com.independent.examapps.centralcentralteaching.nvsteacherrecruitment.en
+central-central-teaching-nvs-teacher-recruitment-hi,NVS Teacher Recruitment (Hindi),com.independent.examapps.centralcentralteaching.nvsteacherrecruitment.hi
+central-banking-ibps-rrb-officer-i-en,IBPS RRB Officer I,com.independent.examapps.centralbanking.ibpsrrbofficeri.en
+central-banking-ibps-rrb-officer-i-hi,IBPS RRB Officer I (Hindi),com.independent.examapps.centralbanking.ibpsrrbofficeri.hi
+central-banking-ibps-rrb-officer-ii-en,IBPS RRB Officer II,com.independent.examapps.centralbanking.ibpsrrbofficerii.en
+central-banking-ibps-rrb-officer-ii-hi,IBPS RRB Officer II (Hindi),com.independent.examapps.centralbanking.ibpsrrbofficerii.hi
+central-other-central-epfo-en,EPFO,com.independent.examapps.centralothercentral.epfo.en
+central-other-central-epfo-hi,EPFO (Hindi),com.independent.examapps.centralothercentral.epfo.hi
+central-other-central-esic-en,ESIC,com.independent.examapps.centralothercentral.esic.en
+central-other-central-esic-hi,ESIC (Hindi),com.independent.examapps.centralothercentral.esic.hi
+central-other-central-india-post-postal-assistant-en,India Post Postal Assistant,com.independent.examapps.centralothercentral.indiapostpostalassistant.en
+central-other-central-india-post-postal-assistant-hi,India Post Postal Assistant (Hindi),com.independent.examapps.centralothercentral.indiapostpostalassistant.hi
+central-other-central-delhi-police-constable-en,Delhi Police Constable,com.independent.examapps.centralothercentral.delhipoliceconstable.en
+central-other-central-delhi-police-constable-hi,Delhi Police Constable (Hindi),com.independent.examapps.centralothercentral.delhipoliceconstable.hi
+central-other-central-delhi-police-si-en,Delhi Police SI,com.independent.examapps.centralothercentral.delhipolicesi.en
+central-other-central-delhi-police-si-hi,Delhi Police SI (Hindi),com.independent.examapps.centralothercentral.delhipolicesi.hi
+central-other-central-delhi-police-head-constable-en,Delhi Police Head Constable,com.independent.examapps.centralothercentral.delhipoliceheadconstable.en
+central-other-central-delhi-police-head-constable-hi,Delhi Police Head Constable (Hindi),com.independent.examapps.centralothercentral.delhipoliceheadconstable.hi
+central-other-central-cbi-sub-inspector-en,CBI Sub Inspector,com.independent.examapps.centralothercentral.cbisubinspector.en
+central-other-central-cbi-sub-inspector-hi,CBI Sub Inspector (Hindi),com.independent.examapps.centralothercentral.cbisubinspector.hi
+central-other-central-nia-inspector-en,NIA Inspector,com.independent.examapps.centralothercentral.niainspector.en
+central-other-central-nia-inspector-hi,NIA Inspector (Hindi),com.independent.examapps.centralothercentral.niainspector.hi

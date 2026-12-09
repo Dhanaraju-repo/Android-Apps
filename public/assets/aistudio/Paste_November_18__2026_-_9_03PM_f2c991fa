@@ -1,0 +1,936 @@
+# COMPLETE EXAM PAPER CREATION STUDIO
+## MASTER IMPLEMENTATION PROMPT — ADVANCED PREMIUM USER-CONTROLLED EXAM PAPER BUILDER
+
+## 1. PRIMARY OBJECTIVE
+
+Upgrade the existing Custom Mock Test Generator into a complete, professional, premium and realistic competitive-examination platform called **Complete Exam Paper Creation Studio**.
+
+Users must be able to independently create, configure, customize, preview, save, edit, generate, export, take and reattempt their own complete examination papers using questions from the existing Firebase Question Bank.
+
+The experience must resemble a genuine competitive examination and professional Computer-Based Test (CBT) system.
+
+**Critical implementation rules:**
+
+- Audit the existing Android Kotlin + Jetpack Compose project before implementation.
+- Audit Custom Mock Test Generator, Available Mock Tests, question bank, practice engine, results, navigation, Admin Panel and Firebase architecture.
+- Reuse existing components and functionality wherever possible.
+- Upgrade existing screens rather than creating duplicate screens.
+- Preserve all existing app features and working functionality.
+- Do not redesign unrelated screens.
+- Preserve existing package names, application IDs, Firebase projects, tenant configurations, authentication, subscriptions, payment integrations and database records.
+- Do not delete existing data or features.
+- Do not modify or package project ZIP files.
+- Do not create another Firebase project.
+- Do not introduce dummy questions or hardcoded production content.
+- Report the audit findings and affected files before significant implementation changes.
+- Do not claim successful testing unless tests have actually been executed.
+
+## 2. MOCK TEST TYPES AND EXAM CATEGORIES
+
+Retain the four existing mock test types:
+
+1. Full Length Mock Test.
+2. Subject Wise Mock Test.
+3. Unit Wise Mock Test.
+4. Topic Wise Mock Test.
+
+Allow users to select the examination category:
+
+- PRELIMS
+- MAINS
+- GENERAL
+
+Available content must come from the existing authorized Firebase Question Bank.
+
+## 3. COMPLETE EXAM PAPER CREATION STUDIO
+
+Provide a complete user-controlled exam paper creation workflow.
+
+Users must be able to:
+
+- Create a new examination paper.
+- Enter a custom examination name.
+- Select PRELIMS, MAINS or GENERAL.
+- Select an existing exam pattern or create a custom pattern.
+- Add unlimited sections within configured application limits.
+- Select question sources independently for every section.
+- Manually enter question counts.
+- Configure marks, negative marks and durations.
+- Select questions automatically or manually.
+- Review the complete question paper.
+- Edit the generated paper before finalizing it.
+- Save drafts and reusable templates.
+- Generate and save the final paper.
+- Export examination documents as PDFs.
+- Take the examination using the existing CBT practice/examination engine.
+- Reattempt the same paper or generate a fresh paper.
+
+This must be a complete paper creation system, not merely a test configuration form.
+
+## 4. ADVANCED CUSTOM SECTION BUILDER
+
+Allow users to create custom sections with names such as:
+
+- Arithmetic
+- Reasoning
+- General Studies
+- General Science
+- Indian Polity
+- Indian History
+- Indian Economy
+- Geography
+- Current Affairs
+- Any user-defined section name.
+
+These are examples, not fixed sections.
+
+For each section provide:
+
+- Section name.
+- Selected question sources.
+- Required question count.
+- Positive marks.
+- Negative marks.
+- Section duration in minutes.
+- Optional section instructions.
+- Question distribution settings.
+- Difficulty distribution settings where metadata exists.
+
+Users can add, edit, delete, duplicate and reorder sections.
+
+### Independent section-wise source selection
+
+Every section must have independent source selection.
+
+Users must be able to select:
+
+- One or multiple Subjects.
+- One or multiple Units.
+- One or multiple Topics.
+- Entire Subject.
+- Entire Unit.
+- Entire Topic.
+- Published Monthly Current Affairs content where supported.
+
+Users can combine multiple subjects, units and topics within a single section.
+
+Example:
+
+**Arithmetic Section**
+- Mathematics Subject.
+- Selected Mathematics Units.
+- Selected Arithmetic Topics.
+- Required questions: 25.
+- Duration: 30 minutes.
+- Positive marks: user-defined.
+- Negative marks: user-defined.
+
+**Reasoning Section**
+- Selected Reasoning Subject, Units and Topics.
+- Required questions: 20.
+- Duration: 25 minutes.
+- Independent marking scheme.
+
+Users must be able to configure every section independently.
+
+### Automatic calculations
+
+Display:
+
+- Total sections.
+- Total questions.
+- Total duration.
+- Maximum marks.
+- Section-wise marks.
+- Section-wise question counts.
+
+Update all calculations immediately whenever configuration changes.
+
+Never silently change user-entered values.
+
+## 5. QUESTION SELECTION STUDIO
+
+Provide two question selection methods.
+
+### A. Automatic Question Selection
+
+Automatically select eligible questions from the chosen Firebase Question Bank sources.
+
+Provide filters where supported by actual question metadata:
+
+- Easy.
+- Medium.
+- Hard.
+- Mixed difficulty.
+- Subject.
+- Unit.
+- Topic.
+- Language.
+- Previously attempted questions.
+- Bookmarked questions.
+- Upload batch.
+
+Allow independent randomization settings.
+
+### B. Manual Question Selection
+
+Display a searchable list of available questions from the existing Firebase Question Bank.
+
+Users must be able to:
+
+- Preview each question.
+- View answer options.
+- View difficulty and source information.
+- Select questions using checkboxes.
+- Remove selected questions.
+- Reorder selected questions.
+- Replace selected questions.
+- View selected and remaining question counts.
+
+Allow users to combine manually selected questions with automatically selected questions in the same paper.
+
+### Question source restrictions
+
+**IMPORTANT: Users must select questions only from the existing authorized Firebase Question Bank.**
+
+Do not introduce user-authored custom questions.
+
+Do not provide a question editor that creates new user-owned question records.
+
+Users can select, remove, replace, reorder and configure existing eligible question references without modifying original Question Bank records.
+
+Question content and answer records must remain controlled by the existing authorized content-management system.
+
+## 6. SMART QUESTION DISTRIBUTION AND BLUEPRINT
+
+Provide:
+
+**Manual Distribution**
+- Users manually allocate the required question count to selected sources.
+
+**Automatic Distribution**
+- Distribute questions across selected sources according to the requested section count.
+- Show the proposed allocation.
+- Allow manual adjustment before generation.
+
+Display a complete Question Paper Blueprint.
+
+Example:
+
+| Section | Selected Sources | Questions | Marks | Duration |
+|---|---|---:|---:|---:|
+| Arithmetic | Selected Mathematics Topics | 15 | 30 | 30 min |
+| Reasoning | Selected Reasoning Topics | 20 | 40 | 25 min |
+| Indian Polity | Selected Polity Topics | 25 | 50 | 30 min |
+| Indian History | Selected History Topics | 20 | 40 | 25 min |
+| Current Affairs | Selected Monthly Content | 20 | 40 | 20 min |
+| Total | | 100 | 200 | 130 min |
+
+The above is illustrative only.
+
+Validate:
+
+- Required versus available questions.
+- Section-wise distribution.
+- Subject-wise distribution.
+- Topic-wise distribution.
+- Difficulty distribution.
+- Maximum marks.
+- Total duration.
+- Duplicate questions.
+
+If the requested count exceeds availability, show the exact shortage and require correction or user confirmation where a supported alternative exists.
+
+Never silently generate an incomplete paper.
+
+Avoid duplicate questions from overlapping Subject, Unit and Topic selections.
+
+## 7. MARKING SCHEME
+
+Allow independent marking configuration for each section.
+
+- Positive marks.
+- Negative marks.
+- Zero marks for unanswered questions.
+- Decimal marks.
+- Readymade marking presets.
+- Manual marking configuration.
+
+Calculate maximum marks automatically.
+
+Validate all marking rules before generation.
+
+Never silently modify the user's marking settings.
+
+## 8. QUESTION PAPER EDITING STUDIO
+
+Before finalizing a generated paper, allow users to:
+
+- Remove a selected question.
+- Replace it with another eligible Question Bank question.
+- Reorder questions.
+- Reorder sections.
+- Move a question between compatible sections.
+- Change question selection.
+- Review answer options.
+- Preview the final paper.
+- Review marks and section allocation.
+- Identify duplicate questions.
+
+Editing must never modify the original Firebase Question Bank records.
+
+Maintain separate generated-paper records and versions.
+
+## 9. EXAM TEMPLATES
+
+Provide reusable examination templates.
+
+Examples:
+
+- APPSC Group-2 Prelims Pattern.
+- SSC Examination Pattern.
+- Banking Examination Pattern.
+- Railway Examination Pattern.
+- Custom 100 Questions Pattern.
+- Custom 200 Marks Pattern.
+
+These must be configurable templates, not mandatory hardcoded formats.
+
+Users must be able to:
+
+- Select an existing authorized template.
+- Create their own templates from examination configurations.
+- Save templates.
+- Duplicate templates.
+- Edit templates.
+- Reuse templates to create new examination papers.
+
+Templates must preserve section names, question sources, question counts, marking rules, durations and other configuration settings.
+
+A template must not automatically generate a paper until the user confirms generation.
+
+## 10. SAVE AS DRAFT
+
+Allow users to save incomplete examination configurations as drafts.
+
+Preserve:
+
+- Exam title.
+- Category.
+- Test type.
+- Sections.
+- Selected sources.
+- Question counts.
+- Marks.
+- Negative marks.
+- Durations.
+- Distribution settings.
+- Randomization settings.
+- Exam mode.
+- Other configured options.
+
+Allow reopening and editing drafts.
+
+Draft saving must not automatically generate a question paper.
+
+## 11. DUPLICATE AND CLONE
+
+Allow users to duplicate saved configurations and generated papers where appropriate.
+
+- Preserve the original paper.
+- Create a new configuration or paper identity.
+- Allow editing the copy.
+- Never overwrite existing generated papers.
+- Preserve completed attempts and results.
+
+## 12. REATTEMPT AND FRESH QUESTION GENERATION
+
+Provide two independent options.
+
+### A. Reattempt Same Paper
+
+- Reuse the exact original generated question IDs.
+- Preserve question order.
+- Preserve option order.
+- Preserve section structure.
+- Preserve marking rules.
+- Start a new attempt with fresh answer states and timer state.
+- Preserve all previous attempts and results.
+
+### B. Generate Fresh Paper
+
+- Reuse the saved configuration.
+- Select a different eligible set of questions from the same selected sources.
+- Preserve section names and order.
+- Preserve question counts.
+- Preserve marking rules.
+- Preserve durations.
+- Preserve configured difficulty distribution.
+- Avoid questions from previous attempts where enough eligible unused questions exist.
+- If insufficient unused questions exist, show exact availability before proceeding.
+- Never silently reduce the requested question count.
+
+Each attempt must have a unique attempt ID.
+
+Never modify the original generated paper when creating a fresh paper.
+
+## 13. EXAMINATION MODES
+
+Provide two modes.
+
+### Practice Mode
+
+- Immediate answer feedback where supported.
+- Explanation visibility according to configured practice rules.
+- Question review.
+- Preserve existing practice functionality.
+
+### Real Exam Mode
+
+- Genuine CBT-style experience.
+- Hide correct answers during the exam.
+- Hide explanations until submission.
+- Apply configured timing and navigation restrictions.
+- Show question palette and status.
+- Provide submission confirmation.
+- Prevent duplicate submissions.
+
+## 14. SECTION-WISE TIMERS AND NAVIGATION
+
+Implement:
+
+- Independent section timers.
+- Overall timer where configured.
+- Automatic section transition when enabled.
+- Optional section locking.
+- Previous and Next navigation according to examination rules.
+- Time warnings.
+- Timer persistence for resumable unfinished attempts.
+- Submission confirmation.
+
+When section locking is enabled, expired sections must not accept further answers.
+
+## 15. PROFESSIONAL CBT QUESTION PALETTE
+
+Support these states:
+
+- Not Visited.
+- Not Answered.
+- Answered.
+- Marked for Review.
+- Answered and Marked for Review.
+
+Allow direct question navigation when examination rules permit.
+
+Update palette states immediately.
+
+Use clear, accessible visual indicators and a legend.
+
+## 16. QUESTION AND OPTION RANDOMIZATION
+
+Provide independent controls:
+
+- Randomize question order.
+- Randomize answer-option order.
+
+Preserve correct answer mapping after option randomization.
+
+Save the exact final order for each generated paper.
+
+Never rearrange questions or options when reopening an existing generated paper or resuming an attempt.
+
+## 17. EXAM INSTRUCTIONS AND START CONFIRMATION
+
+Before starting the examination, display:
+
+- Exam name.
+- Category.
+- Test type.
+- Total sections.
+- Total questions.
+- Maximum marks.
+- Total duration.
+- Section-wise durations.
+- Positive and negative marking.
+- Navigation rules.
+- Section-locking rules.
+- Submission instructions.
+
+Require user confirmation before starting the timed attempt.
+
+## 18. RESULTS AND PERFORMANCE ANALYTICS
+
+Upgrade the existing result screen.
+
+Display:
+
+- Total questions.
+- Correct answers.
+- Incorrect answers.
+- Unanswered questions.
+- Marked-for-review questions.
+- Positive marks.
+- Negative marks.
+- Final score.
+- Maximum marks.
+- Percentage.
+- Accuracy.
+- Time consumed.
+- Section-wise performance.
+- Section-wise time.
+- Previous attempt comparisons.
+
+Provide question-by-question review with:
+
+- Original question.
+- Selected answer.
+- Correct answer.
+- All options.
+- Explanation where available.
+- Marks awarded or deducted.
+
+Do not invent missing explanations.
+
+## 19. PRIVATE EXAM PAPER LIBRARY
+
+All user-created examination configurations, generated papers, templates, PDF exports and attempts must be private by default.
+
+**Public sharing is not supported.**
+
+- No public paper links.
+- No public paper discovery.
+- No community paper library.
+- No automatic publishing.
+- No access by other users.
+- No cross-user paper visibility.
+
+Enforce Firebase Security Rules so that only the authorized owner can access their own private records.
+
+Use authenticated user UID + tenant ID + app ID for access isolation.
+
+Do not rely on email address alone.
+
+Admin access must follow the existing authorized Admin permissions and audit requirements.
+
+## 20. EXAM PAPER PDF EXPORT STUDIO
+
+Provide four exportable examination documents.
+
+### A. Question Paper PDF
+
+Include:
+
+- User's examination name.
+- Examination category.
+- Section headings.
+- Examination instructions.
+- Question numbers.
+- Question text.
+- Answer options.
+- Marks.
+- Section-wise structure.
+- Total questions.
+- Maximum marks.
+- Duration.
+
+Use a professional A4 printable layout.
+
+### B. Answer Key PDF
+
+Include:
+
+- Question number.
+- Correct answer.
+- Correct option.
+- Section name.
+- Marks information.
+
+### C. Explanations PDF
+
+Include:
+
+- Question.
+- Correct answer.
+- Explanation from the existing Firebase Question Bank.
+- Section name.
+- Question number.
+
+If an explanation is not available, do not invent one. Clearly identify the missing explanation or omit that explanation entry according to the selected export settings.
+
+### D. OMR-Style Answer Sheet PDF
+
+Generate a printable OMR-style response sheet containing:
+
+- Exam title.
+- Candidate name field.
+- Candidate ID / roll number field.
+- Date field.
+- Section names.
+- Question numbers.
+- Option bubbles corresponding to the actual number of options.
+- Clear instructions for marking answers.
+
+Do not claim that a generated printable sheet is machine-scannable unless actual OMR scanning and validation are implemented.
+
+### PDF export controls
+
+Allow users to:
+
+- Preview each PDF.
+- Export documents individually.
+- Export all four documents.
+- Select A4 print layout.
+- Save or print PDFs using supported Android functionality.
+
+All PDF exports must reflect the exact generated paper version.
+
+Do not expose correct answers or explanations inside the question paper PDF unless the user explicitly selects a separate answer-key or explanation document.
+
+## 21. EXAM PAPER LIBRARY
+
+Integrate with the existing Available Mock Tests workflow.
+
+Provide a clear organization of:
+
+- Draft Configurations.
+- Generated Papers.
+- Saved Templates.
+- Completed Exams.
+- Previous Attempts.
+- PDF Exports.
+
+Allow:
+
+- Start Examination.
+- Reattempt Same Paper.
+- Generate Fresh Paper.
+- View Previous Attempts.
+- Review Results.
+- Duplicate Configuration.
+- Rename.
+- Archive.
+- Delete with confirmation.
+
+Deleting a configuration or paper must not automatically delete completed attempts or results.
+
+Preserve historical paper versions.
+
+## 22. EXAM PAPER VERSION HISTORY
+
+Maintain separate versions whenever a generated paper is edited.
+
+Example:
+
+- Version 1: Original generated paper.
+- Version 2: Edited paper.
+- Version 3: Updated paper.
+
+Store exact:
+
+- Question IDs.
+- Question order.
+- Option order.
+- Section structure.
+- Marks.
+- Durations.
+- Source references.
+
+Completed attempts must remain linked to the exact paper version used when the attempt began.
+
+Never change historical results by editing a later paper version.
+
+## 23. ADVANCED EXAM QUALITY CONTROLS
+
+Validate:
+
+- Duplicate questions.
+- Insufficient available questions.
+- Difficulty balance.
+- Subject coverage.
+- Topic coverage.
+- Missing source references.
+- Missing correct-answer mappings.
+- Invalid option structures.
+- Missing explanations where required.
+- Language consistency.
+- Question counts.
+- Section-wise marks.
+- Total maximum marks.
+- Duration settings.
+
+Show useful warnings before generation.
+
+Enable final generation only when all mandatory validations pass.
+
+## 24. PREMIUM REAL EXAM CBT DESIGN
+
+Preserve the previous approved design direction while improving visual quality.
+
+Design must be premium, trustworthy, bright, clean and professional.
+
+### Visual requirements
+
+- Ivory or light neutral background.
+- Refined emerald accents.
+- Subtle champagne-gold details.
+- High-contrast readable typography.
+- Consistent spacing.
+- Compact cards.
+- Professional icons.
+- Stable option dimensions.
+- Clearly visible timer.
+- Clear examination status.
+- Responsive Android layouts.
+- Restrained transitions.
+- No distracting animations during an active examination.
+- No dark or black full-screen backgrounds.
+- No unnecessary decoration that reduces readability.
+
+### Real exam layout
+
+Include:
+
+1. Examination header.
+2. Test title.
+3. Section selector.
+4. Countdown timer.
+5. Question number.
+6. Question content.
+7. Answer options.
+8. Mark for Review.
+9. Clear Response.
+10. Previous and Next.
+11. Question palette.
+12. Answer-status summary.
+13. Submit Examination.
+
+Keep question and option card dimensions stable during selection.
+
+## 25. PREMIUM ANIMATIONS
+
+Use restrained and professional animations:
+
+- Smooth navigation transitions.
+- Subtle option selection feedback.
+- Clear timer-warning transitions.
+- Premium submission feedback.
+- Refined result reveal.
+- Success and failure feedback.
+
+Do not allow animations to interfere with exam timing, answer selection or navigation.
+
+## 26. FIREBASE DATA ARCHITECTURE
+
+Use the existing Firebase project, Firestore, existing tenant configuration and Question Bank.
+
+Do not create another Firebase project or migrate the backend.
+
+Maintain logically separate records:
+
+### A. Mock Test Configuration
+
+Store:
+
+- Configuration ID.
+- User UID.
+- Tenant ID.
+- App ID.
+- Exam title.
+- Test type.
+- Category.
+- Sections.
+- Source references.
+- Question counts.
+- Marking rules.
+- Durations.
+- Distribution settings.
+- Randomization settings.
+- Exam mode.
+- Draft status.
+- Timestamps.
+
+### B. Generated Question Paper
+
+Store:
+
+- Paper ID.
+- Configuration ID.
+- User UID.
+- Tenant ID.
+- App ID.
+- Paper version.
+- Exact section structure.
+- Exact question IDs and order.
+- Exact option order.
+- Applied marking rules.
+- Total question count.
+- Generation timestamp.
+
+### C. Mock Test Attempt
+
+Store:
+
+- Attempt ID.
+- Paper ID.
+- Exact paper version.
+- User UID.
+- Tenant ID.
+- App ID.
+- Selected answers.
+- Answer states.
+- Section timer state.
+- Start timestamp.
+- Submission timestamp.
+- Completion status.
+- Calculated results.
+
+### D. Exam Template
+
+Store:
+
+- Template ID.
+- Owner UID.
+- Tenant ID.
+- App ID.
+- Template name.
+- Section configuration.
+- Source references.
+- Question allocation.
+- Marks.
+- Durations.
+- Configuration options.
+- Timestamps.
+
+### E. PDF Export Metadata
+
+Store:
+
+- Export ID.
+- Owner UID.
+- Tenant ID.
+- App ID.
+- Paper ID.
+- Paper version.
+- Export document type.
+- Firebase Storage path, if cloud storage is used.
+- Creation timestamp.
+
+Use existing Firebase Storage for generated persistent documents only where compatible with the existing architecture.
+
+Keep exported files private and enforce owner-level access.
+
+Do not duplicate entire Question Bank documents when references are sufficient.
+
+Enforce Firebase Security Rules and server-side validation.
+
+The client must not be trusted to calculate or authorize official scores and paper entitlements without validation.
+
+Preserve all existing Firebase records.
+
+## 27. ADMIN AND QUESTION BANK COMPATIBILITY
+
+Continue using the existing Admin Panel and authorized Firebase Question Bank.
+
+- Questions must be retrieved dynamically.
+- Use only published and authorized question records.
+- Respect existing language and publication status.
+- Respect existing subject, unit and topic relationships.
+- Use actual metadata for difficulty and explanations.
+- Do not introduce a separate user-generated question bank.
+- Do not allow users to publish questions into the Admin Question Bank.
+
+Do not add duplicate Admin modules unless an audit identifies a genuine missing requirement.
+
+## 28. SECURITY AND TENANT ISOLATION
+
+Every user-owned configuration, generated paper, attempt, template and PDF export must be isolated.
+
+Use:
+
+- Firebase UID.
+- Tenant ID.
+- App ID.
+
+A user in one tenant must not access another tenant's private papers or results.
+
+Enforce authorization on Firebase backend/security rules, not merely through UI visibility.
+
+Do not expose private PDF URLs publicly.
+
+Do not allow one user to read, modify, delete or export another user's private examination records.
+
+## 29. FINAL ACCEPTANCE TESTS
+
+Test:
+
+1. All four existing mock test types.
+2. PRELIMS, MAINS and GENERAL.
+3. Custom section creation.
+4. Multiple Subjects within one section.
+5. Multiple Units within one section.
+6. Multiple Topics within one section.
+7. Manual question allocation.
+8. Automatic question allocation.
+9. Manual question selection.
+10. Question availability validation.
+11. Duplicate detection.
+12. Positive and negative marking.
+13. Section-wise duration.
+14. Overall timer.
+15. Section locking.
+16. Question palette states.
+17. Question randomization.
+18. Option randomization.
+19. Practice Mode.
+20. Real Exam Mode.
+21. Draft saving and reopening.
+22. Template creation and reuse.
+23. Paper editing and version history.
+24. Same-paper reattempt.
+25. Fresh-paper generation.
+26. Previous attempt preservation.
+27. Results and explanations.
+28. Private paper access restrictions.
+29. PDF Question Paper export.
+30. Answer Key PDF export.
+31. Explanations PDF export.
+32. OMR-style Answer Sheet export.
+33. Firebase persistence.
+34. Tenant and app isolation.
+35. Existing Available Mock Tests compatibility.
+36. Existing practice and result functionality.
+37. Existing application compilation and regression tests.
+
+## 30. FINAL IMPLEMENTATION AND REPORTING REQUIREMENTS
+
+Before implementation:
+
+- Audit existing screens, files, classes and data structures.
+- Identify reusable components.
+- Identify missing capabilities.
+- Identify risks to existing functionality.
+- Report the exact implementation plan.
+
+After implementation:
+
+- Report modified files.
+- Report new components, if any.
+- Report Firebase schema/rules changes.
+- Report completed features.
+- Report tests actually executed.
+- Report remaining limitations.
+- Report any feature that requires external configuration or permission.
+
+Do not claim untested functionality as complete.
+
+Do not modify unrelated screens or remove existing functionality.
+
+# FINAL EXPECTATION
+
+Deliver a complete, premium and realistic **Complete Exam Paper Creation Studio** integrated into the existing Android application.
+
+Users must be able to create fully customized examination papers using only the existing authorized Firebase Question Bank, create custom sections, combine multiple Subjects/Units/Topics within sections, manually configure question counts, marks and durations, select questions manually or automatically, edit and preview the paper, save drafts and templates, generate final papers, export Question Paper + Answer Key + Explanations + OMR-style Answer Sheet PDFs, take realistic CBT examinations, view results, reattempt the same paper or generate fresh papers.
+
+All user-created examination records and exported documents must remain private and securely isolated by Firebase UID, tenant ID and app ID.
+
+Preserve every existing working feature and the entire existing project architecture unless a specific change is explicitly authorized.

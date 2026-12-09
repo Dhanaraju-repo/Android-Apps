@@ -1,0 +1,40 @@
+"use strict";
+
+const functions = require("firebase-functions");
+const admin = require("firebase-admin");
+const { getFirestore } = require("firebase-admin/firestore");
+const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { defineSecret } = require("firebase-functions/params");
+const { createContentLifecycleFunctions } = require("./contentLifecycle");
+const { createTenantPaymentFunctions } = require("./tenantPayments");
+const { createSuperAdminAuthFunctions } = require("./superAdminAuth");
+
+const app = admin.initializeApp();
+const DEFAULT_FIRESTORE_DB_ID = "(default)";
+const configuredDbId = (process.env.FIRESTORE_DATABASE_ID || DEFAULT_FIRESTORE_DB_ID).trim();
+const db = getFirestore(app, configuredDbId);
+const razorpayKeyId = defineSecret("RAZORPAY_KEY_ID");
+const razorpayKeySecret = defineSecret("RAZORPAY_KEY_SECRET");
+const razorpayWebhookSecret = defineSecret("RAZORPAY_WEBHOOK_SECRET");
+
+Object.assign(
+  exports,
+  createContentLifecycleFunctions({ functions, admin, db }),
+  createTenantPaymentFunctions({
+    functions,
+    admin,
+    db,
+    onCall,
+    onRequest,
+    HttpsError,
+    razorpayKeyId,
+    razorpayKeySecret,
+    razorpayWebhookSecret
+  }),
+  createSuperAdminAuthFunctions({
+    admin,
+    db,
+    onCall,
+    HttpsError
+  })
+);

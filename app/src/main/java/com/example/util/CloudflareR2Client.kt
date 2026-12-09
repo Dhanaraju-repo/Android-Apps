@@ -1,0 +1,659 @@
+package com.example.util
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
+
+data class R2UploadResult(
+    val bucket: String,
+    val key: String,
+    val url: String,
+    val sizeBytes: Long,
+    val contentType: String,
+    val version: Long = System.currentTimeMillis()
+)
+
+data class R2ObjectMeta(
+    val bucket: String,
+    val key: String,
+    val sizeBytes: Long,
+    val etag: String,
+    val contentType: String,
+    val customMetadata: Map<String, String>
+)
+
+class CloudflareSubscriptionRequiredException(
+    val errorCode: String,
+    message: String
+) : IOException(message)
+
+class CloudflareAuthException(message: String) : SecurityException(message)
+
+/**
+ * Zero-secret Android client for the Cloudflare Workers + R2 + CDN backend.
+ *
+ * - Images & Posters  -> learning-app-assets (Public CDN: PUBLIC_ASSETS_BASE_URL)
+ * - MCQ JSON Files    -> learning-app-content (Cloudflare Edge CDN via Worker /content/<key>)
+ * - Private Study PDF -> learning-app-documents (Subscription-gated Worker /documents/<key>)
+ *
+ * Authentication uses live Firebase Auth ID tokens (Bearer JWT) — no Cloudflare API keys or
+ * R2 credentials are ever stored in the Android app.
+ */
+object CloudflareR2Client {
+    private const val TAG = "CloudflareR2Client"
+
+    const val WORKER_BASE_URL = "https://learning-app-api.sobhadhanaraju1.workers.dev"
+    const val PUBLIC_ASSETS_BASE_URL = com.example.model.CdnStorageConfig.DEFAULT_CDN_BASE_URL
+
+    const val BUCKET_ASSETS = "assets"
+    const val BUCKET_CONTENT = "content"
+    const val BUCKET_DOCUMENTS = "documents"
+
+    private const val SINGLE_PDF_THRESHOLD_BYTES = 20L * 1024L * 1024L // 20 MB
+    private const val MULTIPART_CHUNK_BYTES = 10 * 1024 * 1024 // 10 MB per part
+
+    private val JSON_MEDIA_TYPE: MediaType = "application/json; charset=utf-8".toMediaType()
+    private val PDF_MEDIA_TYPE: MediaType = "application/pdf".toMediaType()
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(180, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    fun isCloudflareDocumentUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return url.startsWith("$WORKER_BASE_URL/documents/", ignoreCase = true)
+    }
+
+    fun isCloudflareContentUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return url.startsWith("$WORKER_BASE_URL/content/", ignoreCase = true)
+    }
+
+    fun isCloudflarePublicAssetUrl(url: String?): Boolean {
+        return CdnConfigManager.isManagedCdnUrl(url)
+    }
+
+    fun buildContentCdnUrl(objectKey: String): String =
+        "$WORKER_BASE_URL/content/${encodePathSegments(objectKey)}"
+
+    fun buildPrivateDocumentUrl(objectKey: String): String =
+        "$WORKER_BASE_URL/documents/${encodePathSegments(objectKey)}"
+
+    fun buildPublicAssetUrl(objectKey: String): String =
+        CdnConfigManager.buildAssetUrl(objectKey)
+
+    suspend fun getFirebaseIdToken(forceRefresh: Boolean = false): String {
+        val user = FirebaseSyncManager.auth.currentUser
+            ?: throw CloudflareAuthException("Please sign in to access cloud content.")
+        val tokenResult = user.getIdToken(forceRefresh).await()
+        val token = tokenResult?.token?.trim().orEmpty()
+        if (token.isBlank()) {
+            throw CloudflareAuthException("Unable to verify Firebase login session. Please sign in again.")
+        }
+        return token
+    }
+
+    suspend fun buildAuthenticatedDocumentRequest(
+        pdfUrl: String,
+        appId: String,
+        forceRefreshToken: Boolean = false
+    ): Request {
+        val token = getFirebaseIdToken(forceRefresh = forceRefreshToken)
+        return Request.Builder()
+            .url(pdfUrl)
+            .get()
+            .header("Authorization", "Bearer $token")
+            .header("X-App-Id", TenantAuthManager.normalizeInternalAppId(appId))
+            .build()
+    }
+
+    fun parseWorkerErrorMessage(statusCode: Int, responseBody: String?): Exception {
+        var code = ""
+        var msg = ""
+        if (!responseBody.isNullOrBlank()) {
+            try {
+                val json = JSONObject(responseBody)
+                code = json.optString("code").ifBlank { json.optString("error") }
+                msg = json.optString("message")
+            } catch (_: Exception) {
+                // Non-JSON response body
+            }
+        }
+        return when (statusCode) {
+            401 -> CloudflareAuthException(
+                msg.ifBlank { "Please sign in with your account to view this protected PDF." }
+            )
+            403 -> if (code.contains("SUBSCRIPTION", ignoreCase = true) ||
+                code.equals("PROFILE_NOT_SUBSCRIBED", ignoreCase = true) ||
+                code.equals("NO_ACTIVE_SUBSCRIPTION", ignoreCase = true)
+            ) {
+                CloudflareSubscriptionRequiredException(
+                    errorCode = code.ifBlank { "SUBSCRIPTION_REQUIRED" },
+                    message = msg.ifBlank {
+                        "Active Subscription is required to view this PDF. Please upgrade or renew your Pro plan."
+                    }
+                )
+            } else {
+                CloudflareSubscriptionRequiredException(
+                    errorCode = code.ifBlank { "FORBIDDEN" },
+                    message = msg.ifBlank {
+                        "Access denied. An Active Subscription is required to view this PDF."
+                    }
+                )
+            }
+            404 -> IOException(msg.ifBlank { "The requested file was not found on Cloudflare R2." })
+            else -> IOException(msg.ifBlank { "Cloudflare Worker request failed (HTTP $statusCode)." })
+        }
+    }
+
+    suspend fun uploadAssetBytes(
+        objectKey: String,
+        bytes: ByteArray,
+        contentType: String = "image/jpeg",
+        appId: String,
+        tenantId: String = "",
+        onProgress: (Float) -> Unit = {}
+    ): R2UploadResult = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val cleanAppId = TenantAuthManager.normalizeInternalAppId(appId)
+        val mediaType = contentType.toMediaType()
+        val url = "$WORKER_BASE_URL/api/upload/asset?key=${encodeQuery(cleanKey)}"
+
+        suspend fun attempt(forceRefresh: Boolean): R2UploadResult {
+            val token = getFirebaseIdToken(forceRefresh = forceRefresh)
+            onProgress(10f)
+            val body = ProgressByteArrayRequestBody(bytes, mediaType) { written, total ->
+                if (total > 0L) {
+                    onProgress(((written.toFloat() / total.toFloat()) * 95f).coerceIn(10f, 95f))
+                }
+            }
+            val request = Request.Builder()
+                .url(url)
+                .post(body)
+                .header("Authorization", "Bearer $token")
+                .header("X-App-Id", cleanAppId)
+                .apply { if (tenantId.isNotBlank()) header("X-Tenant-Id", tenantId) }
+                .build()
+            return executeJsonUploadRequest(request, expectedBucket = "learning-app-assets")
+        }
+
+        val rawResult = try {
+            attempt(forceRefresh = false)
+        } catch (_: CloudflareAuthException) {
+            attempt(forceRefresh = true)
+        }
+        val resolvedUrl = CdnConfigManager.buildAssetUrl(rawResult.key.ifBlank { cleanKey })
+        onProgress(100f)
+        rawResult.copy(url = resolvedUrl)
+    }
+
+    suspend fun uploadAssetUri(
+        context: Context,
+        objectKey: String,
+        sourceUri: Uri,
+        contentType: String = "image/jpeg",
+        appId: String,
+        tenantId: String = "",
+        onProgress: (Float) -> Unit = {}
+    ): R2UploadResult = withContext(Dispatchers.IO) {
+        val stream = if (sourceUri.scheme.equals("file", ignoreCase = true)) {
+            sourceUri.path?.let { java.io.File(it) }?.takeIf { it.exists() }?.inputStream()
+                ?: context.contentResolver.openInputStream(sourceUri)
+        } else {
+            context.contentResolver.openInputStream(sourceUri)
+        }
+        val bytes = stream?.use { it.readBytes() }
+            ?: throw IOException("Unable to read selected image file.")
+        uploadAssetBytes(
+            objectKey = objectKey,
+            bytes = bytes,
+            contentType = contentType,
+            appId = appId,
+            tenantId = tenantId,
+            onProgress = onProgress
+        )
+    }
+
+    suspend fun uploadContentJsonBytes(
+        objectKey: String,
+        jsonBytes: ByteArray,
+        appId: String,
+        tenantId: String = ""
+    ): R2UploadResult = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val cleanAppId = TenantAuthManager.normalizeInternalAppId(appId)
+        val url = "$WORKER_BASE_URL/api/upload/content?key=${encodeQuery(cleanKey)}"
+
+        suspend fun attempt(forceRefresh: Boolean): R2UploadResult {
+            val token = getFirebaseIdToken(forceRefresh = forceRefresh)
+            val body = ProgressByteArrayRequestBody(jsonBytes, JSON_MEDIA_TYPE) { _, _ -> }
+            val request = Request.Builder()
+                .url(url)
+                .post(body)
+                .header("Authorization", "Bearer $token")
+                .header("X-App-Id", cleanAppId)
+                .apply { if (tenantId.isNotBlank()) header("X-Tenant-Id", tenantId) }
+                .build()
+            return executeJsonUploadRequest(request, expectedBucket = "learning-app-content")
+        }
+
+        try {
+            attempt(forceRefresh = false)
+        } catch (_: CloudflareAuthException) {
+            attempt(forceRefresh = true)
+        }
+    }
+
+    suspend fun uploadContentJsonUri(
+        context: Context,
+        objectKey: String,
+        sourceUri: Uri,
+        appId: String,
+        tenantId: String = ""
+    ): R2UploadResult = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+            ?: throw IOException("Unable to read selected MCQ JSON file.")
+        uploadContentJsonBytes(
+            objectKey = objectKey,
+            jsonBytes = bytes,
+            appId = appId,
+            tenantId = tenantId
+        )
+    }
+
+    suspend fun uploadPrivatePdfUri(
+        context: Context,
+        objectKey: String,
+        pdfUri: Uri,
+        totalBytes: Long,
+        appId: String,
+        tenantId: String = "",
+        isCancelled: () -> Boolean = { false },
+        onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): R2UploadResult = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val cleanAppId = TenantAuthManager.normalizeInternalAppId(appId)
+        val resolvedSize = if (totalBytes > 0L) {
+            totalBytes
+        } else {
+            context.contentResolver.openAssetFileDescriptor(pdfUri, "r")?.use { it.length } ?: -1L
+        }
+
+        if (resolvedSize in 1L..SINGLE_PDF_THRESHOLD_BYTES) {
+            uploadPrivatePdfSingleRequest(
+                context = context,
+                cleanKey = cleanKey,
+                pdfUri = pdfUri,
+                totalBytes = resolvedSize,
+                cleanAppId = cleanAppId,
+                tenantId = tenantId,
+                isCancelled = isCancelled,
+                onProgress = onProgress
+            )
+        } else {
+            uploadPrivatePdfMultipart(
+                context = context,
+                cleanKey = cleanKey,
+                pdfUri = pdfUri,
+                totalBytes = resolvedSize,
+                cleanAppId = cleanAppId,
+                tenantId = tenantId,
+                isCancelled = isCancelled,
+                onProgress = onProgress
+            )
+        }
+    }
+
+    private suspend fun uploadPrivatePdfSingleRequest(
+        context: Context,
+        cleanKey: String,
+        pdfUri: Uri,
+        totalBytes: Long,
+        cleanAppId: String,
+        tenantId: String,
+        isCancelled: () -> Boolean,
+        onProgress: (Long, Long) -> Unit
+    ): R2UploadResult {
+        val url = "$WORKER_BASE_URL/api/upload/document?key=${encodeQuery(cleanKey)}"
+        val localFile = if (pdfUri.scheme.equals("file", ignoreCase = true)) {
+            pdfUri.path?.let { java.io.File(it) }?.takeIf { it.exists() && it.isFile }
+        } else {
+            null
+        }
+        val exactContentLength = localFile?.length() ?: -1L
+
+        suspend fun attempt(forceRefresh: Boolean): R2UploadResult {
+            val token = getFirebaseIdToken(forceRefresh = forceRefresh)
+            val requestBody = object : RequestBody() {
+                override fun contentType(): MediaType = PDF_MEDIA_TYPE
+                override fun contentLength(): Long = exactContentLength
+                override fun writeTo(sink: BufferedSink) {
+                    val input = localFile?.inputStream()
+                        ?: context.contentResolver.openInputStream(pdfUri)
+                        ?: throw IOException("Unable to open PDF stream for upload.")
+                    input.use { stream ->
+                        val buffer = ByteArray(64 * 1024)
+                        var uploaded = 0L
+                        val progressTotal = if (exactContentLength > 0L) exactContentLength else totalBytes
+                        while (true) {
+                            if (isCancelled()) throw CancellationException("PDF upload cancelled.")
+                            val read = stream.read(buffer)
+                            if (read == -1) break
+                            sink.write(buffer, 0, read)
+                            uploaded += read
+                            onProgress(uploaded, maxOf(progressTotal, uploaded))
+                        }
+                        sink.flush()
+                    }
+                }
+            }
+            val request = Request.Builder()
+                .url(url)
+                .post(requestBody)
+                .header("Authorization", "Bearer $token")
+                .header("X-App-Id", cleanAppId)
+                .apply { if (tenantId.isNotBlank()) header("X-Tenant-Id", tenantId) }
+                .build()
+            return executeJsonUploadRequest(request, expectedBucket = "learning-app-documents")
+        }
+
+        return try {
+            attempt(forceRefresh = false)
+        } catch (_: CloudflareAuthException) {
+            attempt(forceRefresh = true)
+        }
+    }
+
+    private suspend fun uploadPrivatePdfMultipart(
+        context: Context,
+        cleanKey: String,
+        pdfUri: Uri,
+        totalBytes: Long,
+        cleanAppId: String,
+        tenantId: String,
+        isCancelled: () -> Boolean,
+        onProgress: (Long, Long) -> Unit
+    ): R2UploadResult {
+        var token = getFirebaseIdToken(forceRefresh = false)
+
+        // 1. Start multipart upload
+        val startPayload = JSONObject().apply {
+            put("key", cleanKey)
+            put("tenantId", tenantId)
+        }.toString()
+        val startReq = Request.Builder()
+            .url("$WORKER_BASE_URL/api/upload/document/multipart/start")
+            .post(ProgressByteArrayRequestBody(startPayload.toByteArray(StandardCharsets.UTF_8), JSON_MEDIA_TYPE) { _, _ -> })
+            .header("Authorization", "Bearer $token")
+            .header("X-App-Id", cleanAppId)
+            .apply { if (tenantId.isNotBlank()) header("X-Tenant-Id", tenantId) }
+            .build()
+
+        val uploadId = httpClient.newCall(startReq).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+            JSONObject(raw).getString("uploadId")
+        }
+
+        val completedParts = mutableListOf<Pair<Int, String>>()
+        try {
+            val input = context.contentResolver.openInputStream(pdfUri)
+                ?: throw IOException("Unable to open PDF stream for multipart upload.")
+            input.use { stream ->
+                var partNumber = 1
+                var totalUploaded = 0L
+                val partBuffer = ByteArray(MULTIPART_CHUNK_BYTES)
+
+                while (true) {
+                    if (isCancelled()) throw CancellationException("PDF upload cancelled.")
+                    var offset = 0
+                    while (offset < partBuffer.size) {
+                        val read = stream.read(partBuffer, offset, partBuffer.size - offset)
+                        if (read == -1) break
+                        offset += read
+                    }
+                    if (offset == 0) break
+
+                    // Refresh token if needed for long multi-minute uploads
+                    if (partNumber % 5 == 0) {
+                        token = getFirebaseIdToken(forceRefresh = false)
+                    }
+
+                    val chunkBytes = if (offset == partBuffer.size) partBuffer else partBuffer.copyOf(offset)
+                    val baseUploaded = totalUploaded
+                    val partUrl = "$WORKER_BASE_URL/api/upload/document/multipart/part" +
+                        "?key=${encodeQuery(cleanKey)}&uploadId=${encodeQuery(uploadId)}&partNumber=$partNumber"
+
+                    val partBody = ProgressByteArrayRequestBody(chunkBytes, PDF_MEDIA_TYPE) { written, _ ->
+                        if (isCancelled()) throw CancellationException("PDF upload cancelled.")
+                        onProgress(baseUploaded + written, maxOf(totalBytes, baseUploaded + written))
+                    }
+                    val partReq = Request.Builder()
+                        .url(partUrl)
+                        .put(partBody)
+                        .header("Authorization", "Bearer $token")
+                        .header("X-App-Id", cleanAppId)
+                        .build()
+
+                    val etag = httpClient.newCall(partReq).execute().use { res ->
+                        val raw = res.body?.string().orEmpty()
+                        if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+                        JSONObject(raw).getString("etag")
+                    }
+                    completedParts += partNumber to etag
+                    totalUploaded += offset
+                    onProgress(totalUploaded, maxOf(totalBytes, totalUploaded))
+                    partNumber++
+                }
+            }
+
+            if (completedParts.isEmpty()) {
+                throw IOException("Selected PDF file is empty.")
+            }
+
+            // 3. Complete multipart upload
+            val partsArray = JSONArray()
+            completedParts.forEach { (num, etag) ->
+                partsArray.put(JSONObject().apply {
+                    put("partNumber", num)
+                    put("etag", etag)
+                })
+            }
+            val completePayload = JSONObject().apply {
+                put("key", cleanKey)
+                put("uploadId", uploadId)
+                put("parts", partsArray)
+            }.toString()
+
+            val completeReq = Request.Builder()
+                .url("$WORKER_BASE_URL/api/upload/document/multipart/complete")
+                .post(ProgressByteArrayRequestBody(completePayload.toByteArray(StandardCharsets.UTF_8), JSON_MEDIA_TYPE) { _, _ -> })
+                .header("Authorization", "Bearer $token")
+                .header("X-App-Id", cleanAppId)
+                .build()
+
+            return executeJsonUploadRequest(completeReq, expectedBucket = "learning-app-documents")
+        } catch (err: Exception) {
+            runCatching { abortMultipartUpload(cleanKey, uploadId, cleanAppId) }
+            throw err
+        }
+    }
+
+    private suspend fun abortMultipartUpload(cleanKey: String, uploadId: String, appId: String) {
+        val token = runCatching { getFirebaseIdToken(false) }.getOrNull() ?: return
+        val payload = JSONObject().apply {
+            put("key", cleanKey)
+            put("uploadId", uploadId)
+        }.toString()
+        val req = Request.Builder()
+            .url("$WORKER_BASE_URL/api/upload/document/multipart/abort")
+            .post(ProgressByteArrayRequestBody(payload.toByteArray(StandardCharsets.UTF_8), JSON_MEDIA_TYPE) { _, _ -> })
+            .header("Authorization", "Bearer $token")
+            .header("X-App-Id", appId)
+            .build()
+        httpClient.newCall(req).execute().close()
+    }
+
+    suspend fun getObjectMeta(bucket: String, objectKey: String): R2ObjectMeta? = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val token = getFirebaseIdToken(false)
+        val url = "$WORKER_BASE_URL/api/object/meta?bucket=${encodeQuery(bucket)}&key=${encodeQuery(cleanKey)}"
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("Authorization", "Bearer $token")
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            if (res.code == 404) return@withContext null
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+            val json = JSONObject(raw)
+            val metaJson = json.optJSONObject("customMetadata")
+            val customMeta = mutableMapOf<String, String>()
+            if (metaJson != null) {
+                val keys = metaJson.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    customMeta[k] = metaJson.optString(k)
+                }
+            }
+            R2ObjectMeta(
+                bucket = json.optString("bucket", bucket),
+                key = json.optString("key", cleanKey),
+                sizeBytes = json.optLong("sizeBytes", 0L),
+                etag = json.optString("etag"),
+                contentType = json.optString("contentType"),
+                customMetadata = customMeta
+            )
+        }
+    }
+
+    suspend fun copyObject(bucket: String, sourceKey: String, destKey: String): Boolean = withContext(Dispatchers.IO) {
+        val token = getFirebaseIdToken(false)
+        val payload = JSONObject().apply {
+            put("bucket", bucket)
+            put("sourceKey", sanitizeKey(sourceKey))
+            put("destKey", sanitizeKey(destKey))
+        }.toString()
+        val req = Request.Builder()
+            .url("$WORKER_BASE_URL/api/object/copy")
+            .post(ProgressByteArrayRequestBody(payload.toByteArray(StandardCharsets.UTF_8), JSON_MEDIA_TYPE) { _, _ -> })
+            .header("Authorization", "Bearer $token")
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            if (res.code == 404) return@withContext false
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+            true
+        }
+    }
+
+    suspend fun deleteObject(bucket: String, objectKey: String): Boolean = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val token = getFirebaseIdToken(false)
+        val url = "$WORKER_BASE_URL/api/object?bucket=${encodeQuery(bucket)}&key=${encodeQuery(cleanKey)}"
+        val req = Request.Builder()
+            .url(url)
+            .delete()
+            .header("Authorization", "Bearer $token")
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            if (res.code == 404) return@withContext false
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+            true
+        }
+    }
+
+    suspend fun fetchContentJsonText(objectKey: String): String = withContext(Dispatchers.IO) {
+        val cleanKey = sanitizeKey(objectKey)
+        val url = buildContentCdnUrl(cleanKey)
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw parseWorkerErrorMessage(res.code, raw)
+            raw
+        }
+    }
+
+    private fun executeJsonUploadRequest(request: Request, expectedBucket: String): R2UploadResult {
+        httpClient.newCall(request).execute().use { res ->
+            val raw = res.body?.string().orEmpty()
+            if (!res.isSuccessful) {
+                Log.e(TAG, "Worker upload failed HTTP ${res.code}: $raw")
+                throw parseWorkerErrorMessage(res.code, raw)
+            }
+            val json = JSONObject(raw)
+            return R2UploadResult(
+                bucket = json.optString("bucket", expectedBucket),
+                key = json.getString("key"),
+                url = json.getString("url"),
+                sizeBytes = json.optLong("sizeBytes", 0L),
+                contentType = json.optString("contentType"),
+                version = json.optLong("version", System.currentTimeMillis())
+            )
+        }
+    }
+
+    private fun sanitizeKey(raw: String): String {
+        val clean = raw.trim().trimStart('/')
+        require(clean.isNotBlank() && !clean.contains("..") && !clean.contains("\\")) {
+            "Invalid Cloudflare R2 object key."
+        }
+        return clean
+    }
+
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+
+    private fun encodePathSegments(key: String): String =
+        key.split("/").joinToString("/") { segment ->
+            URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20")
+        }
+
+    private class ProgressByteArrayRequestBody(
+        private val bytes: ByteArray,
+        private val mediaType: MediaType,
+        private val onProgress: (written: Long, total: Long) -> Unit
+    ) : RequestBody() {
+        override fun contentType(): MediaType = mediaType
+        override fun contentLength(): Long = bytes.size.toLong()
+        override fun writeTo(sink: BufferedSink) {
+            val total = bytes.size.toLong()
+            var offset = 0
+            val chunkSize = 64 * 1024
+            while (offset < bytes.size) {
+                val count = minOf(chunkSize, bytes.size - offset)
+                sink.write(bytes, offset, count)
+                offset += count
+                onProgress(offset.toLong(), total)
+            }
+            sink.flush()
+        }
+    }
+}
