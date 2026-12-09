@@ -58,7 +58,9 @@ class CloudflareAuthException(message: String) : SecurityException(message)
 object CloudflareR2Client {
     private const val TAG = "CloudflareR2Client"
 
-    const val WORKER_BASE_URL = "https://learning-app-api.sobhadhanaraju1.workers.dev"
+    const val WORKER_BASE_URL = "https://app-api.learning-academy.in"
+    private const val LEGACY_WORKER_BASE_URL = "https://learning-app-api.sobhadhanaraju1.workers.dev"
+    private val KNOWN_WORKER_BASE_URLS = listOf(WORKER_BASE_URL, LEGACY_WORKER_BASE_URL)
     const val PUBLIC_ASSETS_BASE_URL = com.example.model.CdnStorageConfig.DEFAULT_CDN_BASE_URL
 
     const val BUCKET_ASSETS = "assets"
@@ -82,12 +84,25 @@ object CloudflareR2Client {
 
     fun isCloudflareDocumentUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        return url.startsWith("$WORKER_BASE_URL/documents/", ignoreCase = true)
+        return KNOWN_WORKER_BASE_URLS.any { base ->
+            url.startsWith("$base/documents/", ignoreCase = true)
+        }
     }
 
     fun isCloudflareContentUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
-        return url.startsWith("$WORKER_BASE_URL/content/", ignoreCase = true)
+        return KNOWN_WORKER_BASE_URLS.any { base ->
+            url.startsWith("$base/content/", ignoreCase = true)
+        }
+    }
+
+    fun normalizeWorkerUrl(url: String): String {
+        val trimmed = url.trim()
+        return if (trimmed.startsWith("$LEGACY_WORKER_BASE_URL/", ignoreCase = true)) {
+            WORKER_BASE_URL + trimmed.substring(LEGACY_WORKER_BASE_URL.length)
+        } else {
+            trimmed
+        }
     }
 
     fun isCloudflarePublicAssetUrl(url: String?): Boolean {
@@ -121,7 +136,7 @@ object CloudflareR2Client {
     ): Request {
         val token = getFirebaseIdToken(forceRefresh = forceRefreshToken)
         return Request.Builder()
-            .url(pdfUrl)
+            .url(normalizeWorkerUrl(pdfUrl))
             .get()
             .header("Authorization", "Bearer $token")
             .header("X-App-Id", TenantAuthManager.normalizeInternalAppId(appId))
