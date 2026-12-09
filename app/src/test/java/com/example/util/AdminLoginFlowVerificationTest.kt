@@ -14,6 +14,7 @@ import com.example.AppApplication
 import com.example.data.SampleData
 import com.example.model.PdfCardDesignAuthGuard
 import com.example.model.TenantAccountIdentity
+import com.example.model.TenantAuthBinding
 import com.example.model.UserRole
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AdminLoginDialog
@@ -44,7 +45,7 @@ import org.robolectric.annotation.Config
  * 9. Auth debug logging redaction, failure pinpointing, and diagnostics panel
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = AppApplication::class)
+@Config(sdk = [34], application = AppApplication::class, qualifiers = "w412dp-h915dp")
 class AdminLoginFlowVerificationTest {
 
     @get:Rule
@@ -81,7 +82,7 @@ class AdminLoginFlowVerificationTest {
     @Test
     fun scenario1_singleAdminVerificationAndReviewerRestrictions() {
         val appId = "andhra-pradesh-appsc-group-2-en"
-        val tenantId = "tn-andhra-pradesh-appsc-group-2-en"
+        val tenantId = TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID
         val otherAppId = "andhra-pradesh-ap-dsc-en"
         val otherTenantId = "tn-andhra-pradesh-ap-dsc-en"
 
@@ -109,7 +110,7 @@ class AdminLoginFlowVerificationTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = appId
         )
@@ -119,9 +120,9 @@ class AdminLoginFlowVerificationTest {
         // C. Verified Single-Admin identity (no custom claims required)
         val identityEval = AdminFirebaseAuthManager.evaluateTokenIdentity(
             uid = "uid_single_admin_01",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             userTenantId = tenantId,
-            claims = mapOf("firebase" to mapOf("tenant" to tenantId)),
+            claims = mapOf<String, Any?>("firebase" to mapOf<String, Any?>("tenant" to tenantId)),
             expectedAppId = otherAppId,
             expectedTenantId = otherTenantId,
             allowSingleAdminCrossApp = true
@@ -189,7 +190,7 @@ class AdminLoginFlowVerificationTest {
             }
         }
         pumpUi()
-        composeTestRule.onNodeWithTag("admin_email_input").performTextInput("sobhadhanaraju1@gmail.com")
+        composeTestRule.onNodeWithTag("admin_email_input").performTextInput("sobhadhanaraju2@gmail.com")
         pumpUi()
         composeTestRule.onNodeWithTag("admin_login_submit_button").performClick()
         pumpUi(400L)
@@ -232,7 +233,7 @@ class AdminLoginFlowVerificationTest {
                 FirebaseFirestoreException.Code.UNAVAILABLE
             ),
             uid = "uid_admin_01",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             tenantId = tenantId
         )
         assertTrue(connectivityResult is AdminAuthVerificationResult.ConnectivityError)
@@ -267,7 +268,7 @@ class AdminLoginFlowVerificationTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionTtlMs = AdminSessionManager.DEFAULT_SESSION_TTL_MS,
             nowMs = pastLoginTime
@@ -313,7 +314,7 @@ class AdminLoginFlowVerificationTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = "andhra-pradesh-appsc-group-2-en"
         )
@@ -327,7 +328,7 @@ class AdminLoginFlowVerificationTest {
         SampleData.syncAuthenticatedAdminProfile(
             context = context,
             uid = "uid_active_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             displayName = "Sobha Dhanaraju",
             appId = "andhra-pradesh-appsc-group-2-en",
             firebaseAuthTenantId = "tn-andhra-pradesh-appsc-group-2-en",
@@ -364,7 +365,7 @@ class AdminLoginFlowVerificationTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = appId
         )
@@ -375,6 +376,7 @@ class AdminLoginFlowVerificationTest {
             tenantId = binding.firebaseAuthTenantId,
             appId = appId
         )
+        val normalizedAppId = TenantAuthManager.normalizeInternalAppId(appId)
         runBlocking {
             TenantLocalDataIsolation.prepareForIdentity(
                 context = context,
@@ -382,7 +384,7 @@ class AdminLoginFlowVerificationTest {
                 identity = TenantAccountIdentity(
                     firebaseProjectId = binding.firebaseProjectId,
                     firebaseAuthTenantId = binding.firebaseAuthTenantId,
-                    appId = appId,
+                    appId = normalizedAppId,
                     uid = uid
                 ),
                 forceClear = false
@@ -391,7 +393,7 @@ class AdminLoginFlowVerificationTest {
         SampleData.syncAuthenticatedAdminProfile(
             context = context,
             uid = uid,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             displayName = "Sobha Dhanaraju",
             appId = appId,
             firebaseAuthTenantId = binding.firebaseAuthTenantId,
@@ -430,7 +432,7 @@ class AdminLoginFlowVerificationTest {
         val uid = "uid_admin_firestore_01"
 
         assertEquals(
-            "apps/andhra-pradesh-appsc-group-2-en/admin_auth_sessions/uid_admin_firestore_01",
+            "apps/${TenantAuthManager.normalizeInternalAppId(appId)}/admin_auth_sessions/uid_admin_firestore_01",
             AdminAuthStateRepository.sessionDocumentPath(appId, uid)
         )
 
@@ -439,7 +441,7 @@ class AdminLoginFlowVerificationTest {
             appId = appId,
             firebaseAuthTenantId = "tn-andhra-pradesh-appsc-group-2-en",
             firebaseProjectId = "test-firebase-project",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             displayName = "Sobha Dhanaraju",
             role = AdminAuthSessionRecord.ROLE_ADMIN,
             status = AdminAuthSessionRecord.STATUS_ACTIVE,
@@ -522,7 +524,7 @@ class AdminLoginFlowVerificationTest {
         assertEquals("[REDACTED]", sanitized["idToken"])
         assertEquals("[REDACTED]", sanitized["apiKey"])
         assertEquals("tn-andhra-pradesh-appsc-group-2-en", sanitized["tenantId"])
-        assertTrue(AdminAuthDebugLogger.maskEmail("sobhadhanaraju0@gmail.com").contains("***"))
+        assertTrue(AdminAuthDebugLogger.maskEmail("sobhadhanaraju2@gmail.com").contains("***"))
 
         composeTestRule.setContent {
             SyllabusProTheme {
@@ -533,7 +535,7 @@ class AdminLoginFlowVerificationTest {
             }
         }
         pumpUi()
-        composeTestRule.onNodeWithTag("admin_email_input").performTextInput("sobhadhanaraju0@gmail.com")
+        composeTestRule.onNodeWithTag("admin_email_input").performTextInput("sobhadhanaraju2@gmail.com")
         pumpUi()
         composeTestRule.onNodeWithTag("admin_login_submit_button").performClick()
         pumpUi(400L)

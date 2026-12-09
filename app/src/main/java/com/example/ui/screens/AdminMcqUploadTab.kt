@@ -702,6 +702,12 @@ fun AdminMcqUploadTab() {
                                 return@Button
                             }
                             
+                            if (selectedLevel == "SUBJECT" && selectedSubject == null) {
+                                Toast.makeText(context, "Please select a target Subject first.", Toast.LENGTH_SHORT).show()
+                                validationError = "Please select a target Subject from the dropdown above."
+                                return@Button
+                            }
+
                             if (selectedLevel == "UNIT" && selectedUnit == null) {
                                 Toast.makeText(context, "Please select a target Unit first.", Toast.LENGTH_SHORT).show()
                                 validationError = "Please select a target Unit from the dropdown above."
@@ -709,6 +715,12 @@ fun AdminMcqUploadTab() {
                             }
 
                             val isHierarchy = jsonInput.contains("\"subtopics\"") || (jsonInput.contains("\"subject\"") && jsonInput.contains("\"topic\"")) || jsonInput.contains("\"topic\"")
+
+                            if (selectedLevel == "TOPIC" && !isHierarchy && selectedTopic == null) {
+                                Toast.makeText(context, "Please select a target Topic first.", Toast.LENGTH_SHORT).show()
+                                validationError = "Please select a target Topic from the dropdown above."
+                                return@Button
+                            }
 
                             if (!isHierarchy && selectedSubject == null) {
                                 Toast.makeText(context, "Please select a Subject for flat MCQ list", Toast.LENGTH_SHORT).show()

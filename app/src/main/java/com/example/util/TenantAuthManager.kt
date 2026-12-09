@@ -511,6 +511,11 @@ object TenantAuthManager {
         context: Context? = null,
         appIdOverride: String? = null
     ): Boolean = synchronized(authLock) {
+        if (context != null &&
+            AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(context, auth.currentUser)
+        ) {
+            return@synchronized true
+        }
         val activeBinding = resolveActiveTenantBinding(appIdOverride = appIdOverride, context = context)
         if (!activeBinding.isIdentityPlatformEnabled || !activeBinding.isTenantAuthEnabled) {
             Log.e(TAG, "Authentication is disabled for unregistered app '${activeBinding.internalAppTenantId}'.")

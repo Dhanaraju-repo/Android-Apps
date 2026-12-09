@@ -127,13 +127,7 @@ fun SyllabusExplorerScreen(
                     SampleData.getPdfsForSubject(currentSubject.appId, currentSubject.id)
                 }
                 val subjectDirectMcqs = remember(currentSubject.appId, currentSubject.id, activeQuestionSig) {
-                    SampleData.questionsState.filter {
-                        (it.appId == currentSubject.appId || it.appId == "ALL") &&
-                            it.subjectId == currentSubject.id &&
-                            it.unitId.isBlank() &&
-                            it.topicId.isBlank() &&
-                            it.isActive
-                    }
+                    SampleData.getDirectSubjectQuestions(currentSubject.id, currentSubject.appId)
                 }
                 val subjGradient = remember(currentSubject.id, currentSubject.name) {
                     com.example.ui.theme.PremiumCardColorSystem.getGradientForSubject(
@@ -427,12 +421,7 @@ fun SyllabusExplorerScreen(
                                                 "Unit ${unit.unitNumber.takeIf { it > 0 } ?: (unitIndex + 1)}: ${unit.name}"
                                         } else {
                                             val unitPdfs = SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, unit.id)
-                                            val unitMcqs = SampleData.questionsState.filter {
-                                                (it.appId == currentSubject.appId || it.appId == "ALL") &&
-                                                it.subjectId == currentSubject.id &&
-                                                it.unitId == unit.id &&
-                                                it.isActive
-                                            }
+                                            val unitMcqs = SampleData.getDirectUnitQuestions(currentSubject.id, unit.id, currentSubject.appId)
                                             if (unitPdfs.isNotEmpty() && unit.topics.isEmpty() && unitMcqs.isEmpty()) {
                                                 val firstPdf = unitPdfs.first()
                                                 onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, currentSubject.id, unit.id, "", null)
@@ -460,20 +449,23 @@ fun SyllabusExplorerScreen(
                                         .clip(unitCardShape)
                                 ) {
                                     if (hasUploadedUnitImage) {
-                                        UploadedEntityImageOnly(
+                                        UploadedEntityCardLayout(
                                             imageUrl = unit.imageUrl,
                                             contentDescription = unitFormattedTitle,
                                             cacheBustKey = "unit_${unit.id}",
-                                            modifier = Modifier.matchParentSize()
-                                        )
-                                        UploadedImageCornerActionIcon(
                                             isLocked = isUnitLocked,
                                             isDownloaded = isUnitDownloaded,
                                             onDownloadClick = onDownloadUnitClick,
                                             downloadContentDescription = "Download Unit",
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(10.dp)
+                                            statsFooterContent = {
+                                                com.example.ui.components.ExactCardCountRow(
+                                                    topicsCount = unit.topics.size,
+                                                    subtopicsCount = unitSubtopicsCount,
+                                                    mcqsCount = unitMcqCount,
+                                                    level = com.example.ui.components.HeaderLevel.UNIT
+                                                )
+                                            },
+                                            modifier = Modifier.matchParentSize()
                                         )
                                     } else {
                                         UniqueSolidEntityContainer(
@@ -713,10 +705,8 @@ fun UnitTopicsScreen(
                     currentSubject.units.indexOfFirst { it.id == currentUnit.id }.coerceAtLeast(0)
                 }
                 val activeUnitQuestionSig = SampleData.activeQuestionSignature()
-                val unitMcqCount = remember(currentSubject.id, currentUnit.id, activeUnitQuestionSig) {
-                    currentUnit.topics.sumOf {
-                        SampleData.getQuestionsCountForTopic(currentSubject.id, currentUnit.id, it.id)
-                    }
+                val unitMcqCount = remember(currentSubject.id, currentUnit.id, currentSubject.appId, activeUnitQuestionSig) {
+                    SampleData.getQuestionsCountForUnit(currentSubject.id, currentUnit.id, currentSubject.appId)
                 }
                 val unitSubtopicsCount = remember(currentSubject.id, currentUnit.id, SampleData.dynamicSubtopicCounts.size, activeUnitQuestionSig) {
                     currentUnit.topics.sumOf { topic -> SampleData.getSubtopicCount(currentSubject.appId, topic.id, topic.subtopics) }
@@ -734,13 +724,7 @@ fun UnitTopicsScreen(
                     SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, currentUnit.id)
                 }
                 val unitDirectMcqs = remember(currentSubject.appId, currentSubject.id, currentUnit.id, activeUnitQuestionSig) {
-                    SampleData.questionsState.filter {
-                        (it.appId == currentSubject.appId || it.appId == "ALL") &&
-                            it.subjectId == currentSubject.id &&
-                            it.unitId == currentUnit.id &&
-                            it.topicId.isBlank() &&
-                            it.isActive
-                    }
+                    SampleData.getDirectUnitQuestions(currentSubject.id, currentUnit.id, currentSubject.appId)
                 }
                 LazyColumn(
                     state = topicsListState,
@@ -1069,20 +1053,22 @@ fun UnitTopicsScreen(
                                         .clip(topicCardShape)
                                 ) {
                                     if (hasUploadedTopicImage) {
-                                        UploadedEntityImageOnly(
+                                        UploadedEntityCardLayout(
                                             imageUrl = topic.imageUrl,
                                             contentDescription = topic.name,
                                             cacheBustKey = "topic_${topic.id}",
-                                            modifier = Modifier.matchParentSize()
-                                        )
-                                        UploadedImageCornerActionIcon(
                                             isLocked = isTopicLocked,
                                             isDownloaded = isUnitDownloaded,
                                             onDownloadClick = onDownloadTopicClick,
                                             downloadContentDescription = "Download Topic",
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(10.dp)
+                                            statsFooterContent = {
+                                                com.example.ui.components.ExactCardCountRow(
+                                                    subtopicsCount = totalSubtopicsCount,
+                                                    mcqsCount = totalMcqCount,
+                                                    level = com.example.ui.components.HeaderLevel.TOPIC
+                                                )
+                                            },
+                                            modifier = Modifier.matchParentSize()
                                         )
                                     } else {
                                         UniqueSolidEntityContainer(

@@ -161,7 +161,7 @@ class EmailLoginRecoveryRobolectricTest {
         val opNotAllowedEx = FirebaseAuthException("ERROR_OPERATION_NOT_ALLOWED", "The given sign-in provider is disabled for this Firebase project.")
         val googleOpAlert = FirebaseAuthErrorHandler.classifyAuthException(
             exception = opNotAllowedEx,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             appName = "APPSC Group 2",
             isGoogleSignInFlow = true
         )

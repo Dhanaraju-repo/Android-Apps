@@ -159,18 +159,40 @@ fun AppFhdImage(
         }
     }
 
-    val isLoadableUrl = remember(cleanUrl) {
-        cleanUrl != null && (
-            cleanUrl.startsWith("http://") ||
-            cleanUrl.startsWith("https://") ||
-            cleanUrl.startsWith("file://") ||
-            cleanUrl.startsWith("content://") ||
-            cleanUrl.startsWith("/")
+    val candidateUrls = remember(imageUrl, cloudMediaRevision, activeCdnBaseUrl, preserveAspectRatio, context) {
+        val raw = imageUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (raw == null) {
+            emptyList()
+        } else {
+            val baseCandidates = com.example.util.CdnConfigManager.buildFallbackCandidateUrls(raw)
+            val mapped = baseCandidates.mapNotNull { candidate ->
+                val fhd = optimizeImageUrlForFhd(candidate, preserveAspectRatio) ?: candidate
+                if (fhd.contains("/exam_media/")) {
+                    com.example.util.ImageStorageManager.resolveAndSyncLocalMediaUrl(context, fhd) {
+                        cloudMediaRevision++
+                    }
+                } else {
+                    fhd
+                }
+            }.distinct()
+            if (mapped.isNotEmpty()) mapped else listOfNotNull(cleanUrl)
+        }
+    }
+    var candidateIndex by remember(imageUrl, cacheBustKey, activeCdnBaseUrl, cloudMediaRevision) { mutableIntStateOf(0) }
+    val activeUrl = candidateUrls.getOrNull(candidateIndex) ?: cleanUrl
+
+    val isLoadableUrl = remember(activeUrl) {
+        activeUrl != null && (
+            activeUrl.startsWith("http://") ||
+            activeUrl.startsWith("https://") ||
+            activeUrl.startsWith("file://") ||
+            activeUrl.startsWith("content://") ||
+            activeUrl.startsWith("/")
         )
     }
 
     Box(modifier = modifier) {
-        var isRemoteLoaded by remember(cleanUrl, cacheBustKey) { mutableStateOf(false) }
+        var isRemoteLoaded by remember(activeUrl, cacheBustKey) { mutableStateOf(false) }
 
         // 1. Instant local drawable rendering if available and remote hasn't replaced it yet
         if (resolvedResId != null && resolvedResId != 0 && !isRemoteLoaded) {
@@ -183,20 +205,26 @@ fun AppFhdImage(
             )
         }
 
-        // 2. Remote / local URI image layer loaded asynchronously via Coil with exact FHD precision
-        if (isLoadableUrl && cleanUrl != null) {
-            val effectiveCacheKey = remember(cleanUrl, cacheBustKey, cloudMediaRevision) {
+        // 2. Remote / local URI image layer loaded asynchronously via Coil with automatic fallback retry
+        if (isLoadableUrl && activeUrl != null) {
+            val effectiveCacheKey = remember(activeUrl, cacheBustKey, cloudMediaRevision, candidateIndex) {
                 val suffix = cacheBustKey?.trim().orEmpty()
-                val base = if (suffix.isNotEmpty()) "$cleanUrl#v=$suffix" else cleanUrl
-                if (cloudMediaRevision > 0) "$base#dl=$cloudMediaRevision" else base
+                val base = if (suffix.isNotEmpty()) "$activeUrl#v=$suffix" else activeUrl
+                val revBase = if (cloudMediaRevision > 0) "$base#dl=$cloudMediaRevision" else base
+                if (candidateIndex > 0) "$revBase#fb=$candidateIndex" else revBase
             }
-            val effectiveData = remember(cleanUrl, preserveAspectRatio) {
-                resolveCoilImageData(cleanUrl, preserveAspectRatio) ?: cleanUrl
+            val effectiveData = remember(activeUrl, preserveAspectRatio) {
+                // When retrying a fallback candidate (candidateIndex > 0), pass it directly without re-mapping via CdnConfigManager
+                when {
+                    activeUrl.startsWith("file://", ignoreCase = true) || activeUrl.startsWith("/") ->
+                        resolveCoilImageData(activeUrl, preserveAspectRatio) ?: activeUrl
+                    else -> activeUrl
+                }
             }
-            val isHttpSource = remember(cleanUrl) {
-                cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)
+            val isHttpSource = remember(activeUrl) {
+                activeUrl.startsWith("http://", ignoreCase = true) || activeUrl.startsWith("https://", ignoreCase = true)
             }
-            val imageRequest = remember(cleanUrl, effectiveCacheKey, isHttpSource, context) {
+            val imageRequest = remember(activeUrl, effectiveCacheKey, isHttpSource, context) {
                 ImageRequest.Builder(context)
                     .data(effectiveData)
                     .memoryCacheKey(effectiveCacheKey)
@@ -215,8 +243,8 @@ fun AppFhdImage(
                     .build()
             }
 
-            var isLoading by remember(cleanUrl, cacheBustKey) { mutableStateOf(resolvedResId == null) }
-            var isError by remember(cleanUrl, cacheBustKey) { mutableStateOf(false) }
+            var isLoading by remember(activeUrl, cacheBustKey) { mutableStateOf(resolvedResId == null) }
+            var isError by remember(activeUrl, cacheBustKey) { mutableStateOf(false) }
 
             coil.compose.AsyncImage(
                 model = imageRequest,
@@ -226,14 +254,35 @@ fun AppFhdImage(
                 filterQuality = FilterQuality.High,
                 modifier = Modifier.fillMaxSize(),
                 onState = { state ->
-                    isRemoteLoaded = state is coil.compose.AsyncImagePainter.State.Success
-                    isLoading = state is coil.compose.AsyncImagePainter.State.Loading && resolvedResId == null
-                    isError = state is coil.compose.AsyncImagePainter.State.Error
-                    if (state is coil.compose.AsyncImagePainter.State.Success) {
-                        val drawable = state.result.drawable
-                        if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
-                            onImageDimensions?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                    when (state) {
+                        is coil.compose.AsyncImagePainter.State.Success -> {
+                            isRemoteLoaded = true
+                            isLoading = false
+                            isError = false
+                            val drawable = state.result.drawable
+                            if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                                onImageDimensions?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                            }
                         }
+                        is coil.compose.AsyncImagePainter.State.Loading -> {
+                            isRemoteLoaded = false
+                            isLoading = resolvedResId == null
+                            isError = false
+                        }
+                        is coil.compose.AsyncImagePainter.State.Error -> {
+                            isRemoteLoaded = false
+                            android.util.Log.w(
+                                "AppFhdImage",
+                                "Failed loading image '$activeUrl' (candidate ${candidateIndex + 1}/${candidateUrls.size}): ${state.result.throwable.message}"
+                            )
+                            if (candidateIndex + 1 < candidateUrls.size) {
+                                candidateIndex += 1
+                            } else {
+                                isLoading = false
+                                isError = true
+                            }
+                        }
+                        else -> Unit
                     }
                 }
             )
@@ -245,7 +294,7 @@ fun AppFhdImage(
             if (isError && resolvedResId == null) {
                 FhdThematicArtwork(
                     category = themeCategory,
-                    title = title,
+                    title = title.ifBlank { contentDescription.orEmpty() },
                     subtitle = subtitle,
                     tagBadge = tagBadge,
                     modifier = Modifier.fillMaxSize()
@@ -255,7 +304,7 @@ fun AppFhdImage(
             // High-definition vibrant thematic artwork banner with jewel tones and glowing emblem
             FhdThematicArtwork(
                 category = themeCategory,
-                title = title,
+                title = title.ifBlank { contentDescription.orEmpty() },
                 subtitle = subtitle,
                 tagBadge = tagBadge,
                 modifier = Modifier.fillMaxSize()

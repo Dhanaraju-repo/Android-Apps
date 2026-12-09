@@ -262,13 +262,13 @@ class BugFixAuditVerificationTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN
         )
         SampleData.isInAdminPortalState.value = true
         SampleData.sampleUserProfile = SampleData.sampleUserProfile.copy(
             name = "Admin User",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = UserRole.ADMIN,
             isLoggedIn = true,
             targetAppId = appA

@@ -133,16 +133,28 @@ fun AdminImageCropEditor(
         loadError = null
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use {
-                    BitmapFactory.decodeStream(it, null, options)
-                } ?: error("Unable to read the selected image.")
+                val rawBytes = runCatching {
+                    if (sourceUri.scheme.equals("file", ignoreCase = true)) {
+                        sourceUri.path?.let { File(it) }?.takeIf { it.exists() }?.readBytes()
+                            ?: context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+                    } else {
+                        context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+                    }
+                }.getOrNull()?.takeIf { it.isNotEmpty() } ?: error("Unable to read the selected image.")
+
+                val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOptions)
+                if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) {
+                    error("Selected file is not a valid or readable image.")
+                }
+
                 var sampleSize = 1
-                while (max(options.outWidth / sampleSize, options.outHeight / sampleSize) > 2048) {
+                while (max(boundsOptions.outWidth / sampleSize, boundsOptions.outHeight / sampleSize) > 2048) {
                     sampleSize *= 2
                 }
+
                 val exifRotation = runCatching {
-                    context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                    java.io.ByteArrayInputStream(rawBytes).use { stream ->
                         when (
                             android.media.ExifInterface(stream).getAttributeInt(
                                 android.media.ExifInterface.TAG_ORIENTATION,
@@ -154,18 +166,16 @@ fun AdminImageCropEditor(
                             android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
                             else -> 0
                         }
-                    } ?: 0
+                    }
                 }.getOrDefault(0)
-                val decoded = context.contentResolver.openInputStream(sourceUri)?.use {
-                    BitmapFactory.decodeStream(
-                        it,
-                        null,
-                        BitmapFactory.Options().apply {
-                            inSampleSize = sampleSize
-                            inPreferredConfig = Bitmap.Config.ARGB_8888
-                        }
-                    )
-                } ?: error("Unable to decode the selected image.")
+
+                val decodeOptions = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions)
+                    ?: error("Unable to decode the selected image.")
+
                 val totalRotation = (exifRotation + rotation) % 360
                 if (totalRotation == 0) decoded else {
                     val transform = Matrix().apply { postRotate(totalRotation.toFloat()) }

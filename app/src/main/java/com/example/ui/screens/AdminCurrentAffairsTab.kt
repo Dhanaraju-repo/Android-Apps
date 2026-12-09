@@ -2337,7 +2337,7 @@ fun MultilingualUploadSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
-                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
+                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf", "application/octet-stream")) },
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import android.util.Patterns
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -16,14 +17,27 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,10 +50,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +78,7 @@ import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.example.R
 import com.example.data.SampleData
 import com.example.model.LoginBgImageModel
 import com.example.model.LoginQuotationModel
@@ -73,7 +95,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -212,91 +236,59 @@ fun LoginScreen(
         GoogleOneTapAuthManager.isGoogleOneTapEnabled(config.appId)
     }
 
-    // Observe Admin-configured Login Screen / Entire App / Global Default wallpaper in real time
-    val wallpapers = SampleData.appWallpapersState
-    val activeLoginWallpaper = remember(wallpapers.toList(), config.appId, SampleData.currentActiveAppId.value) {
-        val currentAppId = SampleData.currentActiveAppId.value.ifBlank { config.appId }
-        val enabledList = wallpapers.filter { it.isEnabled }
-            .filter { it.mappedAppIds.isEmpty() || it.mappedAppIds.contains(currentAppId) || it.mappedAppIds.contains(config.appId) }
-            .sortedBy { it.order }
-
-        enabledList.find { it.screenName.equals("Login Screen", ignoreCase = true) }
-            ?: enabledList.find { it.screenName.equals("Entire App", ignoreCase = true) }
-            ?: enabledList.find { it.screenName.equals("Global Default", ignoreCase = true) }
-    }
-
-    val activeLoginScreenConfig = SampleData.getLoginHeaderConfigForApp(
-        SampleData.currentActiveAppId.value.ifBlank { config.appId }
-    )
-    val useCustomLoginStyle = activeLoginScreenConfig.useCustomStyling
-    val screenSolidBg = if (useCustomLoginStyle) {
-        parseHexColor(activeLoginScreenConfig.screenBgColorHex, Color(0xFFF37000))
-    } else Color(0xFFF37000)
-    val screenGradientBrush = remember(
-        activeLoginScreenConfig.screenBgColorHex,
-        activeLoginScreenConfig.screenBgGradientEndHex
-    ) {
-        Brush.verticalGradient(
-            listOf(
-                parseHexColor(activeLoginScreenConfig.screenBgColorHex, Color(0xFFF37000)),
-                parseHexColor(activeLoginScreenConfig.screenBgGradientEndHex, Color(0xFFF59E0B))
-            )
-        )
-    }
-
-    // Rich, vibrant background with real-time Admin Login Customization & Wallpaper sync
+    // Plain premium orange, peach, coral, and mint/turquoise gradient (no waves, patterns, or curved artwork)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (useCustomLoginStyle && activeLoginScreenConfig.screenBgType.equals("GRADIENT", ignoreCase = true)) {
-                    Modifier.background(screenGradientBrush)
-                } else {
-                    Modifier.background(screenSolidBg)
-                }
-            )
-    ) {
-        val customBgUrl = if (useCustomLoginStyle &&
-            activeLoginScreenConfig.screenBgType.equals("IMAGE", ignoreCase = true) &&
-            activeLoginScreenConfig.screenBgImageUrl.isNotBlank()
-        ) activeLoginScreenConfig.screenBgImageUrl else null
-
-        val effectiveWallpaperUrl = customBgUrl ?: activeLoginWallpaper?.url?.takeIf { it.isNotBlank() }
-        if (effectiveWallpaperUrl != null) {
-            val wpRequest = remember(effectiveWallpaperUrl, activeCdnBaseUrl, context) {
-                val resolvedWpUrl = com.example.util.CdnConfigManager.resolveImageUrl(effectiveWallpaperUrl) ?: effectiveWallpaperUrl
-                val optimizedUrl = com.example.ui.components.optimizeImageUrlForFhd(resolvedWpUrl) ?: resolvedWpUrl
-                ImageRequest.Builder(context)
-                    .data(effectiveWallpaperUrl.toIntOrNull() ?: optimizedUrl)
-                    .memoryCacheKey(optimizedUrl)
-                    .diskCacheKey(optimizedUrl)
-                    .precision(Precision.EXACT)
-                    .allowRgb565(false)
-                    .crossfade(true)
-                    .allowHardware(true)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build()
-            }
-            AsyncImage(
-                model = wpRequest,
-                contentDescription = "Login Screen Background",
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.High,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (customBgUrl != null && activeLoginScreenConfig.screenBgOverlayOpacity > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            parseHexColor(activeLoginScreenConfig.screenBgOverlayColorHex, Color.Black)
-                                .copy(alpha = activeLoginScreenConfig.screenBgOverlayOpacity.coerceIn(0f, 0.85f))
-                        )
+            .drawBehind {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFFFF8638),
+                            0.24f to Color(0xFFFFA964),
+                            0.50f to Color(0xFFFFD3AA),
+                            0.74f to Color(0xFFFDBB8A),
+                            1.00f to Color(0xFF7ED8C8)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height)
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF56C9BA).copy(alpha = 0.56f),
+                            Color(0xFF8BE2D4).copy(alpha = 0.24f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.96f, size.height * 0.08f),
+                        radius = size.maxDimension * 0.62f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF4EC7B8).copy(alpha = 0.52f),
+                            Color(0xFF8ADFD2).copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.04f, size.height * 0.95f),
+                        radius = size.maxDimension * 0.58f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFF7A30).copy(alpha = 0.42f),
+                            Color(0xFFFF9B63).copy(alpha = 0.16f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.94f, size.height * 0.90f),
+                        radius = size.maxDimension * 0.52f
+                    )
                 )
             }
-        }
-
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1030,6 +1022,8 @@ fun LoginScreen(
                     CandidateGmailLoginContent(
                         appId = config.appId,
                         appName = config.appName,
+                        initialEmail = sharedEmailState,
+                        onEmailChanged = { sharedEmailState = it },
                         isSigningIn = isSigningIn,
                         authLoadingPhase = authLoadingPhase,
                         activeAuthFlow = activeAuthFlow,
@@ -1038,6 +1032,7 @@ fun LoginScreen(
                         onDismissGoogleError = { inlineGoogleError = null },
                         onGoogleLogin = { launchGoogleSignIn(preferOneTap = true) },
                         onStandardGoogleLogin = { launchGoogleSignIn(preferOneTap = false) },
+                        onEmailLoginSuccess = { completeVerifiedLogin(AuthFlowType.EMAIL_SIGN_IN) },
                         onEmailLoginClick = {
                             activeSubScreen = CandidateAuthSubScreen.EMAIL_LOGIN
                         },
@@ -1086,7 +1081,7 @@ fun LoginScreen(
                         onSignUpComplete = { completeVerifiedLogin(AuthFlowType.EMAIL_SIGN_UP) },
                         onBackToLogin = { prefillEmail ->
                             sharedEmailState = prefillEmail
-                            activeSubScreen = CandidateAuthSubScreen.EMAIL_LOGIN
+                            activeSubScreen = CandidateAuthSubScreen.MAIN_LOGIN
                         },
                         onContinueWithGoogle = { prefillEmail ->
                             sharedEmailState = prefillEmail
@@ -1106,7 +1101,7 @@ fun LoginScreen(
                         initialEmail = sharedEmailState,
                         onBackToLogin = { prefillEmail ->
                             sharedEmailState = prefillEmail
-                            activeSubScreen = CandidateAuthSubScreen.EMAIL_LOGIN
+                            activeSubScreen = CandidateAuthSubScreen.MAIN_LOGIN
                         }
                     )
                 }
@@ -1173,13 +1168,22 @@ enum class LoginStep {
 }
 
 /**
- * Main APPSC Group-2 Login Screen content reproducing the attached reference image
- * in exact element order, proportions, alignment, and visual styling.
+ * Main Learning Academy – APPSC GROUP-2 Login Screen reproducing the reference design:
+ * - Clean "Learning Academy" title at top (no decorative symbols) + top-right Login Help icon only
+ * - Vibrant orange-red "APPSC GROUP-2" pill badge below title
+ * - Larger, prominent student image carousel with white border, nav arrows, and orange/white dots below
+ * - Pill-shaped "Continue with Google" button preserving One-Tap & Standard Google Sign-In
+ * - Centered circular "or" separator with tapered orange lines
+ * - Soft cream login card with "Email Address" input (no mobile login), Password input with show/hide eye toggle,
+ *   prominent teal-turquoise gradient "Sign In" button (Firebase Email/Password Auth), and bottom-right
+ *   "Create an Account" and "Forgot Password?" links.
  */
 @Composable
 fun CandidateGmailLoginContent(
     appId: String,
     appName: String = "",
+    initialEmail: String = "",
+    onEmailChanged: (String) -> Unit = {},
     isSigningIn: Boolean = false,
     authLoadingPhase: AuthLoadingPhase = AuthLoadingPhase.IDLE,
     activeAuthFlow: AuthFlowType = AuthFlowType.ONE_TAP,
@@ -1188,6 +1192,7 @@ fun CandidateGmailLoginContent(
     onDismissGoogleError: () -> Unit = {},
     onGoogleLogin: () -> Unit,
     onStandardGoogleLogin: () -> Unit = onGoogleLogin,
+    onEmailLoginSuccess: (() -> Unit)? = null,
     onEmailLoginClick: () -> Unit = {},
     onCreateAccountClick: () -> Unit = {},
     onForgotPasswordClick: () -> Unit = {},
@@ -1195,25 +1200,215 @@ fun CandidateGmailLoginContent(
     onAdminPanelClick: () -> Unit = {},
     onSupportClick: () -> Unit = {}
 ) {
-    val goldCardBorderBrush = remember {
-        Brush.linearGradient(
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+
+    var email by remember(initialEmail) { mutableStateOf(initialEmail) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var isEmailSigningIn by remember { mutableStateOf(false) }
+    var emailAuthPhase by remember { mutableStateOf(AuthLoadingPhase.IDLE) }
+    val emailSubmitLock = remember { AtomicBoolean(false) }
+    var emailErrorMessage by remember { mutableStateOf<String?>(null) }
+    var emailActionableAlert by remember { mutableStateOf<AuthActionableAlert?>(null) }
+    var emailFieldFocused by remember { mutableStateOf(false) }
+    var passwordFieldFocused by remember { mutableStateOf(false) }
+
+    val anyAuthLoading = isSigningIn || isEmailSigningIn
+
+    fun resetEmailSignInState() {
+        isEmailSigningIn = false
+        emailAuthPhase = AuthLoadingPhase.IDLE
+        emailSubmitLock.set(false)
+    }
+
+    LaunchedEffect(isEmailSigningIn) {
+        if (isEmailSigningIn) {
+            delay(15_000L)
+            if (isEmailSigningIn && emailAuthPhase != AuthLoadingPhase.SUCCESS) {
+                resetEmailSignInState()
+                val cleanEmail = email.trim()
+                val timeoutAlert = FirebaseAuthErrorHandler.buildTimeoutAlert(
+                    cleanEmail,
+                    appName.ifBlank { "Learning Academy" }
+                )
+                emailErrorMessage = timeoutAlert.message
+                emailActionableAlert = timeoutAlert
+            }
+        }
+    }
+
+    val resolvedExamBadgeTitle = remember(appId, appName) {
+        val activeApp = SampleData.getActiveApp()
+        val normalizedId = TenantAuthManager.normalizeInternalAppId(appId)
+        val rawTitle = when {
+            normalizedId == com.example.model.TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID -> "APPSC GROUP-2"
+            appName.contains("APPSC", ignoreCase = true) && appName.contains("Group", ignoreCase = true) -> "APPSC GROUP-2"
+            activeApp.shortName.isNotBlank() -> activeApp.shortName.uppercase()
+            appName.isNotBlank() -> appName.substringBefore("(").trim().uppercase()
+            activeApp.name.isNotBlank() -> activeApp.name.substringBefore("(").trim().uppercase()
+            else -> "APPSC GROUP-2"
+        }
+        rawTitle.ifBlank { "APPSC GROUP-2" }
+    }
+
+    fun performInlineEmailSignIn() {
+        if (anyAuthLoading) return
+        // Preserve standalone caller compatibility when onEmailLoginClick is wired without onEmailLoginSuccess
+        if (onEmailLoginSuccess == null && email.isBlank() && password.isBlank()) {
+            onEmailLoginClick()
+            return
+        }
+        if (!emailSubmitLock.compareAndSet(false, true)) return
+        focusManager.clearFocus()
+
+        val cleanEmail = email.trim()
+        val effectiveAppName = appName.ifBlank { resolvedExamBadgeTitle }
+
+        if (cleanEmail.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+            emailSubmitLock.set(false)
+            emailErrorMessage = "Please enter a valid email address."
+            return
+        }
+        if (password.length < 6) {
+            emailSubmitLock.set(false)
+            emailErrorMessage = "Please enter your password (at least 6 characters)."
+            return
+        }
+
+        isEmailSigningIn = true
+        emailAuthPhase = AuthLoadingPhase.VERIFYING
+        emailErrorMessage = null
+        emailActionableAlert = null
+        onEmailChanged(cleanEmail)
+
+        val tenantAuth = try {
+            FirebaseSyncManager.getTenantAuth(appId, context)
+        } catch (e: Exception) {
+            resetEmailSignInState()
+            val alert = FirebaseAuthErrorHandler.classifyAuthException(e, cleanEmail, effectiveAppName)
+            emailErrorMessage = alert.message
+            if (alert.showGoogleSignInAction) emailActionableAlert = alert
+            return
+        }
+
+        val currentUser = tenantAuth.currentUser
+        val hasGoogleOnlySameTenant = currentUser != null &&
+            currentUser.email.equals(cleanEmail, ignoreCase = true) &&
+            TenantAuthManager.isUserValidForActiveTenant(currentUser, appId, context) &&
+            currentUser.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } &&
+            currentUser.providerData.none { it.providerId == EmailAuthProvider.PROVIDER_ID }
+
+        if (hasGoogleOnlySameTenant) {
+            resetEmailSignInState()
+            val alert = FirebaseAuthErrorHandler.buildGoogleLinkedDetectedAlert(cleanEmail, effectiveAppName)
+            emailErrorMessage = alert.message
+            emailActionableAlert = alert
+            return
+        }
+
+        try {
+            if (tenantAuth.currentUser != null &&
+                !com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(context, tenantAuth.currentUser)
+            ) {
+                try {
+                    tenantAuth.signOut()
+                } catch (_: Exception) {}
+            }
+            TenantAuthManager.configureAuthForTenant(tenantAuth, appId, context)
+        } catch (e: Exception) {
+            resetEmailSignInState()
+            emailErrorMessage = "Unable to configure authentication: ${e.localizedMessage ?: "Please try again."}"
+            return
+        }
+
+        val taskHandled = AtomicBoolean(false)
+        tenantAuth.signInWithEmailAndPassword(cleanEmail, password)
+            .addOnCompleteListener { task ->
+                if (!taskHandled.compareAndSet(false, true)) return@addOnCompleteListener
+                if (task.isSuccessful) {
+                    val user: FirebaseUser? = task.result?.user ?: tenantAuth.currentUser
+                    emailAuthPhase = AuthLoadingPhase.PREPARING_WORKSPACE
+                    CandidateFirebaseAuthHelper.finalizeAuthenticatedUserSession(
+                        firebaseUser = user,
+                        fallbackEmail = cleanEmail,
+                        fallbackName = user?.displayName ?: "",
+                        appId = appId,
+                        appName = effectiveAppName,
+                        onComplete = {
+                            emailAuthPhase = AuthLoadingPhase.SUCCESS
+                            isEmailSigningIn = false
+                            emailSubmitLock.set(false)
+                            onEmailLoginSuccess?.invoke()
+                        },
+                        onTenantValidationFailed = { err ->
+                            resetEmailSignInState()
+                            emailErrorMessage = err
+                        }
+                    )
+                } else {
+                    resetEmailSignInState()
+                    val ex = task.exception
+                    val knownLocalTenantUser = SampleData.findUserByGmail(cleanEmail, appId) != null
+                    val alert = FirebaseAuthErrorHandler.classifyAuthException(
+                        exception = ex,
+                        email = cleanEmail,
+                        appName = effectiveAppName,
+                        isGoogleAccountKnownInTenant = knownLocalTenantUser,
+                        isSignUpFlow = false
+                    )
+                    emailErrorMessage = alert.message
+                    if (alert.showGoogleSignInAction || alert.isGoogleAccountConflict) {
+                        emailActionableAlert = alert
+                    }
+
+                    if (alert.showGoogleSignInAction && !alert.isGoogleAccountConflict) {
+                        try {
+                            @Suppress("DEPRECATION")
+                            tenantAuth.fetchSignInMethodsForEmail(cleanEmail)
+                                .addOnSuccessListener { methodsResult ->
+                                    val methods = methodsResult.signInMethods.orEmpty()
+                                    if (GoogleAuthProvider.GOOGLE_SIGN_IN_METHOD in methods &&
+                                        EmailAuthProvider.EMAIL_PASSWORD_SIGN_IN_METHOD !in methods
+                                    ) {
+                                        val confirmedAlert = FirebaseAuthErrorHandler.buildGoogleLinkedDetectedAlert(
+                                            cleanEmail,
+                                            effectiveAppName
+                                        )
+                                        emailErrorMessage = confirmedAlert.message
+                                        emailActionableAlert = confirmedAlert
+                                    }
+                                }
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
+            .addOnCanceledListener {
+                if (taskHandled.compareAndSet(false, true)) {
+                    resetEmailSignInState()
+                    emailErrorMessage = "Email sign-in was cancelled. Please try again."
+                }
+            }
+    }
+
+    val royalNavy = Color(0xFF0A2B7E)
+    val vibrantOrange = Color(0xFFEF6A1F)
+    val softDividerOrange = Color(0xFFF39652)
+    val examBadgeGradient = remember {
+        Brush.verticalGradient(
             listOf(
-                Color(0xFFFFF3B0),
-                Color(0xFFD4AF37),
-                Color(0xFFF59E0B),
-                Color(0xFFFDE68A),
-                Color(0xFFD4AF37)
+                Color(0xFFFA7A1E),
+                Color(0xFFE7490E),
+                Color(0xFFC82803)
             )
         )
     }
-
-    val googleButtonBorderBrush = remember {
-        Brush.linearGradient(
+    val signInButtonGradient = remember {
+        Brush.verticalGradient(
             listOf(
-                Color(0xFFFDE047),
-                Color(0xFFF59E0B),
-                Color(0xFFD97706),
-                Color(0xFFF59E0B)
+                Color(0xFF15CBBF),
+                Color(0xFF04968F),
+                Color(0xFF006B6C)
             )
         )
     }
@@ -1223,33 +1418,52 @@ fun CandidateGmailLoginContent(
     ) {
         val viewportHeight = maxHeight
         val isCompactHeight = maxHeight < 700.dp
-        val isWideScreen = maxWidth >= 600.dp
-        val horizontalPadding = if (isWideScreen) 24.dp else 14.dp
-        val verticalPadding = if (isCompactHeight) 8.dp else 12.dp
-        val loginCfg = SampleData.getLoginHeaderConfigForApp(appId)
-        val useCustom = loginCfg.useCustomStyling
-        val resolvedFont = remember(loginCfg.fontFamily, useCustom) {
-            if (useCustom) getTopBarFontFamilyByName(loginCfg.fontFamily) else FontFamily.Serif
+        val isTabletOrDesktop = maxWidth >= 600.dp
+        val isDesktop = maxWidth >= 900.dp
+
+        val maxContentWidth = when {
+            isDesktop -> 540.dp
+            isTabletOrDesktop -> 500.dp
+            else -> 460.dp
         }
-        val sectionSpacing = if (useCustom) loginCfg.sectionSpacingDp.coerceIn(4, 22).dp else if (isCompactHeight) 8.dp else 10.dp
+        val horizontalPadding = when {
+            isDesktop -> 32.dp
+            isTabletOrDesktop -> 24.dp
+            else -> 16.dp
+        }
+        val verticalPadding = when {
+            isTabletOrDesktop -> 20.dp
+            isCompactHeight -> 10.dp
+            else -> 14.dp
+        }
+        val sectionGap = when {
+            isTabletOrDesktop -> 14.dp
+            isCompactHeight -> 10.dp
+            else -> 12.dp
+        }
         val carouselHeight = when {
-            isWideScreen -> 264.dp
+            isDesktop -> 300.dp
+            isTabletOrDesktop -> 284.dp
             isCompactHeight -> 212.dp
-            else -> 232.dp
+            else -> 246.dp
         }
-        val cardHorizontalPadding = if (useCustom) loginCfg.cardPaddingHorizontalDp.coerceIn(10, 28).dp else if (isWideScreen) 24.dp else 18.dp
-        val cardVerticalPadding = if (useCustom) loginCfg.cardPaddingVerticalDp.coerceIn(10, 24).dp else if (isCompactHeight) 14.dp else 16.dp
-        val cardItemSpacing = if (isCompactHeight) 9.dp else 11.dp
-        val resolvedBtnCorner = if (useCustom) loginCfg.buttonCornerRadiusDp.coerceIn(8, 32).dp else 50.dp
-        val resolvedBtnBorderWidth = if (useCustom) loginCfg.buttonBorderThicknessDp.coerceIn(0, 4).dp else 2.dp
-        val resolvedBtnFontSize = if (useCustom) loginCfg.buttonFontSizeSp.coerceIn(12, 18).sp else 15.sp
+        val titleFontSize = when {
+            isTabletOrDesktop -> 34.sp
+            isCompactHeight -> 27.sp
+            else -> 30.sp
+        }
+        val badgeFontSize = when {
+            isTabletOrDesktop -> 23.sp
+            isCompactHeight -> 19.sp
+            else -> 21.sp
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .testTag("candidate_login_screen"),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
@@ -1262,521 +1476,215 @@ fun CandidateGmailLoginContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 520.dp),
+                        .widthIn(max = maxContentWidth),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(sectionSpacing)
+                    verticalArrangement = Arrangement.spacedBy(sectionGap)
                 ) {
-                    // 1. TOP SLOGAN
-                    AppscTopSlogan(
-                        config = loginCfg,
-                        modifier = Modifier.padding(top = 2.dp, end = 2.dp)
-                    )
-
-                    // 2. HEADER CARD
-                    AppscGroup2HeaderCard(
-                        config = loginCfg
-                    )
-
-                    // 3. HERITAGE IMAGE CAROUSEL
-                    AuthHeritageCarouselSection(
-                        appId = appId,
-                        carouselHeight = carouselHeight,
-                        compactMode = false,
-                        initialPageIndex = 7
-                    )
-
-                    // 4. CANDIDATE LOGIN CARD
-                    Surface(
-                        shape = RoundedCornerShape(if (useCustom) loginCfg.loginCardCornerRadiusDp.coerceIn(10, 32).dp else 26.dp),
-                        color = if (useCustom) parseHexColor(loginCfg.loginCardBgColorHex, LuxuryAuthPalette.ChampagneSurface) else LuxuryAuthPalette.ChampagneSurface,
-                        border = if (useCustom) {
-                            BorderStroke(2.dp, parseHexColor(loginCfg.loginCardBorderColorHex, Color(0xFFD4AF37)))
-                        } else {
-                            BorderStroke(width = 2.2.dp, brush = goldCardBorderBrush)
-                        },
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .wrapContentHeight()
+                    // 1. HEADER: Centered "Learning Academy" (no decorative symbols) + top-right Login Help icon only
+                    Box(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = cardHorizontalPadding, vertical = cardVerticalPadding),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(cardItemSpacing)
+                                .padding(top = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // CANDIDATE LOGIN Pill Badge
+                            Text(
+                                text = stringResource(R.string.login_brand_title),
+                                color = royalNavy,
+                                fontSize = titleFontSize,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 52.dp)
+                                    .testTag("login_brand_title")
+                            )
+
+                            Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 9.dp))
+
+                            // APPSC GROUP-2 Vibrant Orange-Red Pill Badge with White Border
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (useCustom) parseHexColor(loginCfg.loginBadgeBgColorHex, LuxuryAuthPalette.BlushSurface) else LuxuryAuthPalette.BlushSurface,
-                                border = BorderStroke(1.3.dp, LuxuryAuthPalette.BlushBorder)
+                                color = Color.Transparent,
+                                border = BorderStroke(2.2.dp, Color.White),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.testTag("login_exam_badge")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                                Box(
+                                    modifier = Modifier
+                                        .background(examBadgeGradient)
+                                        .padding(
+                                            horizontal = if (isTabletOrDesktop) 36.dp else 30.dp,
+                                            vertical = if (isCompactHeight) 7.dp else 9.dp
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    GoldSparkleClusterIcon(modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = loginCfg.loginBadgeText.ifBlank { "CANDIDATE LOGIN" },
-                                        color = if (useCustom) parseHexColor(loginCfg.loginBadgeTextColorHex, LuxuryAuthPalette.PlumInk) else LuxuryAuthPalette.PlumInk,
-                                        fontSize = 12.sp,
-                                        fontFamily = resolvedFont,
+                                        text = resolvedExamBadgeTitle,
+                                        color = Color.White,
+                                        fontSize = badgeFontSize,
+                                        fontFamily = FontFamily.SansSerif,
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.7.sp
+                                        letterSpacing = 0.8.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    GoldSparkleClusterIcon(modifier = Modifier.size(15.dp))
                                 }
                             }
+                        }
 
-                            // User-friendly inline Google Sign-In error banner with captured error code
-                            LuxuryAuthErrorBanner(
-                                alert = googleAuthError,
-                                onDismiss = onDismissGoogleError
-                            )
-
-                            val resolvedGoogleBgIdle = if (useCustom) {
-                                parseHexColor(loginCfg.googleBtnBgColorHex, LuxuryAuthPalette.PeachSurface)
-                            } else LuxuryAuthPalette.PeachSurface
-                            val googleButtonBg by animateColorAsState(
-                                targetValue = when {
-                                    !isSigningIn -> resolvedGoogleBgIdle
-                                    authLoadingPhase == AuthLoadingPhase.OPENING_PROMPT -> LuxuryAuthPalette.LavenderSurface
-                                    authLoadingPhase == AuthLoadingPhase.VERIFYING -> resolvedGoogleBgIdle
-                                    authLoadingPhase == AuthLoadingPhase.PREPARING_WORKSPACE -> LuxuryAuthPalette.ChampagneSoft
-                                    authLoadingPhase == AuthLoadingPhase.SUCCESS -> LuxuryAuthPalette.SoftTealSurface
-                                    else -> LuxuryAuthPalette.ChampagneSoft
-                                },
-                                animationSpec = tween(220),
-                                label = "googleBtnBg"
-                            )
-                            val googleButtonScale by animateFloatAsState(
-                                targetValue = if (isSigningIn) 0.985f else 1f,
-                                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-                                label = "googleBtnScale"
-                            )
-
-                            // Google Authentication Button (Adapts smoothly across One-Tap & Standard Sign-In phases)
+                        // Login Help Icon ONLY at Top-Right Corner (48dp accessible touch target)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { onSupportClick() }
+                                .testTag("login_help_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Surface(
-                                onClick = {
-                                    if (!isSigningIn) {
-                                        if (isOneTapEnabled) {
-                                            onGoogleLogin()
-                                        } else {
-                                            onStandardGoogleLogin()
-                                        }
-                                    }
-                                },
-                                enabled = !isSigningIn,
-                                shape = RoundedCornerShape(resolvedBtnCorner),
-                                color = googleButtonBg,
-                                border = if (resolvedBtnBorderWidth > 0.dp) {
-                                    if (useCustom) BorderStroke(resolvedBtnBorderWidth, parseHexColor(loginCfg.googleBtnBorderColorHex, Color(0xFFE6C687)))
-                                    else BorderStroke(width = 2.dp, brush = googleButtonBorderBrush)
-                                } else null,
-                                shadowElevation = if (isSigningIn) 2.dp else 4.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(52.dp)
-                                    .graphicsLayer {
-                                        scaleX = googleButtonScale
-                                        scaleY = googleButtonScale
-                                    }
-                                    .testTag(if (isOneTapEnabled) "google_one_tap_button" else "google_sign_in_button")
+                                shape = CircleShape,
+                                color = Color.White,
+                                border = BorderStroke(1.8.dp, vibrantOrange),
+                                shadowElevation = 5.dp,
+                                modifier = Modifier.size(44.dp)
                             ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    LuxurySilkShimmerOverlay(
-                                        active = isSigningIn && authLoadingPhase != AuthLoadingPhase.SUCCESS,
-                                        shimmerColor = LuxuryAuthPalette.ChampagneSurface,
-                                        modifier = Modifier.matchParentSize()
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SupportAgent,
+                                        contentDescription = stringResource(R.string.login_help_content_description),
+                                        tint = royalNavy,
+                                        modifier = Modifier.size(24.dp)
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. LARGER, PROMINENT STUDENT IMAGE CAROUSEL (with nav arrows & centered dots below)
+                    AuthHeritageCarouselSection(
+                        appId = appId,
+                        carouselHeight = carouselHeight,
+                        compactMode = false,
+                        initialPageIndex = 0,
+                        referenceStyle = true
+                    )
+
+                    // 3. CONTINUE WITH GOOGLE BUTTON
+                    val googleButtonScale by animateFloatAsState(
+                        targetValue = if (isSigningIn) 0.985f else 1f,
+                        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+                        label = "googleBtnScale"
+                    )
+
+                    Surface(
+                        onClick = {
+                            if (!anyAuthLoading) {
+                                if (isOneTapEnabled) {
+                                    onGoogleLogin()
+                                } else {
+                                    onStandardGoogleLogin()
+                                }
+                            }
+                        },
+                        enabled = !anyAuthLoading,
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFFFFDF9),
+                        border = BorderStroke(1.8.dp, vibrantOrange),
+                        shadowElevation = if (isSigningIn) 2.dp else 5.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isTabletOrDesktop) 56.dp else 54.dp)
+                            .graphicsLayer {
+                                scaleX = googleButtonScale
+                                scaleY = googleButtonScale
+                            }
+                            .testTag(if (isOneTapEnabled) "google_one_tap_button" else "google_sign_in_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LuxurySilkShimmerOverlay(
+                                active = isSigningIn && authLoadingPhase != AuthLoadingPhase.SUCCESS,
+                                shimmerColor = Color(0xFFFFF4E4),
+                                modifier = Modifier.matchParentSize()
+                            )
+
+                            AnimatedContent(
+                                targetState = Pair(isSigningIn, authLoadingPhase),
+                                transitionSpec = {
+                                    fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                                },
+                                label = "googleButtonLabelTransition"
+                            ) { (loading, phase) ->
+                                if (loading) {
+                                    val activeLabel = when (phase) {
+                                        AuthLoadingPhase.OPENING_PROMPT ->
+                                            if (isOneTapEnabled) "Opening Google One-Tap…" else "Opening Google Picker…"
+                                        AuthLoadingPhase.VERIFYING -> "Verifying with Google…"
+                                        AuthLoadingPhase.PREPARING_WORKSPACE -> "Opening workspace…"
+                                        AuthLoadingPhase.SUCCESS -> "Signed in securely"
+                                        AuthLoadingPhase.IDLE -> "Authenticating with Google..."
+                                    }
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
                                     ) {
-                                        GoogleMultiColorLogo(modifier = Modifier.size(25.dp))
-
-                                        AnimatedContent(
-                                            targetState = Pair(isSigningIn, authLoadingPhase),
-                                            transitionSpec = {
-                                                fadeIn(tween(160)) togetherWith fadeOut(tween(120))
-                                            },
-                                            label = "googleButtonLabelTransition",
-                                            modifier = Modifier.weight(1f)
-                                        ) { (loading, phase) ->
-                                            if (loading) {
-                                                val activeLabel = when (phase) {
-                                                    AuthLoadingPhase.OPENING_PROMPT ->
-                                                        if (isOneTapEnabled) "Opening Google One-Tap…" else "Opening Google Picker…"
-                                                    AuthLoadingPhase.VERIFYING -> "Verifying with Google…"
-                                                    AuthLoadingPhase.PREPARING_WORKSPACE -> "Opening workspace…"
-                                                    AuthLoadingPhase.SUCCESS -> "Signed in securely"
-                                                    AuthLoadingPhase.IDLE -> "Connecting with Google…"
-                                                }
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 6.dp)
-                                                ) {
-                                                    if (phase == AuthLoadingPhase.SUCCESS) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.CheckCircle,
-                                                            contentDescription = "Signed in",
-                                                            tint = LuxuryAuthPalette.DeepTeal,
-                                                            modifier = Modifier
-                                                                .size(20.dp)
-                                                                .testTag("google_login_loading_spinner")
-                                                        )
-                                                    } else {
-                                                        PremiumGoogleSignInProgress(modifier = Modifier.size(20.dp))
-                                                    }
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(
-                                                        text = activeLabel,
-                                                        color = if (phase == AuthLoadingPhase.SUCCESS) {
-                                                            LuxuryAuthPalette.DeepTeal
-                                                        } else {
-                                                            LuxuryAuthPalette.WarmInk
-                                                        },
-                                                        fontSize = 13.5.sp,
-                                                        fontFamily = FontFamily.Serif,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            } else {
-                                                Text(
-                                                    text = if (isOneTapEnabled) {
-                                                        loginCfg.googleOneTapButtonText.ifBlank { "Continue with Google (One Tap)" }
-                                                    } else {
-                                                        loginCfg.googleButtonText.ifBlank { "Continue with Google" }
-                                                    },
-                                                    color = if (useCustom) parseHexColor(loginCfg.googleBtnTextColorHex, LuxuryAuthPalette.WarmInk) else LuxuryAuthPalette.WarmInk,
-                                                    fontSize = resolvedBtnFontSize,
-                                                    fontFamily = resolvedFont,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    textAlign = TextAlign.Center,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 8.dp)
-                                                )
-                                            }
-                                        }
-
-                                        if (isOneTapEnabled) {
-                                            // FAST Pill Badge on Right (Lavender luxury surface)
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = LuxuryAuthPalette.LavenderSurface,
-                                                border = BorderStroke(1.dp, LuxuryAuthPalette.LavenderBorder)
-                                            ) {
-                                                Text(
-                                                    text = "FAST",
-                                                    color = LuxuryAuthPalette.LavenderAccent,
-                                                    fontSize = 10.sp,
-                                                    fontFamily = FontFamily.Serif,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
-                                                )
-                                            }
-                                        } else {
-                                            // Standard Google Sign-In Badge (Soft Teal luxury surface)
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = LuxuryAuthPalette.SoftTealSurface,
-                                                border = BorderStroke(1.dp, LuxuryAuthPalette.SoftTealBorder)
-                                            ) {
-                                                Text(
-                                                    text = "STANDARD",
-                                                    color = LuxuryAuthPalette.DeepTeal,
-                                                    fontSize = 9.sp,
-                                                    fontFamily = FontFamily.Serif,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Minimal, branded inline status strip for One-Tap / Google auth feedback
-                            LuxuryInlineAuthStatusStrip(
-                                phase = authLoadingPhase,
-                                flowType = activeAuthFlow,
-                                appName = appName.ifBlank { "Portal" }
-                            )
-
-                            // OR Divider with Pill
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(1.dp)
-                                        .background(LuxuryAuthPalette.ChampagneBorder)
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = LuxuryAuthPalette.PeachSurface,
-                                    border = BorderStroke(1.dp, LuxuryAuthPalette.ChampagneBorder),
-                                    modifier = Modifier.padding(horizontal = 10.dp)
-                                ) {
-                                    Text(
-                                        text = "OR",
-                                        color = LuxuryAuthPalette.WarmInk,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Serif,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(1.dp)
-                                        .background(Color(0xFFE6C687))
-                                )
-                            }
-
-                            // Login with Email Button
-                            val resolvedEmailBg = if (useCustom) parseHexColor(loginCfg.emailBtnBgColorHex, Color(0xFF6B114D)) else Color(0xFF6B114D)
-                            val resolvedEmailText = if (useCustom) parseHexColor(loginCfg.emailBtnTextColorHex, Color.White) else Color.White
-                            Surface(
-                                onClick = { if (!isSigningIn) onEmailLoginClick() },
-                                enabled = !isSigningIn,
-                                shape = RoundedCornerShape(resolvedBtnCorner),
-                                border = if (useCustom && resolvedBtnBorderWidth > 0.dp) {
-                                    BorderStroke(resolvedBtnBorderWidth, parseHexColor(loginCfg.emailBtnBorderColorHex, Color(0xFF470836)))
-                                } else null,
-                                shadowElevation = if (isSigningIn) 1.dp else 5.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("email_login_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(
-                                            if (useCustom) Modifier.background(resolvedEmailBg)
-                                            else Modifier.background(
-                                                Brush.verticalGradient(
-                                                    listOf(Color(0xFF6B114D), Color(0xFF470836))
-                                                )
+                                        if (phase == AuthLoadingPhase.SUCCESS) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "Signed in",
+                                                tint = Color(0xFF04968F),
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .testTag("google_login_loading_spinner")
                                             )
-                                        )
-                                        .padding(horizontal = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MailOutline,
-                                        contentDescription = "Login with Email",
-                                        tint = resolvedEmailText,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = loginCfg.emailButtonText.ifBlank { "Login with Email" },
-                                        color = resolvedEmailText,
-                                        fontSize = resolvedBtnFontSize,
-                                        fontFamily = resolvedFont,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = resolvedEmailText,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-
-                            // Create New Account (Sign Up) Button
-                            val resolvedCreateBg = if (useCustom) parseHexColor(loginCfg.createAccountBtnBgColorHex, LuxuryAuthPalette.BlushSurface) else LuxuryAuthPalette.BlushSurface
-                            val resolvedCreateText = if (useCustom) parseHexColor(loginCfg.createAccountBtnTextColorHex, Color(0xFF520935)) else Color(0xFF520935)
-                            val resolvedCreateBorder = if (useCustom) parseHexColor(loginCfg.createAccountBtnBorderColorHex, LuxuryAuthPalette.PlumInk) else LuxuryAuthPalette.PlumInk
-                            Surface(
-                                onClick = { if (!isSigningIn) onCreateAccountClick() },
-                                enabled = !isSigningIn,
-                                shape = RoundedCornerShape(resolvedBtnCorner),
-                                color = resolvedCreateBg,
-                                border = if (resolvedBtnBorderWidth > 0.dp) BorderStroke(resolvedBtnBorderWidth, resolvedCreateBorder) else null,
-                                shadowElevation = 1.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("create_account_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PersonAddAlt1,
-                                        contentDescription = "Create New Account",
-                                        tint = resolvedCreateText,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Text(
-                                        text = loginCfg.createAccountButtonText.ifBlank { "Create New Account (Sign Up)" },
-                                        color = resolvedCreateText,
-                                        fontSize = resolvedBtnFontSize,
-                                        fontFamily = resolvedFont,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = resolvedCreateText,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-
-                            // Forgot Password? Link with Lock Icon (48dp accessible touch target)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable(enabled = !isSigningIn) { onForgotPasswordClick() }
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 16.dp)
-                                    .testTag("forgot_password_link")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = resolvedCreateText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = loginCfg.forgotPasswordText.ifBlank { "Forgot Password?" },
-                                    color = resolvedCreateText,
-                                    fontSize = 14.sp,
-                                    fontFamily = resolvedFont,
-                                    fontWeight = FontWeight.Bold,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            }
-
-                            // Feature Information Strip Pill (Soft Teal luxury surface)
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = LuxuryAuthPalette.SoftTealSurface,
-                                border = BorderStroke(1.dp, LuxuryAuthPalette.SoftTealBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    // Instant Access
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = Color(0xFF16A34A),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        } else {
+                                            PremiumGoogleSignInProgress(modifier = Modifier.size(20.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
                                         Text(
-                                            text = "Instant Access",
-                                            fontSize = 10.5.sp,
-                                            fontFamily = FontFamily.Serif,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF0F172A),
+                                            text = activeLabel,
+                                            color = if (phase == AuthLoadingPhase.SUCCESS) Color(0xFF04968F) else royalNavy,
+                                            fontSize = 15.sp,
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp)
-                                            .width(1.dp)
-                                            .height(16.dp)
-                                            .background(Color(0xFFE6C687))
-                                    )
-
-                                    // Sync Across Devices
+                                } else {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Sync,
-                                            contentDescription = null,
-                                            tint = Color(0xFF520935),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Sync Across Devices",
-                                            fontSize = 10.5.sp,
-                                            fontFamily = FontFamily.Serif,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF0F172A),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    Box(
+                                        horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier
-                                            .padding(horizontal = 4.dp)
-                                            .width(1.dp)
-                                            .height(16.dp)
-                                            .background(Color(0xFFE6C687))
-                                    )
-
-                                    // Secure & Reliable
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f, fill = false)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp)
                                     ) {
-                                        GoldShieldBadgeIcon(modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        GoogleMultiColorLogo(modifier = Modifier.size(26.dp))
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .width(1.2.dp)
+                                                .height(24.dp)
+                                                .background(softDividerOrange)
+                                        )
+                                        Spacer(modifier = Modifier.width(14.dp))
                                         Text(
-                                            text = "Secure & Reliable",
-                                            fontSize = 10.5.sp,
-                                            fontFamily = FontFamily.Serif,
+                                            text = stringResource(R.string.login_continue_with_google),
+                                            color = royalNavy,
+                                            fontSize = 17.sp,
+                                            fontFamily = FontFamily.SansSerif,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF0F172A),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1786,41 +1694,488 @@ fun CandidateGmailLoginContent(
                         }
                     }
 
-                    // 5. LOGIN & ACCOUNT HELP BUTTON (Lavender luxury surface)
-                    Surface(
-                        onClick = onSupportClick,
-                        shape = RoundedCornerShape(50),
-                        color = LuxuryAuthPalette.LavenderSurface,
-                        border = BorderStroke(1.5.dp, LuxuryAuthPalette.LavenderBorder),
-                        shadowElevation = 4.dp,
+                    // Inline Google Auth error banner (only visible when an error occurs)
+                    LuxuryAuthErrorBanner(
+                        alert = googleAuthError,
+                        onDismiss = onDismissGoogleError
+                    )
+
+                    // 4. CENTERED "or" SEPARATOR WITH TAPERED ORANGE LINES
+                    Row(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .wrapContentWidth()
-                            .testTag("login_help_button")
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                            .testTag("login_or_separator"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, Color(0xFFF06A1A))
+                                    )
+                                )
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White,
+                            shadowElevation = 3.dp,
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .size(34.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Help,
-                                contentDescription = "Login & Account Help",
-                                tint = Color(0xFF520935),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = loginCfg.helpButtonText.ifBlank { "Login & Account Help" },
-                                color = Color(0xFF0F172A),
-                                fontSize = 14.sp,
-                                fontFamily = resolvedFont,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(R.string.login_or_separator),
+                                    color = royalNavy,
+                                    fontSize = 14.5.sp,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFFF06A1A), Color.Transparent)
+                                    )
+                                )
+                        )
+                    }
+
+                    // 5. SOFT CREAM EMAIL & PASSWORD SIGN-IN CARD
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = Color(0xFFFFF8EE).copy(alpha = 0.94f),
+                        border = BorderStroke(1.6.dp, Color.White.copy(alpha = 0.92f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_email_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = if (isTabletOrDesktop) 22.dp else 16.dp,
+                                    vertical = if (isCompactHeight) 14.dp else 18.dp
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 10.dp else 12.dp)
+                        ) {
+                            // EMAIL ADDRESS INPUT (Strictly Email Address — NO mobile number login)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White,
+                                border = BorderStroke(
+                                    width = if (emailFieldFocused) 1.6.dp else 1.2.dp,
+                                    color = if (emailFieldFocused) vibrantOrange else Color(0xFFE7D7C4)
+                                ),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MailOutline,
+                                        contentDescription = stringResource(R.string.login_email_placeholder),
+                                        tint = Color(0xFFEF5B14),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.2.dp)
+                                            .height(24.dp)
+                                            .background(softDividerOrange)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (email.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.login_email_placeholder),
+                                                color = Color(0xFF7B736A),
+                                                fontSize = 15.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = email,
+                                            onValueChange = { updated ->
+                                                email = updated
+                                                onEmailChanged(updated)
+                                                emailErrorMessage = null
+                                            },
+                                            enabled = !anyAuthLoading,
+                                            singleLine = true,
+                                            textStyle = TextStyle(
+                                                color = Color(0xFF1E293B),
+                                                fontSize = 15.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.Medium
+                                            ),
+                                            cursorBrush = SolidColor(vibrantOrange),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Email,
+                                                imeAction = ImeAction.Next
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onFocusChanged { emailFieldFocused = it.isFocused }
+                                                .testTag("login_email_input")
+                                        )
+                                    }
+                                }
+                            }
+
+                            // PASSWORD INPUT WITH SHOW/HIDE TOGGLE
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White,
+                                border = BorderStroke(
+                                    width = if (passwordFieldFocused) 1.6.dp else 1.2.dp,
+                                    color = if (passwordFieldFocused) vibrantOrange else Color(0xFFE7D7C4)
+                                ),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = 16.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = stringResource(R.string.login_password_placeholder),
+                                        tint = Color(0xFFEF5B14),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.2.dp)
+                                            .height(24.dp)
+                                            .background(softDividerOrange)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (password.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.login_password_placeholder),
+                                                color = Color(0xFF7B736A),
+                                                fontSize = 15.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = password,
+                                            onValueChange = { updated ->
+                                                password = updated
+                                                emailErrorMessage = null
+                                            },
+                                            enabled = !anyAuthLoading,
+                                            singleLine = true,
+                                            visualTransformation = if (showPassword) {
+                                                VisualTransformation.None
+                                            } else {
+                                                PasswordVisualTransformation()
+                                            },
+                                            textStyle = TextStyle(
+                                                color = Color(0xFF1E293B),
+                                                fontSize = 15.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.Medium
+                                            ),
+                                            cursorBrush = SolidColor(vibrantOrange),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Password,
+                                                imeAction = ImeAction.Done
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onDone = { performInlineEmailSignIn() }
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onFocusChanged { passwordFieldFocused = it.isFocused }
+                                                .testTag("login_password_input")
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showPassword = !showPassword },
+                                        enabled = !anyAuthLoading,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("login_password_visibility_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (showPassword) {
+                                                Icons.Outlined.VisibilityOff
+                                            } else {
+                                                Icons.Outlined.Visibility
+                                            },
+                                            contentDescription = if (showPassword) {
+                                                stringResource(R.string.login_hide_password_cd)
+                                            } else {
+                                                stringResource(R.string.login_show_password_cd)
+                                            },
+                                            tint = Color(0xFF5B6472),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Inline Email Sign-In Error Message (if validation or Firebase Auth fails)
+                            if (!emailErrorMessage.isNullOrBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFFEF2F2),
+                                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_email_error_banner")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = Color(0xFFB91C1C),
+                                                modifier = Modifier
+                                                    .padding(top = 1.dp)
+                                                    .size(16.dp)
+                                            )
+                                            Text(
+                                                text = emailErrorMessage.orEmpty(),
+                                                color = Color(0xFF991B1B),
+                                                fontSize = 12.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.SemiBold,
+                                                lineHeight = 17.sp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (emailActionableAlert?.showGoogleSignInAction == true) {
+                                            TextButton(
+                                                onClick = {
+                                                    emailErrorMessage = null
+                                                    emailActionableAlert = null
+                                                    onStandardGoogleLogin()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.align(Alignment.End)
+                                            ) {
+                                                Text(
+                                                    text = "Use Google Sign-In instead",
+                                                    color = royalNavy,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PROMINENT TEAL-TURQUOISE GRADIENT "Sign In" BUTTON
+                            Surface(
+                                onClick = { performInlineEmailSignIn() },
+                                enabled = !anyAuthLoading,
+                                shape = RoundedCornerShape(50),
+                                color = Color.Transparent,
+                                border = BorderStroke(2.dp, Color.White),
+                                shadowElevation = if (isEmailSigningIn) 2.dp else 6.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (isTabletOrDesktop) 56.dp else 54.dp)
+                                    .testTag("email_login_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(signInButtonGradient),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isEmailSigningIn) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = Color.White,
+                                                strokeWidth = 2.2.dp,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .testTag("email_login_loading_spinner")
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = stringResource(R.string.login_signing_in_label),
+                                                color = Color.White,
+                                                fontSize = 16.5.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.Login,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = stringResource(R.string.login_sign_in_button),
+                                                color = Color.White,
+                                                fontSize = 18.sp,
+                                                fontFamily = FontFamily.SansSerif,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.3.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // BOTTOM-RIGHT ALIGNED SMALL LINKS: Create an Account | Forgot Password?
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !anyAuthLoading) {
+                                            onEmailChanged(email.trim())
+                                            onCreateAccountClick()
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 6.dp)
+                                        .testTag("create_account_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PersonAddAlt,
+                                        contentDescription = null,
+                                        tint = royalNavy,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = stringResource(R.string.login_create_account_link),
+                                        color = royalNavy,
+                                        fontSize = 12.5.sp,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .width(1.2.dp)
+                                        .height(14.dp)
+                                        .background(vibrantOrange)
+                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !anyAuthLoading) {
+                                            onEmailChanged(email.trim())
+                                            onForgotPasswordClick()
+                                        }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 6.dp)
+                                        .testTag("forgot_password_link")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = null,
+                                        tint = royalNavy,
+                                        modifier = Modifier.size(14.5.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = stringResource(R.string.login_forgot_password_link),
+                                        color = royalNavy,
+                                        fontSize = 12.5.sp,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+
+        emailActionableAlert?.let { alert ->
+            AuthActionableAlertDialog(
+                alert = alert,
+                onDismiss = { emailActionableAlert = null },
+                onSignInWithGoogle = { prefillEmail ->
+                    onEmailChanged(prefillEmail)
+                    emailActionableAlert = null
+                    emailErrorMessage = null
+                    onStandardGoogleLogin()
+                },
+                onResetPassword = { prefillEmail ->
+                    onEmailChanged(prefillEmail)
+                    emailActionableAlert = null
+                    emailErrorMessage = null
+                    onForgotPasswordClick()
+                }
+            )
         }
     }
 }

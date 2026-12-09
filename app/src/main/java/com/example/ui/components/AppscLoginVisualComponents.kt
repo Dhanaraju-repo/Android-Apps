@@ -901,7 +901,8 @@ fun AuthHeritageCarouselSection(
     modifier: Modifier = Modifier,
     carouselHeight: Dp = 216.dp,
     compactMode: Boolean = false,
-    initialPageIndex: Int = 7
+    initialPageIndex: Int = 7,
+    referenceStyle: Boolean = false
 ) {
     val context = LocalContext.current
     val culturalRepo = remember(appId) { CulturalCarouselRepository.getInstance(context, appId) }
@@ -937,7 +938,8 @@ fun AuthHeritageCarouselSection(
         modifier = modifier,
         height = carouselHeight,
         compactMode = compactMode,
-        initialPageIndex = initialPageIndex
+        initialPageIndex = initialPageIndex,
+        referenceStyle = referenceStyle
     )
 }
 

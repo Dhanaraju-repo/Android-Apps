@@ -339,8 +339,17 @@ object BillingPaymentManager {
 
         if (activity != null) {
             try {
+                val resolvedKeyId = serverKeyId?.trim()?.takeIf { it.isNotBlank() }
+                    ?: razorpayKeyId.trim()
+                if (resolvedKeyId.isBlank()) {
+                    val msg = "Razorpay Key ID is not configured. Please contact support."
+                    Log.e(TAG, "Cannot launch Razorpay Checkout: RAZORPAY_KEY_ID is empty.")
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    onStatusChange?.invoke(PaymentCheckoutStatus.Failed(msg))
+                    return
+                }
                 val checkout = Checkout()
-                checkout.setKeyID(serverKeyId ?: razorpayKeyId)
+                checkout.setKeyID(resolvedKeyId)
 
                 val options = JSONObject().apply {
                     put("name", merchantName)

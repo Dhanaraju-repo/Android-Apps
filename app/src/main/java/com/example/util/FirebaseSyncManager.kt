@@ -68,7 +68,7 @@ import java.util.concurrent.ConcurrentHashMap
 object FirebaseSyncManager {
     private const val TAG = "FirebaseSyncManager"
 
-    const val ADMIN_EMAIL: String = "sobhadhanaraju0@gmail.com"
+    const val ADMIN_EMAIL: String = "sobhadhanaraju2@gmail.com"
     const val FIRESTORE_DATABASE_ID: String = "(default)"
 
     val masterSyncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

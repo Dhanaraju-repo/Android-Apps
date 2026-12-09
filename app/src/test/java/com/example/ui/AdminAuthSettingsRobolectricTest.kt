@@ -48,7 +48,7 @@ class AdminAuthSettingsRobolectricTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = "andhra-pradesh-appsc-group-2-en"
         )
@@ -189,10 +189,9 @@ class AdminAuthSettingsRobolectricTest {
         composeTestRule.onNodeWithText("Access all syllabus, tests & subscriptions with your account").assertDoesNotExist()
         composeTestRule.onNodeWithText("Sign in with Google").assertDoesNotExist()
 
-        // Button should display "Continue with Google" with STANDARD badge and google_sign_in_button testTag
+        // Button should display clean "Continue with Google" with google_sign_in_button testTag
         composeTestRule.onNodeWithTag("google_sign_in_button").assertExists()
         composeTestRule.onNodeWithText("Continue with Google").assertExists()
-        composeTestRule.onNodeWithText("STANDARD").assertExists()
 
         composeTestRule.onNodeWithTag("google_one_tap_button").assertDoesNotExist()
 
@@ -232,10 +231,9 @@ class AdminAuthSettingsRobolectricTest {
         composeTestRule.onNodeWithText("Access all syllabus, tests & subscriptions with your account").assertDoesNotExist()
         composeTestRule.onNodeWithText("Sign in with Google").assertDoesNotExist()
 
-        // Primary button should display One Tap button with FAST pill badge
+        // Primary button should display clean "Continue with Google" wired to One Tap
         composeTestRule.onNodeWithTag("google_one_tap_button").assertExists()
-        composeTestRule.onNodeWithText("Continue with Google (One Tap)").assertExists()
-        composeTestRule.onNodeWithText("FAST").assertExists()
+        composeTestRule.onNodeWithText("Continue with Google").assertExists()
 
         // Duplicate secondary Google pill is removed while One Tap is active
         composeTestRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()

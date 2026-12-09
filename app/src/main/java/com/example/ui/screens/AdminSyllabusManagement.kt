@@ -3352,6 +3352,11 @@ private fun AdminImageThumbnailSelector(
                             appId = appId
                         )
                         onImageUrlChange(persistedUri)
+                        Toast.makeText(
+                            context,
+                            "Image uploaded successfully",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } catch (e: Exception) {
                         Toast.makeText(
                             context,

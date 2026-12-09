@@ -73,8 +73,7 @@ object AdminSessionManager {
     val ADMIN_ONLY_TABS: Set<Int> = setOf(15, 16, 17, 21)
 
     val ALLOWED_ADMIN_EMAILS = listOf(
-        "sobhadhanaraju1@gmail.com",
-        "sobhadhanaraju0@gmail.com"
+        "sobhadhanaraju2@gmail.com"
     )
 
     val ALLOWED_ADMIN_PHONES = listOf(

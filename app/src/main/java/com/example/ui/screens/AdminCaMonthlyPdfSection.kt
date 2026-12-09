@@ -251,7 +251,7 @@ fun AdminCaMonthlyPdfSection() {
                                 enabled = !isUploading,
                                 onClick = {
                                     activeUploadEdition = ed.copy(pdfTitle = localPdfTitle.trim())
-                                    pdfPicker.launch(arrayOf("application/pdf"))
+                                    pdfPicker.launch(arrayOf("application/pdf", "application/octet-stream"))
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBE185D)),
                                 modifier = Modifier.weight(1f)

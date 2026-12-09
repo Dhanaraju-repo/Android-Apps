@@ -121,7 +121,7 @@ object AdminContentLifecycleService {
             }
 
     private suspend fun requireAuthorizedScope(appId: String): Pair<String, String> {
-        val cleanAppId = cleanId(appId, "appId")
+        val cleanAppId = TenantAuthManager.normalizeInternalAppId(cleanId(appId, "appId"))
         val appContext = resolveAppContext()
         val authResult = AdminFirebaseAuthManager.requireAuthorizedCloudAdmin(
             context = appContext,
@@ -846,7 +846,7 @@ object AdminContentLifecycleService {
             throw IllegalArgumentException("action must be UPSERT or DELETE.")
         }
         val normalizedTargets = targetAppIds
-            .map { cleanId(it, "targetAppId") }
+            .map { TenantAuthManager.normalizeInternalAppId(cleanId(it, "targetAppId")) }
             .filter { !it.equals("ALL", ignoreCase = true) }
             .distinct()
         if (normalizedTargets.isEmpty() || normalizedTargets.size > 100) {

@@ -18,4 +18,17 @@
     <string name="profile_picture_reset_default">Reset to Admin Default</string>
     <string name="profile_picture_uploading">Uploading picture…</string>
     <string name="admin_default_profile_title">Default User Profile Picture</string>
+    <string name="login_brand_title">Learning Academy</string>
+    <string name="login_exam_badge_default">APPSC GROUP-2</string>
+    <string name="login_help_content_description">Login Help</string>
+    <string name="login_continue_with_google">Continue with Google</string>
+    <string name="login_or_separator">or</string>
+    <string name="login_email_placeholder">Email Address</string>
+    <string name="login_password_placeholder">Password</string>
+    <string name="login_sign_in_button">Sign In</string>
+    <string name="login_signing_in_label">Signing In…</string>
+    <string name="login_create_account_link">Create an Account</string>
+    <string name="login_forgot_password_link">Forgot Password?</string>
+    <string name="login_show_password_cd">Show password</string>
+    <string name="login_hide_password_cd">Hide password</string>
 </resources>

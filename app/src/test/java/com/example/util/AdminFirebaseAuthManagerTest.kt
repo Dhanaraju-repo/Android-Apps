@@ -18,19 +18,19 @@ class AdminFirebaseAuthManagerTest {
     fun `Google admin identity requires a verified allowlisted email and normalizes it`() {
         assertTrue(
             AdminFirebaseAuthManager.isAuthorizedGoogleAdminIdentity(
-                email = "  SOBHADHANARAJU1@GMAIL.COM ",
-                emailVerified = true
-            )
-        )
-        assertTrue(
-            AdminFirebaseAuthManager.isAuthorizedGoogleAdminIdentity(
-                email = "sobhadhanaraju0@gmail.com",
+                email = "  SOBHADHANARAJU2@GMAIL.COM ",
                 emailVerified = true
             )
         )
         assertFalse(
             AdminFirebaseAuthManager.isAuthorizedGoogleAdminIdentity(
-                email = "sobhadhanaraju0@gmail.com",
+                email = "sobhadhanaraju1@gmail.com",
+                emailVerified = true
+            )
+        )
+        assertFalse(
+            AdminFirebaseAuthManager.isAuthorizedGoogleAdminIdentity(
+                email = "sobhadhanaraju2@gmail.com",
                 emailVerified = false
             )
         )
@@ -94,7 +94,7 @@ class AdminFirebaseAuthManagerTest {
     fun `evaluateTokenIdentity accepts matching tenant identity without requiring Cloud Function custom claims`() {
         val result = AdminFirebaseAuthManager.evaluateTokenIdentity(
             uid = "uid_single_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             userTenantId = "tn-andhra-pradesh-appsc-group-2-en",
             claims = mapOf(
                 "firebase" to mapOf("tenant" to "tn-andhra-pradesh-appsc-group-2-en")
@@ -113,9 +113,9 @@ class AdminFirebaseAuthManagerTest {
     fun `evaluateTokenIdentity permits primary single-admin tenant cross-app access only when enabled`() {
         val crossAppAllowed = AdminFirebaseAuthManager.evaluateTokenIdentity(
             uid = "uid_single_admin",
-            email = "sobhadhanaraju1@gmail.com",
-            userTenantId = "tn-andhra-pradesh-appsc-group-2-en",
-            claims = mapOf("firebase" to mapOf("tenant" to "tn-andhra-pradesh-appsc-group-2-en")),
+            email = "sobhadhanaraju2@gmail.com",
+            userTenantId = com.example.model.TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID,
+            claims = mapOf("firebase" to mapOf("tenant" to com.example.model.TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID)),
             expectedAppId = "andhra-pradesh-ap-dsc-en",
             expectedTenantId = "tn-andhra-pradesh-ap-dsc-en",
             allowSingleAdminCrossApp = true
@@ -140,7 +140,7 @@ class AdminFirebaseAuthManagerTest {
         val now = 1_800_000_000_000L
         val result = AdminFirebaseAuthManager.evaluateTokenIdentity(
             uid = "uid_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             userTenantId = "tn-andhra-pradesh-appsc-group-2-en",
             claims = mapOf("firebase" to mapOf("tenant" to "tn-andhra-pradesh-appsc-group-2-en")),
             expectedAppId = "andhra-pradesh-appsc-group-2-en",
@@ -175,7 +175,7 @@ class AdminFirebaseAuthManagerTest {
         val unavailable = AdminFirebaseAuthManager.classifyProtectedVerificationFailure(
             throwable = unavailableEx,
             uid = "uid_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             tenantId = "tn-andhra-pradesh-appsc-group-2-en"
         )
         assertTrue(unavailable is AdminAuthVerificationResult.ConnectivityError)
@@ -188,7 +188,7 @@ class AdminFirebaseAuthManagerTest {
         val timeout = AdminFirebaseAuthManager.classifyProtectedVerificationFailure(
             throwable = deadlineEx,
             uid = "uid_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             tenantId = "tn-andhra-pradesh-appsc-group-2-en"
         )
         assertTrue(timeout is AdminAuthVerificationResult.ConnectivityError)
@@ -197,7 +197,7 @@ class AdminFirebaseAuthManagerTest {
         val ioResult = AdminFirebaseAuthManager.classifyProtectedVerificationFailure(
             throwable = IOException("No network"),
             uid = "uid_admin",
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             tenantId = "tn-andhra-pradesh-appsc-group-2-en"
         )
         assertTrue(ioResult is AdminAuthVerificationResult.ConnectivityError)
@@ -233,16 +233,22 @@ class AdminFirebaseAuthManagerTest {
             requestedAppId = "telangana-tg-dsc-te",
             actualProjectId = projectId
         )
-        assertEquals("andhra-pradesh-appsc-group-2-en", resolvedCrossProject.internalAppTenantId)
-        assertEquals("tn-andhra-pradesh-appsc-group-2-en", resolvedCrossProject.firebaseAuthTenantId)
+        assertEquals(
+            com.example.model.TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID,
+            resolvedCrossProject.internalAppTenantId
+        )
+        assertEquals(
+            com.example.model.TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID,
+            resolvedCrossProject.firebaseAuthTenantId
+        )
         assertEquals(projectId, resolvedCrossProject.firebaseProjectId)
 
         val resolvedSameProjectProvisioned = AdminFirebaseAuthManager.resolveAdminAuthBinding(
             requestedAppId = "andhra-pradesh-ap-dsc-en",
             actualProjectId = projectId
         )
-        assertEquals("andhra-pradesh-ap-dsc-en", resolvedSameProjectProvisioned.internalAppTenantId)
-        assertEquals("tn-andhra-pradesh-ap-dsc-en", resolvedSameProjectProvisioned.firebaseAuthTenantId)
+        assertEquals("andhra-pradesh-ap-dsc", resolvedSameProjectProvisioned.internalAppTenantId)
+        assertEquals("tn-andhra-pradesh-ap-dsc", resolvedSameProjectProvisioned.firebaseAuthTenantId)
     }
 
     @Test

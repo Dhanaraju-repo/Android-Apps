@@ -13,12 +13,16 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 sealed class AdminAuthVerificationResult {
@@ -114,8 +118,139 @@ object AdminFirebaseAuthManager {
     private const val TAG = "AdminFirebaseAuth"
     private const val AUTH_OPERATION_TIMEOUT_MS = 20_000L
     private const val FIRESTORE_CONFIG_TIMEOUT_MS = 4_000L
+    private const val VERIFIED_SESSION_CACHE_TTL_MS = 60_000L
+
+    private data class VerifiedAdminSessionCacheEntry(
+        val uid: String,
+        val email: String,
+        val tenantId: String,
+        val authAppId: String,
+        val tokenExpiryMillis: Long,
+        val verifiedAtMs: Long
+    )
 
     private val authFlowInProgress = AtomicBoolean(false)
+    private val restoreCoalesceLock = Any()
+    private val restoreMutex = Mutex()
+
+    @Volatile
+    private var verifiedSessionCache: VerifiedAdminSessionCacheEntry? = null
+
+    @Volatile
+    private var inFlightRestoreKey: String? = null
+
+    @Volatile
+    private var inFlightRestoreDeferred: CompletableDeferred<AdminAuthVerificationResult>? = null
+
+    /**
+     * Clears the in-memory verified Admin session cache (called on explicit logout, remote revocation,
+     * unauthorized account detection, or test resets).
+     */
+    fun invalidateVerifiedSessionCache(reason: String = "") {
+        verifiedSessionCache = null
+        if (reason.isNotBlank()) {
+            try {
+                Log.d(TAG, "Invalidated verified Admin session cache ($reason)")
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun cacheVerifiedAdminSession(
+        uid: String,
+        email: String,
+        tenantId: String,
+        authAppId: String,
+        tokenExpiryMillis: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (uid.isBlank() || tenantId.isBlank() || authAppId.isBlank()) return
+        verifiedSessionCache = VerifiedAdminSessionCacheEntry(
+            uid = uid.trim(),
+            email = email.trim().lowercase(),
+            tenantId = tenantId.trim(),
+            authAppId = TenantAuthManager.normalizeInternalAppId(authAppId),
+            tokenExpiryMillis = tokenExpiryMillis,
+            verifiedAtMs = nowMs
+        )
+    }
+
+    private fun getValidCachedAdminSession(
+        appContext: Context,
+        expectedUid: String,
+        expectedTenantId: String?,
+        expectedAuthAppId: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): VerifiedAdminSessionCacheEntry? {
+        val entry = verifiedSessionCache ?: return null
+        val normalizedAuthApp = TenantAuthManager.normalizeInternalAppId(expectedAuthAppId)
+        val withinCacheTtl = (nowMs - entry.verifiedAtMs) in 0L until VERIFIED_SESSION_CACHE_TTL_MS
+        val tokenNotImminentExpiry = entry.tokenExpiryMillis <= 0L || (nowMs + 60_000L) < entry.tokenExpiryMillis
+        val matchesUid = entry.uid == expectedUid.trim()
+        val matchesTenant = expectedTenantId.isNullOrBlank() || entry.tenantId == expectedTenantId.trim()
+        val matchesAuthApp = entry.authAppId == normalizedAuthApp
+        if (withinCacheTtl &&
+            tokenNotImminentExpiry &&
+            matchesUid &&
+            matchesTenant &&
+            matchesAuthApp &&
+            AdminSessionManager.isAdminLoggedIn(appContext, nowMs)
+        ) {
+            return entry
+        }
+        return null
+    }
+
+    /**
+     * Strict server-backed check determining whether [user] is the currently authenticated,
+     * unexpired, allowlisted Single-Admin user bound to the primary Identity Platform Admin tenant.
+     *
+     * Used across navigation transitions (e.g., Admin Panel -> Home or switching exam apps) so
+     * student per-app tenant enforcement never accidentally signs out the verified Admin session.
+     * Never grants access based on frontend state alone; requires live non-anonymous FirebaseUser
+     * UID, allowlisted Admin email, verified local Admin session, and exact Admin tenantId.
+     */
+    fun isActiveVerifiedSingleAdminUser(
+        context: Context,
+        user: FirebaseUser?
+    ): Boolean {
+        if (user == null || user.isAnonymous) return false
+        val appContext = context.applicationContext ?: context
+        if (!AdminSessionManager.hasActiveVerifiedAdminSession(appContext, user.uid)) return false
+        val normalizedEmail = user.email?.trim()?.lowercase().orEmpty()
+        if (normalizedEmail.isBlank() || normalizedEmail !in AdminSessionManager.ALLOWED_ADMIN_EMAILS) return false
+        val actualTenant = user.tenantId?.trim().orEmpty()
+        if (actualTenant.isBlank()) return false
+        val sessionAppId = AdminSessionManager.getSessionAppId(appContext)
+            .ifBlank { TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID }
+        val expectedAdminTenant = try {
+            resolveAdminAuthBinding(sessionAppId, null, appContext).firebaseAuthTenantId
+        } catch (_: Throwable) {
+            TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID
+        }
+        return actualTenant == expectedAdminTenant ||
+            actualTenant == TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID
+    }
+
+    internal fun isTransientConnectivityFailure(error: Throwable?): Boolean {
+        if (error == null) return false
+        if (error is TimeoutCancellationException || error is IOException) return true
+        val firestoreErr = AdminAuthStateRepository.extractFirestoreException(error)
+        if (firestoreErr != null) {
+            return firestoreErr.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                firestoreErr.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ||
+                firestoreErr.code == FirebaseFirestoreException.Code.ABORTED ||
+                firestoreErr.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED
+        }
+        val msg = error.message.orEmpty().lowercase()
+        val isConnectivityMsg = msg.contains("network") ||
+            msg.contains("timed out") ||
+            msg.contains("timeout") ||
+            msg.contains("unavailable") ||
+            msg.contains("offline") ||
+            msg.contains("unable to resolve host") ||
+            msg.contains("failed to connect")
+        return isConnectivityMsg && error !is SecurityException
+    }
 
     /**
      * Deterministic test hooks so unit/Robolectric tests can exercise protected Firestore
@@ -408,6 +543,14 @@ object AdminFirebaseAuthManager {
             appId = homeAppId,
             tokenExpiryMillis = result.tokenExpiryMillis
         )
+        cacheVerifiedAdminSession(
+            uid = result.uid,
+            email = resolvedEmail,
+            tenantId = result.tenantId,
+            authAppId = homeAppId,
+            tokenExpiryMillis = result.tokenExpiryMillis,
+            nowMs = nowMs
+        )
         val identity = TenantAccountIdentity(
             firebaseProjectId = authBinding.firebaseProjectId,
             firebaseAuthTenantId = result.tenantId,
@@ -582,6 +725,21 @@ object AdminFirebaseAuthManager {
             return@withContext AdminAuthVerificationResult.Error(
                 message = "Please enter a valid admin email address.",
                 errorCode = "ERROR_INVALID_EMAIL"
+            )
+        }
+        val normalizedLowerEmail = normalizedEmail.lowercase()
+        if (normalizedLowerEmail !in AdminSessionManager.ALLOWED_ADMIN_EMAILS) {
+            AdminAuthDebugLogger.logStep(
+                stage = AdminAuthStage.INPUT_VALIDATION,
+                status = AdminAuthStepStatus.FAILURE,
+                summary = "Admin email is not in authorized admin allowlist",
+                errorCode = "ERROR_UNAUTHORIZED_ADMIN_EMAIL",
+                details = mapOf("email" to AdminAuthDebugLogger.maskEmail(normalizedEmail)),
+                context = appContext
+            )
+            return@withContext AdminAuthVerificationResult.UnauthorizedAccount(
+                email = normalizedEmail,
+                reason = "Access denied. Only ${AdminSessionManager.ALLOWED_ADMIN_EMAILS.first()} is authorized to access the Admin Panel."
             )
         }
         AdminAuthDebugLogger.logStep(
@@ -1256,16 +1414,22 @@ object AdminFirebaseAuthManager {
      * BOTH Firebase Authentication identity AND protected Firestore auth state
      * (`/apps/{authAppId}/admin_auth_sessions/{uid}` read via `Source.SERVER`).
      *
+     * Deduplicates concurrent calls and reuses recently verified session state within
+     * [VERIFIED_SESSION_CACHE_TTL_MS] to prevent repeated `SESSION_RESTORE` and
+     * `ID_TOKEN_CLAIM_FETCH` loops on navigation, recomposition, or app switching.
+     *
      * Fails closed on expiration, UID mismatch, revocation, or `PERMISSION_DENIED`.
      * Preserves local session flags cleanly if `ConnectivityError` is returned offline.
      */
     suspend fun restoreAndValidatePersistedAdminSession(
         context: Context,
-        appId: String = SampleData.currentActiveAppId.value
+        appId: String = SampleData.currentActiveAppId.value,
+        forceRefresh: Boolean = false
     ): AdminAuthVerificationResult = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val rawSessionAppId = AdminSessionManager.getSessionAppId(appContext).ifBlank { appId }
         if (!AdminSessionManager.isAdminLoggedIn(appContext)) {
+            invalidateVerifiedSessionCache("local session not active")
             return@withContext AdminAuthVerificationResult.SessionExpired(
                 "No active Admin session found or session has expired."
             )
@@ -1278,6 +1442,7 @@ object AdminFirebaseAuthManager {
         }
         val expectedUid = AdminSessionManager.getVerifiedFirebaseUid(appContext)
         if (currentUser == null || currentUser.isAnonymous || (expectedUid.isNotBlank() && currentUser.uid != expectedUid)) {
+            invalidateVerifiedSessionCache("FirebaseAuth UID mismatch or signed out")
             AdminSessionManager.setAdminLoggedIn(appContext, false)
             AdminAuthDebugLogger.logStep(
                 stage = AdminAuthStage.SESSION_RESTORE,
@@ -1298,78 +1463,193 @@ object AdminFirebaseAuthManager {
         val actualProjectId = try { FirebaseSyncManager.auth.app.options.projectId } catch (_: Exception) { null }
         val authBinding = resolveAdminAuthBinding(rawSessionAppId, actualProjectId, appContext)
         val authAppId = authBinding.internalAppTenantId
-
-        var verification = verifyAdminIdentity(
-            context = appContext,
-            appId = appId,
-            forceRefresh = false,
-            signOutOnFailure = false,
-            allowSingleAdminCrossApp = true,
-            enforceSessionTtl = true
-        )
-        if (verification is AdminAuthVerificationResult.SessionExpired) {
-            verification = verifyAdminIdentity(
-                context = appContext,
-                appId = appId,
-                forceRefresh = true,
-                signOutOnFailure = false,
-                allowSingleAdminCrossApp = true,
-                enforceSessionTtl = true
-            )
-        }
-        if (verification !is AdminAuthVerificationResult.Authorized) {
-            if (verification !is AdminAuthVerificationResult.ConnectivityError &&
-                verification !is AdminAuthVerificationResult.Error
-            ) {
-                AdminSessionManager.setAdminLoggedIn(appContext, false)
-            }
-            return@withContext verification
-        }
-
-        // Verify live authorization via centralized AdminAuthorizationManager (Source.SERVER)
-        val displayName = currentUser.displayName?.takeIf { it.isNotBlank() }
-            ?: AdminSessionManager.getAdminName(appContext)
-        val sessionExpiry = AdminSessionManager.getSessionExpiryMillis(appContext)
-            .takeIf { it > 0L } ?: (System.currentTimeMillis() + AdminSessionManager.DEFAULT_SESSION_TTL_MS)
-        val restoreRequest = AdminAuthorizationRequest(
-            uid = verification.uid,
-            email = verification.email,
-            displayName = displayName,
-            authAppId = authAppId,
-            firebaseAuthTenantId = verification.tenantId,
-            firebaseProjectId = authBinding.firebaseProjectId,
-            authMethod = AdminAuthSessionRecord.AUTH_METHOD_SESSION_RESTORE,
-            sessionExpiresAtMs = sessionExpiry,
-            tokenExpiryMillis = verification.tokenExpiryMillis
-        )
-        val restoreDecision = AdminAuthorizationManager.verifyRestoredSessionAuthorization(
-            appContext = appContext,
-            request = restoreRequest,
-            identity = verification,
-            refreshIdToken = { refreshCurrentUserTokenExpiry(FirebaseSyncManager.auth) }
-        )
-        if (restoreDecision is AdminAuthorizationDecision.Denied) {
-            if (restoreDecision.shouldSignOutFirebase) {
-                clearSignedInTenantSession(FirebaseSyncManager.auth, authAppId, appContext)
-            }
-            if (restoreDecision.shouldClearLocalSession) {
-                AdminSessionManager.setAdminLoggedIn(appContext, false)
-            }
-            return@withContext restoreDecision.result
-        }
-        val authorizedIdentity = (restoreDecision as AdminAuthorizationDecision.Authorized).identity
-
         val selectedBinding = TenantAuthManager.resolveActiveTenantBinding(appIdOverride = appId, context = appContext)
-        SampleData.syncAuthenticatedAdminProfile(
-            context = appContext,
-            uid = authorizedIdentity.uid,
-            email = authorizedIdentity.email,
-            displayName = currentUser.displayName,
-            appId = selectedBinding.internalAppTenantId,
-            firebaseAuthTenantId = authorizedIdentity.tenantId,
-            firebaseProjectId = authBinding.firebaseProjectId
-        )
-        authorizedIdentity.copy(appId = selectedBinding.internalAppTenantId)
+
+        // Fast-path: reuse recently verified session within TTL to avoid redundant ID token & Firestore reads
+        if (!forceRefresh) {
+            val cached = getValidCachedAdminSession(
+                appContext = appContext,
+                expectedUid = currentUser.uid,
+                expectedTenantId = currentUser.tenantId,
+                expectedAuthAppId = authAppId
+            )
+            if (cached != null) {
+                return@withContext AdminAuthVerificationResult.Authorized(
+                    uid = cached.uid,
+                    email = cached.email,
+                    tenantId = cached.tenantId,
+                    appId = selectedBinding.internalAppTenantId,
+                    isAdmin = true,
+                    tokenExpiryMillis = cached.tokenExpiryMillis
+                )
+            }
+        }
+
+        // Coalesce concurrent restoration calls for the same Admin UID + authAppId
+        val coalesceKey = "${currentUser.uid}|$authAppId"
+        var ownsDeferred = false
+        val sharedDeferred: CompletableDeferred<AdminAuthVerificationResult> = synchronized(restoreCoalesceLock) {
+            val existing = inFlightRestoreDeferred
+            if (!forceRefresh && existing != null && !existing.isCompleted && inFlightRestoreKey == coalesceKey) {
+                existing
+            } else {
+                val created = CompletableDeferred<AdminAuthVerificationResult>()
+                inFlightRestoreKey = coalesceKey
+                inFlightRestoreDeferred = created
+                ownsDeferred = true
+                created
+            }
+        }
+        if (!ownsDeferred) {
+            val sharedResult = sharedDeferred.await()
+            return@withContext if (sharedResult is AdminAuthVerificationResult.Authorized) {
+                sharedResult.copy(appId = selectedBinding.internalAppTenantId)
+            } else {
+                sharedResult
+            }
+        }
+
+        val finalResult: AdminAuthVerificationResult = try {
+            restoreMutex.withLock {
+                // Re-check cache after acquiring lock in case an adjacent call just verified it
+                if (!forceRefresh) {
+                    val cachedAfterLock = getValidCachedAdminSession(
+                        appContext = appContext,
+                        expectedUid = currentUser.uid,
+                        expectedTenantId = currentUser.tenantId,
+                        expectedAuthAppId = authAppId
+                    )
+                    if (cachedAfterLock != null) {
+                        return@withLock AdminAuthVerificationResult.Authorized(
+                            uid = cachedAfterLock.uid,
+                            email = cachedAfterLock.email,
+                            tenantId = cachedAfterLock.tenantId,
+                            appId = selectedBinding.internalAppTenantId,
+                            isAdmin = true,
+                            tokenExpiryMillis = cachedAfterLock.tokenExpiryMillis
+                        )
+                    }
+                }
+
+                var verification = verifyAdminIdentity(
+                    context = appContext,
+                    appId = appId,
+                    forceRefresh = forceRefresh,
+                    signOutOnFailure = false,
+                    allowSingleAdminCrossApp = true,
+                    enforceSessionTtl = true
+                )
+                if (verification is AdminAuthVerificationResult.SessionExpired) {
+                    verification = verifyAdminIdentity(
+                        context = appContext,
+                        appId = appId,
+                        forceRefresh = true,
+                        signOutOnFailure = false,
+                        allowSingleAdminCrossApp = true,
+                        enforceSessionTtl = true
+                    )
+                }
+                if (verification !is AdminAuthVerificationResult.Authorized) {
+                    if (verification !is AdminAuthVerificationResult.ConnectivityError &&
+                        verification !is AdminAuthVerificationResult.Error
+                    ) {
+                        invalidateVerifiedSessionCache("identity verification failed: ${verification::class.java.simpleName}")
+                        AdminSessionManager.setAdminLoggedIn(appContext, false)
+                    }
+                    return@withLock verification
+                }
+
+                // Verify live authorization via centralized AdminAuthorizationManager (Source.SERVER)
+                val displayName = currentUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: AdminSessionManager.getAdminName(appContext)
+                val sessionExpiry = AdminSessionManager.getSessionExpiryMillis(appContext)
+                    .takeIf { it > 0L } ?: (System.currentTimeMillis() + AdminSessionManager.DEFAULT_SESSION_TTL_MS)
+                val restoreRequest = AdminAuthorizationRequest(
+                    uid = verification.uid,
+                    email = verification.email,
+                    displayName = displayName,
+                    authAppId = authAppId,
+                    firebaseAuthTenantId = verification.tenantId,
+                    firebaseProjectId = authBinding.firebaseProjectId,
+                    authMethod = AdminAuthSessionRecord.AUTH_METHOD_SESSION_RESTORE,
+                    sessionExpiresAtMs = sessionExpiry,
+                    tokenExpiryMillis = verification.tokenExpiryMillis
+                )
+                val restoreDecision = AdminAuthorizationManager.verifyRestoredSessionAuthorization(
+                    appContext = appContext,
+                    request = restoreRequest,
+                    identity = verification,
+                    refreshIdToken = { refreshCurrentUserTokenExpiry(FirebaseSyncManager.auth) }
+                )
+                if (restoreDecision is AdminAuthorizationDecision.Denied) {
+                    if (restoreDecision.shouldSignOutFirebase) {
+                        clearSignedInTenantSession(FirebaseSyncManager.auth, authAppId, appContext)
+                    }
+                    if (restoreDecision.shouldClearLocalSession) {
+                        invalidateVerifiedSessionCache("restore denied: ${restoreDecision.result::class.java.simpleName}")
+                        AdminSessionManager.setAdminLoggedIn(appContext, false)
+                    }
+                    return@withLock restoreDecision.result
+                }
+                val authorizedIdentity = (restoreDecision as AdminAuthorizationDecision.Authorized).identity
+                cacheVerifiedAdminSession(
+                    uid = authorizedIdentity.uid,
+                    email = authorizedIdentity.email,
+                    tenantId = authorizedIdentity.tenantId,
+                    authAppId = authAppId,
+                    tokenExpiryMillis = authorizedIdentity.tokenExpiryMillis
+                )
+
+                SampleData.syncAuthenticatedAdminProfile(
+                    context = appContext,
+                    uid = authorizedIdentity.uid,
+                    email = authorizedIdentity.email,
+                    displayName = currentUser.displayName,
+                    appId = selectedBinding.internalAppTenantId,
+                    firebaseAuthTenantId = authorizedIdentity.tenantId,
+                    firebaseProjectId = authBinding.firebaseProjectId
+                )
+                authorizedIdentity.copy(appId = selectedBinding.internalAppTenantId)
+            }
+        } catch (e: CancellationException) {
+            synchronized(restoreCoalesceLock) {
+                if (inFlightRestoreDeferred === sharedDeferred) {
+                    inFlightRestoreDeferred = null
+                    inFlightRestoreKey = null
+                }
+            }
+            sharedDeferred.cancel(e)
+            throw e
+        } catch (e: Exception) {
+            val errResult = if (isTransientConnectivityFailure(e)) {
+                AdminAuthVerificationResult.ConnectivityError(
+                    message = e.message ?: "Temporary network error while verifying Admin session.",
+                    cause = e
+                )
+            } else {
+                AdminAuthVerificationResult.Error(
+                    message = e.message ?: "Admin session restoration failed.",
+                    cause = e
+                )
+            }
+            synchronized(restoreCoalesceLock) {
+                if (inFlightRestoreDeferred === sharedDeferred) {
+                    inFlightRestoreDeferred = null
+                    inFlightRestoreKey = null
+                }
+            }
+            sharedDeferred.complete(errResult)
+            return@withContext errResult
+        }
+
+        synchronized(restoreCoalesceLock) {
+            if (inFlightRestoreDeferred === sharedDeferred) {
+                inFlightRestoreDeferred = null
+                inFlightRestoreKey = null
+            }
+        }
+        sharedDeferred.complete(finalResult)
+        finalResult
     }
 
     /**
@@ -1381,6 +1661,7 @@ object AdminFirebaseAuthManager {
         reason: String = "Admin initiated logout"
     ) = withContext(NonCancellable + Dispatchers.IO) {
         val appContext = context.applicationContext
+        invalidateVerifiedSessionCache("explicit signOut: $reason")
         val uid = AdminSessionManager.getVerifiedFirebaseUid(appContext)
             .ifBlank { try { FirebaseSyncManager.auth.currentUser?.uid.orEmpty() } catch (_: Throwable) { "" } }
         val appId = AdminSessionManager.getSessionAppId(appContext)
@@ -1414,6 +1695,8 @@ object AdminFirebaseAuthManager {
     /**
      * Enforces Single-Admin authorization before executing any protected Firestore/Storage write.
      * Blocks Reviewer Mode, expired sessions, tenant/project mismatches, and unauthorized UIDs.
+     * Reuses valid recent server-verified session cache to avoid redundant Firestore reads, and
+     * preserves local Admin session during transient network failures.
      */
     suspend fun requireAuthorizedCloudAdmin(
         context: Context,
@@ -1426,12 +1709,39 @@ object AdminFirebaseAuthManager {
             )
         }
         if (AdminSessionManager.isSessionExpired(appContext)) {
+            invalidateVerifiedSessionCache("Admin session expired")
             AdminSessionManager.setAdminLoggedIn(appContext, false)
             return Result.failure(
                 SecurityException("Your Admin session has expired. Please sign in again.")
             )
         }
         val binding = TenantAuthManager.resolveActiveTenantBinding(appIdOverride = appId, context = appContext)
+        val sessionAppId = AdminSessionManager.getSessionAppId(appContext).ifBlank { binding.internalAppTenantId }
+        val actualProjectId = try { FirebaseSyncManager.auth.app.options.projectId } catch (_: Exception) { null }
+        val authBinding = resolveAdminAuthBinding(sessionAppId, actualProjectId, appContext)
+        val liveUser = try { FirebaseSyncManager.auth.currentUser } catch (_: Exception) { null }
+
+        if (liveUser != null && !liveUser.isAnonymous) {
+            val cached = getValidCachedAdminSession(
+                appContext = appContext,
+                expectedUid = liveUser.uid,
+                expectedTenantId = liveUser.tenantId,
+                expectedAuthAppId = authBinding.internalAppTenantId
+            )
+            if (cached != null) {
+                return Result.success(
+                    AdminAuthVerificationResult.Authorized(
+                        uid = cached.uid,
+                        email = cached.email,
+                        tenantId = cached.tenantId,
+                        appId = binding.internalAppTenantId,
+                        isAdmin = true,
+                        tokenExpiryMillis = cached.tokenExpiryMillis
+                    )
+                )
+            }
+        }
+
         var verification = verifyAdminIdentity(
             context = appContext,
             appId = binding.internalAppTenantId,
@@ -1462,17 +1772,37 @@ object AdminFirebaseAuthManager {
             )
         }
 
-        val sessionAppId = AdminSessionManager.getSessionAppId(appContext).ifBlank { binding.internalAppTenantId }
-        val actualProjectId = try { FirebaseSyncManager.auth.app.options.projectId } catch (_: Exception) { null }
-        val authBinding = resolveAdminAuthBinding(sessionAppId, actualProjectId, appContext)
         val cloudAuthResult = AdminAuthorizationManager.verifyCloudWriteAuthorization(
             appContext = appContext,
             authAppId = authBinding.internalAppTenantId,
             identity = verification,
             refreshIdToken = { refreshCurrentUserTokenExpiry(FirebaseSyncManager.auth) }
         )
-        if (cloudAuthResult.isFailure) {
-            AdminSessionManager.setAdminLoggedIn(appContext, false)
+        if (cloudAuthResult.isSuccess) {
+            val verifiedAuth = cloudAuthResult.getOrThrow()
+            cacheVerifiedAdminSession(
+                uid = verifiedAuth.uid,
+                email = verifiedAuth.email,
+                tenantId = verifiedAuth.tenantId,
+                authAppId = authBinding.internalAppTenantId,
+                tokenExpiryMillis = verifiedAuth.tokenExpiryMillis
+            )
+        } else {
+            val err = cloudAuthResult.exceptionOrNull()
+            // Preserve local session on temporary network failures; only clear on confirmed auth/revocation errors
+            if (err != null && !isTransientConnectivityFailure(err)) {
+                invalidateVerifiedSessionCache("cloud write authorization denied: ${err.message}")
+                AdminSessionManager.setAdminLoggedIn(appContext, false)
+            } else {
+                AdminAuthDebugLogger.logStep(
+                    stage = AdminAuthStage.SESSION_RESTORE,
+                    status = AdminAuthStepStatus.WARNING,
+                    summary = "Preserved Admin session during temporary network error on cloud check",
+                    errorCode = "TRANSIENT_CONNECTIVITY_ERROR",
+                    details = mapOf("message" to (err?.message ?: "network unavailable")),
+                    context = appContext
+                )
+            }
         }
         return cloudAuthResult
     }

@@ -433,8 +433,11 @@ object CloudflareR2Client {
 
         val completedParts = mutableListOf<Pair<Int, String>>()
         try {
-            val input = context.contentResolver.openInputStream(pdfUri)
-                ?: throw IOException("Unable to open PDF stream for multipart upload.")
+            val input = if (pdfUri.scheme.equals("file", ignoreCase = true) && !pdfUri.path.isNullOrBlank()) {
+                java.io.File(pdfUri.path!!).inputStream()
+            } else {
+                context.contentResolver.openInputStream(pdfUri)
+            } ?: throw IOException("Unable to open PDF stream for multipart upload.")
             input.use { stream ->
                 var partNumber = 1
                 var totalUploaded = 0L

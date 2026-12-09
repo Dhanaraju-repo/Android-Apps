@@ -760,13 +760,7 @@ fun HomeScreen(
                                         onNavigateToSubscription()
                                     } else {
                                         val subjectPdfs = SampleData.getPdfsForSubject(subject.appId, subject.id)
-                                        val subjectDirectMcqs = SampleData.questionsState.filter {
-                                            (it.appId == subject.appId || it.appId == "ALL") &&
-                                                it.subjectId == subject.id &&
-                                                it.unitId.isBlank() &&
-                                                it.topicId.isBlank() &&
-                                                it.isActive
-                                        }
+                                        val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)
                                         if (subject.units.isEmpty() && subjectPdfs.isNotEmpty() && subjectDirectMcqs.isEmpty() && onNavigateToPdfViewer != null) {
                                             val firstPdf = subjectPdfs.first()
                                             onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, subject.id, "", "", subject)
@@ -865,21 +859,24 @@ fun HomeScreen(
                                             .clip(subjectCardShape)
                                     ) {
                                         if (hasUploadedSubjectImage) {
-                                            com.example.ui.components.UploadedEntityImageOnly(
+                                            com.example.ui.components.UploadedEntityCardLayout(
                                                 imageUrl = subject.imageUrl,
                                                 contentDescription = subject.name,
                                                 cacheBustKey = "subj_${subject.id}",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.matchParentSize()
-                                            )
-                                            com.example.ui.components.UploadedImageCornerActionIcon(
                                                 isLocked = !hasAccess && !isFirstSubjectFree,
                                                 isDownloaded = isSubjectDownloaded,
                                                 onDownloadClick = onDownloadSubjectClick,
                                                 downloadContentDescription = "Download Subject",
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(10.dp)
+                                                statsFooterContent = {
+                                                    com.example.ui.components.ExactCardCountRow(
+                                                        unitsCount = unitCount,
+                                                        topicsCount = topicCount,
+                                                        subtopicsCount = subtopicCount,
+                                                        mcqsCount = questionCount,
+                                                        level = com.example.ui.components.HeaderLevel.SUBJECT
+                                                    )
+                                                },
+                                                modifier = Modifier.matchParentSize()
                                             )
                                         } else {
                                             com.example.ui.components.UniqueSolidEntityContainer(
@@ -1911,7 +1908,7 @@ fun HomeUnitPreviewCard(
             unit.topics.sumOf { topic -> SampleData.getSubtopicCount(subject.appId, topic.id, topic.subtopics) }
         }
         val unitMcqCount = remember(unit.id, subject.id, subject.appId, questionsCountSignature) {
-            unit.topics.sumOf { SampleData.getQuestionsCountForTopic(subject.id, unit.id, it.id, subject.appId) }
+            SampleData.getQuestionsCountForUnit(subject.id, unit.id, subject.appId)
         }
         Column(modifier = Modifier.fillMaxWidth()) {
             val unitClipShape = if (isUnitExpanded) {
@@ -1936,18 +1933,21 @@ fun HomeUnitPreviewCard(
                     }
             ) {
                 if (hasUploadedUnitImage) {
-                    com.example.ui.components.UploadedEntityImageOnly(
+                    com.example.ui.components.UploadedEntityCardLayout(
                         imageUrl = unit.imageUrl,
                         contentDescription = unitFormattedName,
                         cacheBustKey = "unit_${unit.id}",
-                        modifier = Modifier.matchParentSize()
-                    )
-                    com.example.ui.components.UploadedImageCornerActionIcon(
                         isLocked = isLocked,
                         isDownloaded = false,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
+                        statsFooterContent = {
+                            com.example.ui.components.ExactCardCountRow(
+                                topicsCount = unit.topics.size,
+                                subtopicsCount = unitSubtopicsCount,
+                                mcqsCount = unitMcqCount,
+                                level = com.example.ui.components.HeaderLevel.UNIT
+                            )
+                        },
+                        modifier = Modifier.matchParentSize()
                     )
                 } else {
                     com.example.ui.components.UniqueSolidEntityContainer(
@@ -2107,18 +2107,20 @@ fun HomeUnitPreviewCard(
                                             .clip(topicCardShape)
                                     ) {
                                         if (hasUploadedTopicImage) {
-                                            com.example.ui.components.UploadedEntityImageOnly(
+                                            com.example.ui.components.UploadedEntityCardLayout(
                                                 imageUrl = topic.imageUrl,
                                                 contentDescription = topic.name,
                                                 cacheBustKey = "topic_${topic.id}",
-                                                modifier = Modifier.matchParentSize()
-                                            )
-                                            com.example.ui.components.UploadedImageCornerActionIcon(
                                                 isLocked = isTopicLocked,
                                                 isDownloaded = false,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(10.dp)
+                                                statsFooterContent = {
+                                                    com.example.ui.components.ExactCardCountRow(
+                                                        subtopicsCount = topicSubtopicsCount,
+                                                        mcqsCount = topicMcqsCount,
+                                                        level = com.example.ui.components.HeaderLevel.TOPIC
+                                                    )
+                                                },
+                                                modifier = Modifier.matchParentSize()
                                             )
                                         } else {
                                             com.example.ui.components.UniqueSolidEntityContainer(

@@ -162,16 +162,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = buildAppLabel
 
-        val razorpayKeyId = (project.findProperty("RAZORPAY_KEY_ID") as? String)
-            ?: System.getenv("RAZORPAY_KEY_ID")
-            ?: "rzp_live_TvkmVlm4kZplli"
-        val appCheckDebugToken = ((project.findProperty("FIREBASE_APPCHECK_DEBUG_TOKEN") as? String)
-            ?: System.getenv("FIREBASE_APPCHECK_DEBUG_TOKEN")
-            ?: "")
-            .trim()
-            .replace("\"", "")
-            .replace("\n", "")
-            .replace("\r", "")
+        val dotEnvFile = rootProject.file(".env")
+        val dotEnvProps = Properties().apply {
+            if (dotEnvFile.isFile) {
+                dotEnvFile.inputStream().use { load(it) }
+            }
+        }
+        fun resolveConfigValue(name: String): String {
+            val raw = (project.findProperty(name) as? String)?.takeIf { it.isNotBlank() }
+                ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+                ?: dotEnvProps.getProperty(name)?.takeIf { it.isNotBlank() }
+                ?: ""
+            return raw.trim()
+                .removeSurrounding("\"")
+                .removeSurrounding("'")
+                .replace("\"", "")
+                .replace("\n", "")
+                .replace("\r", "")
+        }
+
+        val razorpayKeyId = resolveConfigValue("RAZORPAY_KEY_ID")
+        val appCheckDebugToken = resolveConfigValue("FIREBASE_APPCHECK_DEBUG_TOKEN")
 
         buildConfigField("String", "APP_ID", "\"$buildAppId\"")
         buildConfigField("String", "TENANT_ID", "\"$buildTenantId\"")

@@ -589,7 +589,15 @@ object AdminAuthStateRepository {
                             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
                         )
                     } else null
-                    Result.success(record)
+                    // Prevent stale offline-cache SIGNED_OUT documents from falsely terminating a freshly restored or re-logged-in session
+                    if (snapshot.metadata.isFromCache &&
+                        record != null &&
+                        record.status.equals(AdminAuthSessionRecord.STATUS_SIGNED_OUT, ignoreCase = true)
+                    ) {
+                        Result.success(null)
+                    } else {
+                        Result.success(record)
+                    }
                 }
                 .catch { error ->
                     val firestoreError = extractFirestoreException(error)

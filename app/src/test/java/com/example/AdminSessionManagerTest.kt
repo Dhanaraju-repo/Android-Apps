@@ -35,9 +35,10 @@ class AdminSessionManagerTest {
 
     @Test
     fun testAdminEmailValidation() {
-        assertTrue(AdminSessionManager.validateEmail("sobhadhanaraju1@gmail.com"))
-        assertTrue(AdminSessionManager.validateEmail("sobhadhanaraju0@gmail.com"))
-        assertTrue(AdminSessionManager.validateEmail("SOBHADHANARAJU1@GMAIL.COM"))
+        assertTrue(AdminSessionManager.validateEmail("sobhadhanaraju2@gmail.com"))
+        assertTrue(AdminSessionManager.validateEmail("SOBHADHANARAJU2@GMAIL.COM"))
+        assertFalse(AdminSessionManager.validateEmail("sobhadhanaraju1@gmail.com"))
+        assertFalse(AdminSessionManager.validateEmail("sobhadhanaraju0@gmail.com"))
         assertFalse(AdminSessionManager.validateEmail("infinitylabs.developer@gmail.com"))
         assertTrue(AdminSessionManager.validateEmail("google.reviewer@appscprep.internal"))
         assertFalse(AdminSessionManager.validateEmail("unauthorized@example.com"))
@@ -93,7 +94,7 @@ class AdminSessionManagerTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = "andhra-pradesh-appsc-group-2-en",
             nowMs = now
@@ -139,7 +140,7 @@ class AdminSessionManagerTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionTtlMs = 60_000L,
             nowMs = loginTime
@@ -166,7 +167,7 @@ class AdminSessionManagerTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN
         )
         AdminSessionManager.setFirebaseAdminClaims(

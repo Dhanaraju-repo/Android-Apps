@@ -204,6 +204,7 @@ jobs:
           ARTIFACT_FORMAT: ${{ steps.validate.outputs.artifact_format }}
           VERSION_CODE: ${{ inputs.version_code_override }}
           VERSION_NAME: ${{ inputs.version_name_override }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
         run: |
           GRADLE_ARGS=(
             "-PappId=$APP_ID"

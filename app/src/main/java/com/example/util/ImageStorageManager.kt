@@ -84,7 +84,7 @@ object ImageStorageManager {
                     appId = normalizedAppId,
                     tenantId = tenantId
                 )
-                require(uploadResult.sizeBytes == imageBytes.size.toLong()) {
+                require(uploadResult.sizeBytes <= 0L || uploadResult.sizeBytes == imageBytes.size.toLong()) {
                     "Cloudflare R2 image size verification failed."
                 }
                 uploadResult
@@ -93,7 +93,7 @@ object ImageStorageManager {
             if (r2Attempt.isSuccess) {
                 val r2 = r2Attempt.getOrThrow()
                 downloadUrl = r2.url
-                uploadedBytes = r2.sizeBytes
+                uploadedBytes = if (r2.sizeBytes > 0L) r2.sizeBytes else imageBytes.size.toLong()
             } else {
                 Log.w(TAG, "Cloudflare R2 image upload failed (${r2Attempt.exceptionOrNull()?.message}); attempting Firebase Storage fallback.")
                 val storageRef = FirebaseSyncManager.storage.reference.child(storagePath)
@@ -223,16 +223,39 @@ object ImageStorageManager {
         sourceUri: Uri,
         maxDimensionPx: Int = 1600
     ): ByteArray {
+        val rawBytes = runCatching {
+            if (sourceUri.scheme.equals("file", ignoreCase = true)) {
+                sourceUri.path?.let { File(it) }?.takeIf { it.exists() }?.readBytes()
+                    ?: contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+            } else {
+                contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+            }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: throw java.io.IOException("The selected image could not be opened.")
+
         val boundsOptions = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(sourceUri)?.use { input ->
-            android.graphics.BitmapFactory.decodeStream(input, null, boundsOptions)
-        } ?: throw java.io.IOException("The selected image could not be opened.")
+        android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOptions)
 
         if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) {
             throw java.io.IOException("The selected file is not a supported image.")
         }
 
-        val exifRotation = readExifRotationDegrees(contentResolver, sourceUri)
+        val exifRotation = runCatching {
+            java.io.ByteArrayInputStream(rawBytes).use { stream ->
+                when (
+                    android.media.ExifInterface(stream).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                ) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            }
+        }.getOrDefault(0)
+
         val sampleSize = calculateInSampleSize(
             rawWidth = boundsOptions.outWidth,
             rawHeight = boundsOptions.outHeight,
@@ -242,9 +265,8 @@ object ImageStorageManager {
             inSampleSize = sampleSize
             inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
         }
-        val decodedBitmap = contentResolver.openInputStream(sourceUri)?.use { input ->
-            android.graphics.BitmapFactory.decodeStream(input, null, decodeOptions)
-        } ?: throw java.io.IOException("The selected image could not be decoded.")
+        val decodedBitmap = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions)
+            ?: throw java.io.IOException("The selected image could not be decoded.")
 
         val bitmap = if (exifRotation != 0) {
             try {

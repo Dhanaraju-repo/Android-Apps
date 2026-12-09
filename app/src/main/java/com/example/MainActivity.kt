@@ -655,10 +655,20 @@ fun AppNavigationHost() {
     val firebaseAuth = remember { com.example.util.FirebaseSyncManager.auth }
     var authenticatedFirebaseUid by remember {
         val current = firebaseAuth.currentUser?.takeUnless { it.isAnonymous }
-        val isValid = com.example.util.TenantAuthManager.isUserValidForActiveTenant(current, activeAppId, context)
+        val isVerifiedAdmin = com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(context, current)
+        val isValid = isVerifiedAdmin || com.example.util.TenantAuthManager.isUserValidForActiveTenant(current, activeAppId, context)
         mutableStateOf(if (isValid) current?.uid else null)
     }
     LaunchedEffect(activeAppId, isAdminPortalActive) {
+        val current = firebaseAuth.currentUser?.takeUnless { it.isAnonymous }
+        if (com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(context, current)) {
+            authenticatedFirebaseUid = current?.uid
+            android.util.Log.d(
+                "MainActivity",
+                "Preserving verified Single-Admin session across navigation (uid=${current?.uid}, tenant=${current?.tenantId}, activeAppId=$activeAppId)"
+            )
+            return@LaunchedEffect
+        }
         if (!isAdminPortalActive) {
             val valid = com.example.util.TenantAuthManager.enforceActiveTenantSessionOrSignOut(
                 auth = firebaseAuth,
@@ -673,6 +683,11 @@ fun AppNavigationHost() {
             val current = auth.currentUser?.takeUnless { it.isAnonymous }
             if (com.example.util.AdminFirebaseAuthManager.isAuthFlowInProgress()) {
                 // Allow active Admin Login handshake to complete and surface errors cleanly without hijacking navigation
+                return@AuthStateListener
+            }
+            if (com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(context, current)) {
+                // Verified Single-Admin session stays active across Admin Panel, Home, and multi-app views until explicit logout
+                authenticatedFirebaseUid = current?.uid
                 return@AuthStateListener
             }
             if (isAdminPortalActive && SampleData.isInAdminPortalState.value) {
@@ -701,9 +716,13 @@ fun AppNavigationHost() {
             firebaseAuth.removeAuthStateListener(authStateListener)
         }
     }
-    val isAuthenticatedSession = authenticatedFirebaseUid != null
+    val hasLiveVerifiedAdminSession = com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(
+        context,
+        firebaseAuth.currentUser?.takeUnless { it.isAnonymous }
+    )
+    val isAuthenticatedSession = authenticatedFirebaseUid != null || hasLiveVerifiedAdminSession
     val isPublicScreen = currentScreen is AppScreen.Login || currentScreen is AppScreen.Splash
-    LaunchedEffect(authenticatedFirebaseUid, currentScreen, isAdminPortalActive) {
+    LaunchedEffect(authenticatedFirebaseUid, hasLiveVerifiedAdminSession, currentScreen, isAdminPortalActive) {
         if (!isAuthenticatedSession && !isPublicScreen && !isAdminPortalActive &&
             !com.example.util.AdminFirebaseAuthManager.isAuthFlowInProgress()
         ) {
@@ -761,11 +780,16 @@ fun AppNavigationHost() {
                                     context = context,
                                     currentFirebaseUid = currentUser.uid
                                 )
-                            if (authenticatedFirebaseUid != null &&
-                                (SampleData.hasValidSession(context) || hasVerifiedAdmin) &&
+                            val isVerifiedAdminUser = com.example.util.AdminFirebaseAuthManager
+                                .isActiveVerifiedSingleAdminUser(context, currentUser)
+                            val isTenantValid = isVerifiedAdminUser ||
                                 com.example.util.TenantAuthManager.isUserValidForActiveTenant(currentUser, activeAppId, context)
+                            if ((authenticatedFirebaseUid != null || isVerifiedAdminUser) &&
+                                (SampleData.hasValidSession(context) || hasVerifiedAdmin) &&
+                                isTenantValid
                             ) {
                                 if (hasVerifiedAdmin) {
+                                    authenticatedFirebaseUid = currentUser?.uid
                                     SampleData.sampleUserProfile = SampleData.sampleUserProfile.copy(
                                         role = com.example.model.UserRole.ADMIN,
                                         isLoggedIn = true
@@ -1361,7 +1385,20 @@ fun AppNavigationHost() {
                         )
                     } else {
                         AdminDashboardScreen(
-                            onSwitchToUserPage = { goBack() },
+                            onSwitchToUserPage = {
+                                val liveAdmin = firebaseAuth.currentUser?.takeUnless { it.isAnonymous }
+                                if (liveAdmin != null) {
+                                    authenticatedFirebaseUid = liveAdmin.uid
+                                }
+                                if (com.example.util.AdminSessionManager.isAdminLoggedIn(context)) {
+                                    SampleData.sampleUserProfile = SampleData.sampleUserProfile.copy(
+                                        role = com.example.model.UserRole.ADMIN,
+                                        isLoggedIn = true
+                                    )
+                                }
+                                SampleData.isInAdminPortalState.value = false
+                                navigateToHome()
+                            },
                             onLogout = {
                                 authenticatedFirebaseUid = null
                                 com.example.util.NavigationStateSaver.clearLastScreen(context)

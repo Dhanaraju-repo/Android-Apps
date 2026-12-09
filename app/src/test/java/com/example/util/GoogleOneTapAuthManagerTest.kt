@@ -28,7 +28,7 @@ class GoogleOneTapAuthManagerTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = "andhra-pradesh-appsc-group-2-en"
         )
@@ -117,7 +117,7 @@ class GoogleOneTapAuthManagerTest {
             targetScope = GoogleOneTapConfig.SCOPE_OVERRIDE,
             appOverrides = mapOf("test-app-1" to false, "test-app-2" to true),
             lastUpdatedTimestamp = 1731580000000L,
-            lastUpdatedByEmail = "sobhadhanaraju1@gmail.com",
+            lastUpdatedByEmail = "sobhadhanaraju2@gmail.com",
             lastUpdatedRole = GoogleOneTapConfig.ROLE_ADMIN
         )
         val result = GoogleOneTapAuthManager.updateConfig(context, testConfig)
@@ -129,7 +129,7 @@ class GoogleOneTapAuthManagerTest {
         assertTrue("Restored config must retain globally enabled state", restoredConfig.isGloballyEnabled)
         assertEquals(GoogleOneTapConfig.SCOPE_ALL, restoredConfig.targetScope)
         assertTrue(restoredConfig.appOverrides.isEmpty())
-        assertEquals("sobhadhanaraju1@gmail.com", restoredConfig.lastUpdatedByEmail)
+        assertEquals("sobhadhanaraju2@gmail.com", restoredConfig.lastUpdatedByEmail)
         assertEquals(GoogleOneTapConfig.ROLE_ADMIN, restoredConfig.lastUpdatedRole)
     }
 
@@ -158,7 +158,7 @@ class GoogleOneTapAuthManagerTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN
         )
         assertFalse(GoogleOneTapAuthManager.isAuthorizedAdmin(context))

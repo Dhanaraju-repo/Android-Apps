@@ -183,24 +183,42 @@ private fun resolveTopicQuestions(
     unit: UnitModel?,
     activeTopicVal: TopicModel
 ): List<Question> {
+    val normalizedSubjectAppId = com.example.util.TenantAuthManager.normalizeInternalAppId(subject.appId)
     val fastDirect = SampleData.getQuestionsForTopicFast(
         topicId = activeTopicVal.id,
         subjectId = subject.id,
-        appId = subject.appId
+        appId = normalizedSubjectAppId
     )
     if (fastDirect.isNotEmpty()) return fastDirect
+
+    fun matchesApp(qAppId: String): Boolean {
+        if (qAppId.equals("ALL", ignoreCase = true)) return true
+        return qAppId.equals(subject.appId, ignoreCase = true) ||
+            com.example.util.TenantAuthManager.normalizeInternalAppId(qAppId)
+                .equals(normalizedSubjectAppId, ignoreCase = true)
+    }
 
     val explicitSubs = activeTopicVal.subtopics.map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
     if (explicitSubs.isNotEmpty()) {
         val bySubtopic = SampleData.questionsState.filter {
             it.isActive &&
-                (it.appId == subject.appId || it.appId == "ALL") &&
-                it.subjectId == subject.id &&
-                (unit == null || it.unitId == unit.id) &&
+                matchesApp(it.appId) &&
+                it.subjectId.equals(subject.id, ignoreCase = true) &&
+                (unit == null || it.unitId.equals(unit.id, ignoreCase = true)) &&
+                it.topicId.isNotBlank() &&
                 it.subtopic.trim().lowercase() in explicitSubs
         }
         if (bySubtopic.isNotEmpty()) return bySubtopic
     }
+
+    val byDirectTopicId = SampleData.questionsState.filter {
+        it.isActive &&
+            matchesApp(it.appId) &&
+            it.topicId.isNotBlank() &&
+            (it.topicId.equals(activeTopicVal.id, ignoreCase = true) || it.topicId.equals(activeTopicVal.name, ignoreCase = true))
+    }
+    if (byDirectTopicId.isNotEmpty()) return byDirectTopicId
+
     return emptyList()
 }
 

@@ -83,7 +83,7 @@ class ContentPermanencePolicyTest {
 
         try {
             SampleData.subjectsState.add(
-                Subject(id = testSubjectId, appId = "appsc-group2", name = "Permanent Polity", code = "POL")
+                Subject(id = testSubjectId, appId = "appsc-group2", name = "Permanent Polity")
             )
             SampleData.questionsState.add(
                 Question(
@@ -121,6 +121,9 @@ class ContentPermanencePolicyTest {
                     id = testArticleId,
                     appId = "appsc-group2",
                     title = "Permanent External Article",
+                    month = "November",
+                    content = "Article content details",
+                    publishedDate = "2026-11-01",
                     category = "National",
                     externalUrl = "https://pib.gov.in/example",
                     sourceWebsiteName = "PIB",

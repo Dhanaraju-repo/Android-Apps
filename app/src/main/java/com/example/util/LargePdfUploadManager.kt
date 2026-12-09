@@ -214,7 +214,8 @@ object PdfUploadMetricsCalculator {
         }
         val mimeLooksPdf = mimeType.orEmpty().contains("pdf", ignoreCase = true)
         val extLooksPdf = fileName.endsWith(".pdf", ignoreCase = true)
-        if (!mimeLooksPdf && !extLooksPdf) {
+        val magicLooksPdf = headerSample != null && headerSample.isNotEmpty() && startsWithPdfMagic(headerSample)
+        if (!mimeLooksPdf && !extLooksPdf && !magicLooksPdf) {
             return PdfValidationResult(
                 isValid = false,
                 errorMessage = "Selected file '$fileName' is not a PDF document (MIME: ${mimeType ?: "unknown"})."
@@ -745,8 +746,9 @@ object LargePdfUploadManager {
                 return@launch
             }
 
+            val normalizedAppId = TenantAuthManager.normalizeInternalAppId(request.appId)
             val fingerprint = PdfUploadMetricsCalculator.buildUploadFingerprint(
-                appId = request.appId,
+                appId = normalizedAppId,
                 subjectId = request.subjectId,
                 unitId = request.unitId,
                 topicId = request.topicId,
@@ -759,7 +761,7 @@ object LargePdfUploadManager {
                 fingerprint = fingerprint,
                 activeSession = _uiState.value.activeSession,
                 existingDocuments = SampleData.pdfDocumentsState.toList(),
-                appId = request.appId,
+                appId = normalizedAppId,
                 subjectId = request.subjectId,
                 unitId = request.unitId,
                 topicId = request.topicId,
@@ -776,7 +778,7 @@ object LargePdfUploadManager {
             val uniqueId = System.currentTimeMillis()
             val unitSegment = request.unitId.ifBlank { "subject" }
             val topicSegment = request.topicId.ifBlank { if (request.unitId.isBlank()) "subject" else "unit" }
-            val storagePath = "pdf_documents/${request.appId}/${request.subjectId}/$unitSegment/${topicSegment}_${uniqueId}_$safeFileName"
+            val storagePath = "pdf_documents/$normalizedAppId/${request.subjectId}/$unitSegment/${topicSegment}_${uniqueId}_$safeFileName"
             val durableLocalPdf = if (resolvedSize <= 150L * 1024L * 1024L) {
                 com.example.data.CatalogPersistenceStore.saveLocalPdfFromUri(
                     context = appContext,
@@ -792,7 +794,7 @@ object LargePdfUploadManager {
             val newSession = PersistedPdfUploadSession(
                 sessionId = "session_$uniqueId",
                 uploadFingerprint = fingerprint,
-                appId = request.appId,
+                appId = normalizedAppId,
                 subjectId = request.subjectId,
                 unitId = request.unitId,
                 topicId = request.topicId,
@@ -1398,7 +1400,12 @@ object LargePdfUploadManager {
 
             val uri = Uri.parse(session.contentUriString)
             val isReadable = try {
-                appContext.contentResolver.openInputStream(uri)?.use { true } ?: false
+                if (uri.scheme.equals("file", ignoreCase = true)) {
+                    val path = uri.path
+                    !path.isNullOrBlank() && java.io.File(path).let { it.exists() && it.canRead() && it.length() > 0L }
+                } else {
+                    appContext.contentResolver.openInputStream(uri)?.use { true } ?: false
+                }
             } catch (_: Exception) {
                 false
             }

@@ -463,7 +463,15 @@ fun UnifiedContentUploadTab(
                         // Single File Picker Button
                         OutlinedButton(
                             onClick = {
-                                unifiedFilePicker.launch(arrayOf("application/json", "application/pdf", "text/json", "text/plain"))
+                                unifiedFilePicker.launch(
+                                    arrayOf(
+                                        "application/json",
+                                        "application/pdf",
+                                        "text/json",
+                                        "text/plain",
+                                        "application/octet-stream"
+                                    )
+                                )
                             },
                             enabled = !isInspecting && !uploadState.isBusy && destValidation.isValid,
                             shape = RoundedCornerShape(12.dp),

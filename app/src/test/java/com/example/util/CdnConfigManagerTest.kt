@@ -22,25 +22,37 @@ class CdnConfigManagerTest {
     }
 
     @Test
-    fun `default fallback uses existing working Cloudflare R2 URL`() {
+    fun `default fallback uses active Cloudflare custom CDN URL`() {
         assertEquals(
-            "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev",
+            "https://app-cdn.learning-academy.in",
             CdnConfigManager.getActiveCdnBaseUrl()
         )
         assertEquals(
-            "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev/apps/app-id/images/poster.png",
+            "https://app-cdn.learning-academy.in/apps/app-id/images/poster.png",
             CdnConfigManager.buildAssetUrl("apps/app-id/images/poster.png")
         )
+        // Legacy r2.dev URLs automatically rewrite to active custom CDN while keeping fallback candidate
+        val legacyUrl = "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev/apps/app-id/card_artwork/subject.jpg"
+        assertEquals(
+            "https://app-cdn.learning-academy.in/apps/app-id/card_artwork/subject.jpg",
+            CdnConfigManager.resolveImageUrl(legacyUrl)
+        )
+        val candidates = CdnConfigManager.buildFallbackCandidateUrls(legacyUrl)
+        assertEquals(
+            "https://app-cdn.learning-academy.in/apps/app-id/card_artwork/subject.jpg",
+            candidates.first()
+        )
+        assertTrue(candidates.contains(legacyUrl))
     }
 
     @Test
     fun `validates HTTPS URLs only and trims trailing slashes automatically`() {
         val r2Valid = CdnConfigManager.validateAndNormalizeCdnBaseUrl(
-            "  https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev///  "
+            "  https://app-cdn.learning-academy.in///  "
         )
         assertTrue(r2Valid is CdnUrlValidationResult.Valid)
         assertEquals(
-            "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev",
+            "https://app-cdn.learning-academy.in",
             (r2Valid as CdnUrlValidationResult.Valid).normalizedUrl
         )
 
@@ -92,9 +104,12 @@ class CdnConfigManagerTest {
         // New CDN URL is distinct from old CDN URL so Coil cache recognizes it as a distinct image source
         assertTrue(resolvedFromOld != oldR2Url)
 
-        // Relative asset path resolution
+        // Relative asset path resolution (including card_artwork)
         val relativeResolved = CdnConfigManager.resolveImageUrl("apps/app-id/media_assets/banner_01.jpg")
         assertEquals("https://cdn.myexamapp.in/apps/app-id/media_assets/banner_01.jpg", relativeResolved)
+
+        val cardArtworkResolved = CdnConfigManager.resolveImageUrl("apps/app-id/card_artwork/unit_01.jpg")
+        assertEquals("https://cdn.myexamapp.in/apps/app-id/card_artwork/unit_01.jpg", cardArtworkResolved)
 
         // CloudflareR2Client delegates to CdnConfigManager
         assertEquals(

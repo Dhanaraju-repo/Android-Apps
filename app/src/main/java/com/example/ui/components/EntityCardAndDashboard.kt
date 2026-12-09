@@ -32,7 +32,7 @@ import com.example.ui.theme.EntityColorPalette
 import com.example.ui.theme.EntityColorScheme
 
 /**
- * Renders ONLY the admin-uploaded image with zero overlaid text, titles, or badges.
+ * Renders the admin-uploaded image cleanly with graceful title fallback if network load fails.
  */
 @Composable
 fun UploadedEntityImageOnly(
@@ -47,10 +47,76 @@ fun UploadedEntityImageOnly(
         imageUrl = imageUrl,
         imageRes = null,
         contentDescription = contentDescription,
+        title = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
         cacheBustKey = "${cacheBustKey}_${rev}_${imageUrl.orEmpty().hashCode()}"
     )
+}
+
+/**
+ * Renders an uploaded-image Subject, Unit, or Topic card with:
+ * 1. Top 150.dp unobstructed admin-uploaded image (+ optional lock icon in top-right)
+ * 2. Bottom 56.dp statistics footer strip displaying ExactCardCountRow with full contrast,
+ *    matching text-based containers consistently across mobile and tablet layouts.
+ */
+@Composable
+fun UploadedEntityCardLayout(
+    imageUrl: String?,
+    contentDescription: String,
+    cacheBustKey: String,
+    isLocked: Boolean,
+    isDownloaded: Boolean = false,
+    onDownloadClick: (() -> Unit)? = null,
+    downloadContentDescription: String = "Download",
+    statsFooterContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val subjectPalette = EntityColorScheme.Subjects
+    val footerBrush = remember {
+        Brush.horizontalGradient(
+            colors = listOf(
+                subjectPalette.gradientEnd,
+                subjectPalette.primary,
+                subjectPalette.gradientStart
+            )
+        )
+    }
+    Column(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SubjectCardDesignTokens.ImageHeight)
+        ) {
+            UploadedEntityImageOnly(
+                imageUrl = imageUrl,
+                contentDescription = contentDescription,
+                cacheBustKey = cacheBustKey,
+                contentScale = contentScale,
+                modifier = Modifier.matchParentSize()
+            )
+            UploadedImageCornerActionIcon(
+                isLocked = isLocked,
+                isDownloaded = isDownloaded,
+                onDownloadClick = onDownloadClick,
+                downloadContentDescription = downloadContentDescription,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SubjectCardDesignTokens.FooterHeight)
+                .background(footerBrush)
+                .padding(horizontal = SubjectCardDesignTokens.FooterHorizontalPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            statsFooterContent()
+        }
+    }
 }
 
 /**

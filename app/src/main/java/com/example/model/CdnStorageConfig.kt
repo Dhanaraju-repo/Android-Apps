@@ -46,9 +46,14 @@ data class CdnStorageConfig(
         const val FIELD_UPDATED_BY = "updated_by"
 
         /**
-         * Initial and guaranteed safe fallback Cloudflare R2 Public CDN URL.
+         * Primary Cloudflare R2 Public Custom CDN Base URL (matches Worker PUBLIC_ASSETS_URL).
          */
-        const val DEFAULT_CDN_BASE_URL = "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev"
+        const val DEFAULT_CDN_BASE_URL = "https://app-cdn.learning-academy.in"
+
+        /**
+         * Legacy Cloudflare R2 public dev origin retained for backward-compatible URL rewriting and fallback.
+         */
+        const val LEGACY_R2_DEV_BASE_URL = "https://pub-ee05aad5ae274a19848aa435db1bd1c7.r2.dev"
         const val DEFAULT_CONFIG_VERSION = 1L
 
         fun defaultFallback(): CdnStorageConfig = CdnStorageConfig(

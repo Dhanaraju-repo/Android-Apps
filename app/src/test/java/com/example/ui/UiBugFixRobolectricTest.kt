@@ -387,7 +387,7 @@ class UiBugFixRobolectricTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN
         )
 
@@ -409,7 +409,7 @@ class UiBugFixRobolectricTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN
         )
         SampleData.sampleUserProfile = SampleData.sampleUserProfile.copy(
@@ -533,7 +533,7 @@ class UiBugFixRobolectricTest {
         kotlinx.coroutines.runBlocking {
             PaymentGatewayManagementManager.saveFullGatewayCustomization(
                 updatedConfig = updated,
-                adminId = "sobhadhanaraju1@gmail.com"
+                adminId = "sobhadhanaraju2@gmail.com"
             )
         }
         val saved = PaymentGatewayManagementManager.gateways.value.first { it.gatewayId == "razorpay" }

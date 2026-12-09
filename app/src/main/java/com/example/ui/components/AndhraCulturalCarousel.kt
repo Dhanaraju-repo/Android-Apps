@@ -50,6 +50,7 @@ fun AndhraCulturalCarousel(
     compactMode: Boolean = false,
     autoScrollDelayMs: Long = 5000L,
     initialPageIndex: Int = 7,
+    referenceStyle: Boolean = false,
     onItemClick: ((CulturalCarouselItem) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
@@ -72,9 +73,9 @@ fun AndhraCulturalCarousel(
         val imageLoader = Coil.imageLoader(context)
         items.forEachIndexed { index, item ->
             if (item.imageUrl.isNotBlank()) {
-                val optimizedUrl = optimizeImageUrlForFhd(item.imageUrl) ?: item.imageUrl
+                val resolvedModel = resolveCoilImageData(item.imageUrl) ?: item.imageUrl
                 val request = ImageRequest.Builder(context)
-                    .data(optimizedUrl)
+                    .data(resolvedModel)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .allowRgb565(false)
@@ -124,7 +125,11 @@ fun AndhraCulturalCarousel(
         }
     }
 
-    val cardCornerRadius = if (compactMode) 18.dp else 22.dp
+    val cardCornerRadius = when {
+        referenceStyle -> 24.dp
+        compactMode -> 18.dp
+        else -> 22.dp
+    }
     val goldBorderBrush = remember {
         Brush.linearGradient(
             colors = listOf(
@@ -135,6 +140,233 @@ fun AndhraCulturalCarousel(
                 Color(0xFFD4AF37)
             )
         )
+    }
+
+    if (referenceStyle) {
+        var accumulatedDrag by remember { mutableFloatStateOf(0f) }
+
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("andhra_cultural_carousel"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = RoundedCornerShape(cardCornerRadius),
+                        spotColor = Color(0xFF9A3412).copy(alpha = 0.24f),
+                        ambientColor = Color(0xFF9A3412).copy(alpha = 0.14f)
+                    ),
+                shape = RoundedCornerShape(cardCornerRadius),
+                color = Color(0xFFFFF7ED),
+                border = BorderStroke(width = 2.6.dp, color = Color.White)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(cardCornerRadius))
+                        .background(Color(0xFFFDE6CC))
+                        .pointerInput(safeSize) {
+                            if (safeSize <= 1) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    isUserDragging = true
+                                    accumulatedDrag = 0f
+                                },
+                                onDragEnd = {
+                                    if (accumulatedDrag < -40f) {
+                                        requestedPage = (currentVisiblePage + 1) % safeSize
+                                    } else if (accumulatedDrag > 40f) {
+                                        requestedPage = if (currentVisiblePage > 0) currentVisiblePage - 1 else safeSize - 1
+                                    }
+                                    isUserDragging = false
+                                    accumulatedDrag = 0f
+                                },
+                                onDragCancel = {
+                                    isUserDragging = false
+                                    accumulatedDrag = 0f
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    accumulatedDrag += dragAmount
+                                }
+                            )
+                        }
+                ) {
+                    items.forEachIndexed { index, slideItem ->
+                        val isTopVisible = index == currentVisiblePage
+                        val isBackdrop = index == backdropPage && backdropPage != currentVisiblePage
+                        val layerAlpha = when {
+                            isTopVisible -> fadeAlpha.value
+                            isBackdrop -> 1f
+                            else -> 0f
+                        }
+                        val layerZIndex = when {
+                            isTopVisible -> 2f
+                            isBackdrop -> 1f
+                            else -> 0f
+                        }
+
+                        val scale = remember(index) { Animatable(1.0f) }
+                        LaunchedEffect(isTopVisible) {
+                            if (isTopVisible) {
+                                scale.snapTo(1.0f)
+                                scale.animateTo(
+                                    targetValue = 1.03f,
+                                    animationSpec = tween(
+                                        durationMillis = autoScrollDelayMs.toInt().coerceAtLeast(3000),
+                                        easing = LinearEasing
+                                    )
+                                )
+                            } else if (!isBackdrop) {
+                                scale.snapTo(1.0f)
+                            }
+                        }
+
+                        val imageRequest = remember(slideItem.imageUrl, context) {
+                            val resolvedModel = resolveCoilImageData(slideItem.imageUrl) ?: slideItem.imageUrl
+                            ImageRequest.Builder(context)
+                                .data(resolvedModel)
+                                .memoryCacheKey("carousel_ref_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
+                                .diskCacheKey("carousel_ref_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .diskCachePolicy(CachePolicy.ENABLED)
+                                .precision(Precision.EXACT)
+                                .allowRgb565(false)
+                                .allowHardware(true)
+                                .crossfade(false)
+                                .build()
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(layerZIndex)
+                                .graphicsLayer { alpha = layerAlpha }
+                                .clickable(enabled = isTopVisible && onItemClick != null) {
+                                    onItemClick?.invoke(slideItem)
+                                }
+                        ) {
+                            if (slideItem.imageUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = imageRequest,
+                                    contentDescription = slideItem.title.ifBlank { "Learning Academy Student Slide" },
+                                    contentScale = ContentScale.Crop,
+                                    filterQuality = FilterQuality.High,
+                                    onState = { state ->
+                                        if (state is AsyncImagePainter.State.Success || state is AsyncImagePainter.State.Error) {
+                                            loadedSlides[index] = true
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scale(scale.value)
+                                )
+                            } else {
+                                AndhraArtisticGradientFallback()
+                            }
+                        }
+                    }
+
+                    if (safeSize > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .zIndex(4f)
+                                .padding(start = 6.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    requestedPage = if (currentVisiblePage > 0) currentVisiblePage - 1 else safeSize - 1
+                                }
+                                .testTag("carousel_prev_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = "Previous Slide",
+                                        tint = Color(0xFF0A2B7E),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .zIndex(4f)
+                                .padding(end = 6.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    requestedPage = (currentVisiblePage + 1) % safeSize
+                                }
+                                .testTag("carousel_next_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = "Next Slide",
+                                        tint = Color(0xFF0A2B7E),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (safeSize > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("carousel_page_indicators")
+                ) {
+                    items.forEachIndexed { index, _ ->
+                        val isSelected = currentVisiblePage == index
+                        val dotSize by animateDpAsState(
+                            targetValue = if (isSelected) 11.dp else 9.dp,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "ref_carousel_dot_size"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(dotSize)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) Color(0xFFEF6A1F) else Color.White.copy(alpha = 0.92f)
+                                )
+                                .clickable { requestedPage = index }
+                                .testTag("carousel_indicator_$index")
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     Surface(

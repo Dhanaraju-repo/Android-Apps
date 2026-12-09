@@ -4,8 +4,7 @@ const FUNCTIONS_REGION = "us-central1";
 const AUTHORIZED_ADMIN_TENANT_ID = (process.env.ADMIN_TENANT_ID || "").trim();
 
 const SUPER_ADMIN_EMAILS = new Set([
-  "sobhadhanaraju1@gmail.com",
-  "sobhadhanaraju0@gmail.com"
+  "sobhadhanaraju2@gmail.com"
 ]);
 
 // Client payloads may only carry optional appId; never allow clients to submit

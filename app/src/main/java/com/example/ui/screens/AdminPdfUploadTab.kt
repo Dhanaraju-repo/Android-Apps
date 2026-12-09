@@ -914,7 +914,7 @@ fun AdminPdfUploadTab(
                             }
 
                             Button(
-                                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
+                                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf", "application/octet-stream")) },
                                 enabled = !isValidatingSelection,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                                 shape = RoundedCornerShape(8.dp),

@@ -1227,22 +1227,31 @@ private fun PosterEditorDialog(
     // Selected Subject if SUBJECT destination chosen
     var selectedSubject by remember { mutableStateOf(SampleData.defaultSubjects.firstOrNull()?.id ?: "subj-ap-history") }
 
+    // Target App Distribution State (Shared + Individual Upload)
+    val allAvailableApps = SampleData.appsListState
+    var selectedAppIdsForPoster by remember {
+        mutableStateOf(
+            existingPoster?.mappedAppIds?.toSet() ?: setOf(SampleData.currentActiveAppId.value)
+        )
+    }
+
     // Crop-enforced Image Picker using Android Photo Picker + AdminImageCropEditor (zero runtime permissions)
-    val selectedAppIdsForUpload = existingPoster?.mappedAppIds?.firstOrNull { !it.equals("ALL", ignoreCase = true) }
-        ?: SampleData.currentActiveAppId.value
     val launchPosterCropPicker = rememberAdminImageCropPicker(
         spec = UploadImageType.POSTER_BANNER
     ) { croppedUri ->
         coroutineScope.launch {
             try {
+                val uploadAppId = selectedAppIdsForPoster.firstOrNull { !it.equals("ALL", ignoreCase = true) }
+                    ?: existingPoster?.mappedAppIds?.firstOrNull { !it.equals("ALL", ignoreCase = true) }
+                    ?: SampleData.currentActiveAppId.value
                 imageUrl = ImageStorageManager.persistPickedImage(
                     context = context,
                     sourceUri = croppedUri,
                     entityType = "poster",
                     awaitCloudSync = true,
-                    appId = selectedAppIdsForUpload
+                    appId = uploadAppId
                 )
-                Toast.makeText(context, "Cropped poster uploaded to Firebase successfully", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Cropped poster uploaded successfully", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Image upload failed: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -1265,14 +1274,6 @@ private fun PosterEditorDialog(
         Pair("📰 Current Affairs", "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80"),
         Pair("🎆 Festival Dhamaka", "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80")
     )
-
-    // Target App Distribution State (Shared + Individual Upload)
-    val allAvailableApps = SampleData.appsListState
-    var selectedAppIdsForPoster by remember {
-        mutableStateOf(
-            existingPoster?.mappedAppIds?.toSet() ?: setOf(SampleData.currentActiveAppId.value)
-        )
-    }
 
     // Construct preview poster object
     val previewPoster = remember(

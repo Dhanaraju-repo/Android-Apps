@@ -1249,6 +1249,7 @@ fun AdminDashboardScreen(
                         expectedAppId = sessionScopeAppId
                     )) {
                         is FirestoreAuthStateResult.Revoked -> {
+                            AdminFirebaseAuthManager.invalidateVerifiedSessionCache("remote revocation: ${eval.status}")
                             AdminSessionManager.setAdminLoggedIn(context, false)
                             sessionExpiredNotice = eval.reason
                             activeCloudClaimVerified = false
@@ -1256,6 +1257,7 @@ fun AdminDashboardScreen(
                             showCloudReauthDialog = true
                         }
                         is FirestoreAuthStateResult.Expired -> {
+                            AdminFirebaseAuthManager.invalidateVerifiedSessionCache("remote session expired")
                             AdminSessionManager.setAdminLoggedIn(context, false)
                             sessionExpiredNotice = eval.reason
                             activeCloudClaimVerified = false
@@ -1269,7 +1271,7 @@ fun AdminDashboardScreen(
         }
     }
 
-    LaunchedEffect(SampleData.currentActiveAppId.value, cloudAuthCheckRevision) {
+    LaunchedEffect(verifiedAdminUid, sessionScopeAppId, cloudAuthCheckRevision) {
         if (!AdminSessionManager.isAdminLoggedIn(context)) {
             sessionExpiredNotice = "Your Admin session has expired. Please sign in again."
             activeCloudClaimVerified = false
@@ -1279,7 +1281,8 @@ fun AdminDashboardScreen(
         }
         val result = AdminFirebaseAuthManager.restoreAndValidatePersistedAdminSession(
             context = context,
-            appId = SampleData.currentActiveAppId.value
+            appId = sessionScopeAppId,
+            forceRefresh = cloudAuthCheckRevision > 0
         )
         when (result) {
             is AdminAuthVerificationResult.Authorized -> {
@@ -1288,6 +1291,7 @@ fun AdminDashboardScreen(
                 activeCloudTenantMatch = true
             }
             is AdminAuthVerificationResult.UnauthorizedAccount -> {
+                AdminFirebaseAuthManager.invalidateVerifiedSessionCache("unauthorized account")
                 AdminSessionManager.setAdminLoggedIn(context, false)
                 sessionExpiredNotice = result.reason
                 activeCloudClaimVerified = false
@@ -1319,14 +1323,11 @@ fun AdminDashboardScreen(
                 showCloudReauthDialog = true
             }
             is AdminAuthVerificationResult.ConnectivityError -> {
-                sessionExpiredNotice = result.message
-                activeCloudClaimVerified = false
-                activeCloudTenantMatch = false
+                // Preserve verified Admin session on temporary network failures; never force logout
+                sessionExpiredNotice = "${result.message} (Session preserved offline — retrying when online)"
             }
             is AdminAuthVerificationResult.Error -> {
                 sessionExpiredNotice = result.message
-                activeCloudClaimVerified = false
-                activeCloudTenantMatch = false
             }
         }
     }

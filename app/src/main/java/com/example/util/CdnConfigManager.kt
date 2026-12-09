@@ -72,7 +72,7 @@ object CdnConfigManager {
 
     // Matches our app-scoped public R2 object paths regardless of which custom CDN domain was active during upload
     private val MANAGED_APP_ASSET_PATH_REGEX = Regex(
-        "^apps/[A-Za-z0-9._-]+/(media_assets|current_affairs|pdf_card_artwork|users|images|posters|wallpapers|card_images|carousel)/.+",
+        "^apps/[A-Za-z0-9._-]+/(media_assets|current_affairs|pdf_card_artwork|card_artwork|gateway_artwork|default_profile|users|images|posters|wallpapers|card_images|carousel)/.+",
         RegexOption.IGNORE_CASE
     )
 
@@ -105,6 +105,7 @@ object CdnConfigManager {
 
     private val knownBaseUrls = CopyOnWriteArraySet<String>().apply {
         add(CdnStorageConfig.DEFAULT_CDN_BASE_URL)
+        add(CdnStorageConfig.LEGACY_R2_DEV_BASE_URL)
     }
 
     private fun getPrefs(context: Context): SharedPreferences {
@@ -152,6 +153,7 @@ object CdnConfigManager {
         stopListening()
         knownBaseUrls.clear()
         knownBaseUrls.add(CdnStorageConfig.DEFAULT_CDN_BASE_URL)
+        knownBaseUrls.add(CdnStorageConfig.LEGACY_R2_DEV_BASE_URL)
         isInitialized = false
         applyConfigInMemory(config)
     }
@@ -336,6 +338,37 @@ object CdnConfigManager {
 
         val relativePathAndQuery = extractManagedAssetPathAndQuery(trimmed) ?: return trimmed
         return joinBaseAndRelativePath(getActiveCdnBaseUrl(), relativePathAndQuery)
+    }
+
+    /**
+     * Builds an ordered, deduplicated list of loadable image URLs for [rawUrl].
+     * Tries the resolved active CDN URL first, followed by the original raw URL (if different),
+     * and finally alternate managed CDN origins (custom domain / legacy r2.dev) so a stale CDN
+     * override or DNS propagation delay never leaves users with empty colored boxes.
+     */
+    fun buildFallbackCandidateUrls(rawUrl: String?): List<String> {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return emptyList()
+
+        val candidates = LinkedHashSet<String>(4)
+        val resolved = resolveImageUrl(trimmed)
+        if (!resolved.isNullOrBlank()) {
+            candidates.add(resolved)
+        }
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("file://", ignoreCase = true) ||
+            trimmed.startsWith("content://", ignoreCase = true) ||
+            trimmed.startsWith("/")
+        ) {
+            candidates.add(trimmed)
+        }
+        val relPath = extractManagedAssetPathAndQuery(trimmed)
+        if (!relPath.isNullOrBlank()) {
+            candidates.add(joinBaseAndRelativePath(CdnStorageConfig.DEFAULT_CDN_BASE_URL, relPath))
+            candidates.add(joinBaseAndRelativePath(CdnStorageConfig.LEGACY_R2_DEV_BASE_URL, relPath))
+        }
+        return candidates.toList()
     }
 
     private fun joinBaseAndRelativePath(baseUrl: String, relativePathAndQuery: String): String {
@@ -606,6 +639,7 @@ object CdnConfigManager {
 
     private fun applyConfigInMemory(config: CdnStorageConfig) {
         knownBaseUrls.add(CdnStorageConfig.DEFAULT_CDN_BASE_URL)
+        knownBaseUrls.add(CdnStorageConfig.LEGACY_R2_DEV_BASE_URL)
         if (config.cdnBaseUrl.isNotBlank()) {
             knownBaseUrls.add(config.cdnBaseUrl.trim().trimEnd('/'))
         }
@@ -622,16 +656,22 @@ object CdnConfigManager {
                 ?.forEach { knownBaseUrls.add(it.trimEnd('/')) }
 
             val rawSavedUrl = prefs.getString(KEY_CDN_BASE_URL, CdnStorageConfig.DEFAULT_CDN_BASE_URL)
-            val safeUrl = when (val validation = validateAndNormalizeCdnBaseUrl(rawSavedUrl)) {
+            val isFromRemote = prefs.getBoolean(KEY_IS_FROM_REMOTE, false)
+            val validatedUrl = when (val validation = validateAndNormalizeCdnBaseUrl(rawSavedUrl)) {
                 is CdnUrlValidationResult.Valid -> validation.normalizedUrl
                 is CdnUrlValidationResult.Invalid -> CdnStorageConfig.DEFAULT_CDN_BASE_URL
+            }
+            // Migrate stale local-default r2.dev entries automatically to the custom CDN domain
+            val safeUrl = if (!isFromRemote && validatedUrl.equals(CdnStorageConfig.LEGACY_R2_DEV_BASE_URL, ignoreCase = true)) {
+                CdnStorageConfig.DEFAULT_CDN_BASE_URL
+            } else {
+                validatedUrl
             }
             val version = prefs.getLong(KEY_CONFIG_VERSION, CdnStorageConfig.DEFAULT_CONFIG_VERSION)
                 .coerceAtLeast(1L)
             val enabled = prefs.getBoolean(KEY_ENABLED, true)
             val updatedAtMs = prefs.getLong(KEY_UPDATED_AT_MS, 0L)
             val updatedBy = prefs.getString(KEY_UPDATED_BY, "").orEmpty()
-            val isFromRemote = prefs.getBoolean(KEY_IS_FROM_REMOTE, false)
 
             CdnStorageConfig(
                 cdnBaseUrl = safeUrl,

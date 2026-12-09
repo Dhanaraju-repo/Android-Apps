@@ -8,7 +8,7 @@ service firebase.storage {
     // allowlisted Google token in the configured Admin tenant.
     // =========================================================================
     function authorizedAdminUid() {
-      return '';
+      return '3XhAxWtS5tQcJsST6szBolzWNp42';
     }
 
     function authorizedAdminTenantId() {
@@ -28,13 +28,14 @@ service firebase.storage {
       return hasTenantAuth() &&
         ('email' in request.auth.token) &&
         request.auth.token.email in [
-          'sobhadhanaraju1@gmail.com',
-          'sobhadhanaraju0@gmail.com'
+          'sobhadhanaraju2@gmail.com'
         ] &&
-        ('email_verified' in request.auth.token) &&
-        request.auth.token.email_verified == true &&
+        ('firebase' in request.auth.token) &&
         ('sign_in_provider' in request.auth.token.firebase) &&
-        request.auth.token.firebase.sign_in_provider == 'google.com';
+        (
+          request.auth.token.firebase.sign_in_provider == 'google.com' ||
+          request.auth.token.firebase.sign_in_provider == 'password'
+        );
     }
 
     function isAuthorizedAdmin() {

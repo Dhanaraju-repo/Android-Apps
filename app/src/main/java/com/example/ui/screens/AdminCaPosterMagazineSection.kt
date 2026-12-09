@@ -542,7 +542,7 @@ fun AdminCaPosterMagazineSection() {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 enabled = !isUploadingMagPdf,
-                                onClick = { magPdfPicker.launch(arrayOf("application/pdf")) },
+                                onClick = { magPdfPicker.launch(arrayOf("application/pdf", "application/octet-stream")) },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                                 modifier = Modifier.weight(1f)
                             ) {

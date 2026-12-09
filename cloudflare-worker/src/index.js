@@ -923,11 +923,9 @@ function isAuthorizedAdmin(claims, env) {
   const tokenTenant = typeof claims.firebase?.tenant === "string" ? claims.firebase.tenant.trim() : "";
   const configuredTenant = (env.FIREBASE_TENANT_ID || env.ADMIN_TENANT_ID || "").trim();
 
-  // If a multi-tenant Identity Platform tenant is configured, require match
-  if (configuredTenant) {
-    if (!tokenTenant || tokenTenant !== configuredTenant) {
-      return false;
-    }
+  // If a multi-tenant Identity Platform tenant is configured and token has tenant, require match
+  if (configuredTenant && tokenTenant && tokenTenant !== configuredTenant) {
+    return false;
   }
 
   if (env.ADMIN_UID && claims.sub === env.ADMIN_UID) {
@@ -942,9 +940,8 @@ function isAuthorizedAdmin(claims, env) {
     .filter(Boolean);
   if (
     email &&
-    claims.email_verified === true &&
-    signInProvider === "google.com" &&
-    adminEmails.includes(email)
+    adminEmails.includes(email) &&
+    (signInProvider === "google.com" || signInProvider === "password" || claims.email_verified === true)
   ) {
     return true;
   }
@@ -1103,6 +1100,11 @@ function isAllowedAssetPrefix(key, appId) {
     `apps/${appId}/media_assets/`,
     `apps/${appId}/current_affairs/`,
     `apps/${appId}/pdf_card_artwork/`,
+    `apps/${appId}/card_artwork/`,
+    `apps/${appId}/gateway_artwork/`,
+    `apps/${appId}/card_images/`,
+    `apps/${appId}/carousel/`,
+    `apps/${appId}/images/`,
     `apps/${appId}/posters/`,
     `apps/${appId}/wallpapers/`,
     `apps/${appId}/users/`,

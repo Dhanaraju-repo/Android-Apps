@@ -252,7 +252,7 @@ suspend fun inspectImageMetadata(context: Context, imageSource: String): Uploade
                     BitmapFactory.decodeStream(stream, null, options)
                 }
                 val size = try {
-                    context.contentResolver.openFileDescriptor(uri, "r")?.statSize ?: 0L
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
                 } catch (e: Exception) { 0L }
 
                 UploadedImageMetadata(

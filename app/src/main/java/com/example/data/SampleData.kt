@@ -969,8 +969,16 @@ object SampleData {
         if (!isAdmin && !isInAdminPortalState.value && currentActiveAppId.value.isNotBlank() && currentActiveAppId.value != normalizedId) {
             return
         }
-        val shouldPreserveAdminSession = preserveAdminSession && (
-            ctx?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
+        val hasVerifiedSingleAdmin = ctx?.let {
+            com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(
+                it,
+                com.example.util.FirebaseSyncManager.auth.currentUser
+            )
+        } == true
+        val shouldPreserveAdminSession = hasVerifiedSingleAdmin || (
+            preserveAdminSession && (
+                ctx?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
+            )
         )
         if (currentActiveAppId.value != normalizedId && !shouldPreserveAdminSession) {
             resetForAppSwitch()
@@ -1541,38 +1549,41 @@ object SampleData {
         for (q in snapshotList) {
             if (!q.isActive) continue
             val appKey = q.appId
-            val subjectUnits = unitsByAppSubject["$appKey|${q.subjectId}"]
-            if (subjSnapshot.isNotEmpty() && subjMap.containsKey(q.subjectId) && subjectUnits == null) {
-                continue
-            }
-            if (subjectUnits != null && q.unitId.isNotBlank()) {
-                val topicIds = subjectUnits[q.unitId] ?: continue
-                if (q.topicId.isNotBlank() && topicIds.isNotEmpty() && q.topicId !in topicIds) {
-                    continue
-                }
-            }
+            val normAppKey = com.example.util.TenantAuthManager.normalizeInternalAppId(appKey)
+
             val subjKey = "$appKey|${q.subjectId}"
+            val normSubjKey = "$normAppKey|${q.subjectId}"
             bySubject.getOrPut(subjKey) { ArrayList() }.add(q)
+            if (normSubjKey != subjKey) bySubject.getOrPut(normSubjKey) { ArrayList() }.add(q)
             bySubject.getOrPut("|${q.subjectId}") { ArrayList() }.add(q)
 
             if (q.unitId.isNotBlank()) {
                 val unitKey = "$appKey|${q.subjectId}|${q.unitId}"
+                val normUnitKey = "$normAppKey|${q.subjectId}|${q.unitId}"
                 byUnit.getOrPut(unitKey) { ArrayList() }.add(q)
+                if (normUnitKey != unitKey) byUnit.getOrPut(normUnitKey) { ArrayList() }.add(q)
                 byUnit.getOrPut("|${q.subjectId}|${q.unitId}") { ArrayList() }.add(q)
             }
             if (q.topicId.isNotBlank()) {
                 val topicKey = "$appKey|${q.subjectId}|${q.unitId}|${q.topicId}"
+                val normTopicKey = "$normAppKey|${q.subjectId}|${q.unitId}|${q.topicId}"
                 byTopic.getOrPut(topicKey) { ArrayList() }.add(q)
+                if (normTopicKey != topicKey) byTopic.getOrPut(normTopicKey) { ArrayList() }.add(q)
                 byTopic.getOrPut("|${q.subjectId}|${q.unitId}|${q.topicId}") { ArrayList() }.add(q)
 
                 val topicOnlyKey = "$appKey|${q.topicId}"
+                val normTopicOnlyKey = "$normAppKey|${q.topicId}"
                 byTopicIdOnly.getOrPut(topicOnlyKey) { ArrayList() }.add(q)
+                if (normTopicOnlyKey != topicOnlyKey) byTopicIdOnly.getOrPut(normTopicOnlyKey) { ArrayList() }.add(q)
                 byTopicIdOnly.getOrPut("|${q.topicId}") { ArrayList() }.add(q)
 
                 val trimmedSub = q.subtopic.trim()
                 if (trimmedSub.isNotEmpty()) {
                     val lowerSub = trimmedSub.lowercase()
                     subtopicsSetByTopic.getOrPut(topicOnlyKey) { LinkedHashMap() }.putIfAbsent(lowerSub, trimmedSub)
+                    if (normTopicOnlyKey != topicOnlyKey) {
+                        subtopicsSetByTopic.getOrPut(normTopicOnlyKey) { LinkedHashMap() }.putIfAbsent(lowerSub, trimmedSub)
+                    }
                     subtopicsSetByTopic.getOrPut("|${q.topicId}") { LinkedHashMap() }.putIfAbsent(lowerSub, trimmedSub)
                 }
             }
@@ -1607,17 +1618,45 @@ object SampleData {
     }
 
     private fun resolveTargetAppId(subjectId: String, appId: String, index: QuestionHierarchyIndex): String {
-        if (appId.isNotBlank()) return appId
-        return index.subjectAppIdMap[subjectId] ?: currentActiveAppId.value
+        val raw = if (appId.isNotBlank()) appId else (index.subjectAppIdMap[subjectId] ?: currentActiveAppId.value)
+        return com.example.util.TenantAuthManager.normalizeInternalAppId(raw)
     }
 
     private fun isExplicitTenantAppId(appId: String): Boolean =
         appId.isNotBlank() && !appId.equals("ALL", ignoreCase = true)
 
+    fun getDirectSubjectQuestions(subjectId: String, appId: String = ""): List<Question> {
+        if (subjectId.isBlank()) return emptyList()
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val raw = if (isExplicitTenantAppId(appId)) {
+            index.bySubject["$targetAppId|$subjectId"] ?: index.bySubject["$appId|$subjectId"] ?: emptyList()
+        } else {
+            index.bySubject["$targetAppId|$subjectId"]
+                ?: index.bySubject["|$subjectId"]
+                ?: emptyList()
+        }
+        return raw.filter { it.isActive && it.unitId.isBlank() && it.topicId.isBlank() }
+    }
+
+    fun getDirectUnitQuestions(subjectId: String, unitId: String, appId: String = ""): List<Question> {
+        if (subjectId.isBlank() || unitId.isBlank()) return emptyList()
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val raw = if (isExplicitTenantAppId(appId)) {
+            index.byUnit["$targetAppId|$subjectId|$unitId"] ?: index.byUnit["$appId|$subjectId|$unitId"] ?: emptyList()
+        } else {
+            index.byUnit["$targetAppId|$subjectId|$unitId"]
+                ?: index.byUnit["|$subjectId|$unitId"]
+                ?: emptyList()
+        }
+        return raw.filter { it.isActive && it.topicId.isBlank() }
+    }
+
     fun getQuestionsForTopicFast(topicId: String, subjectId: String = "", appId: String = ""): List<Question> {
         val index = getQuestionIndex()
         val targetAppId = resolveTargetAppId(subjectId, appId, index)
-        val byApp = index.byTopicIdOnly["$targetAppId|$topicId"]
+        val byApp = index.byTopicIdOnly["$targetAppId|$topicId"] ?: index.byTopicIdOnly["$appId|$topicId"]
         val raw = if (isExplicitTenantAppId(appId)) {
             byApp ?: emptyList()
         } else {
@@ -1630,6 +1669,7 @@ object SampleData {
         val index = getQuestionIndex()
         val targetAppId = resolveTargetAppId(subjectId, appId, index)
         val exactCount = index.bySubject["$targetAppId|$subjectId"]?.size
+            ?: index.bySubject["$appId|$subjectId"]?.size
         if (isExplicitTenantAppId(appId)) {
             return exactCount ?: 0
         }
@@ -1642,6 +1682,7 @@ object SampleData {
         val index = getQuestionIndex()
         val targetAppId = resolveTargetAppId(subjectId, appId, index)
         val exactCount = index.byUnit["$targetAppId|$subjectId|$unitId"]?.size
+            ?: index.byUnit["$appId|$subjectId|$unitId"]?.size
         if (isExplicitTenantAppId(appId)) {
             return exactCount ?: 0
         }
@@ -1654,7 +1695,9 @@ object SampleData {
         val index = getQuestionIndex()
         val targetAppId = resolveTargetAppId(subjectId, appId, index)
         val exactByHierarchy = index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]?.size
+            ?: index.byTopic["$appId|$subjectId|$unitId|$topicId"]?.size
         val exactByTopicId = index.byTopicIdOnly["$targetAppId|$topicId"]?.size
+            ?: index.byTopicIdOnly["$appId|$topicId"]?.size
         if (isExplicitTenantAppId(appId)) {
             return exactByHierarchy ?: exactByTopicId ?: 0
         }
@@ -2987,11 +3030,15 @@ object SampleData {
                 context = appCtx
             )
 
-            val hasVerifiedAdminSession = firebaseUser != null &&
-                com.example.util.AdminSessionManager.hasActiveVerifiedAdminSession(
+            val hasVerifiedAdminSession = firebaseUser != null && (
+                com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(
+                    context = appCtx,
+                    user = firebaseUser
+                ) || com.example.util.AdminSessionManager.hasActiveVerifiedAdminSession(
                     context = appCtx,
                     currentFirebaseUid = firebaseUser.uid
                 )
+            )
 
             if (!com.example.util.TenantLocalDataIsolation.isCurrentScope(
                     context = appCtx,
@@ -2999,17 +3046,19 @@ object SampleData {
                     identity = activeIdentity
                 )
             ) {
-                if (hasVerifiedAdminSession && activeIdentity != null) {
-                    sampleDataBackgroundScope.launch {
-                        try {
-                            com.example.util.TenantLocalDataIsolation.prepareForIdentity(
-                                context = appCtx,
-                                appId = activeTenantId,
-                                identity = activeIdentity,
-                                forceClear = false
-                            )
-                        } catch (e: Exception) {
-                            android.util.Log.w("SampleData", "Failed aligning admin local scope on restart: ${e.message}")
+                if (hasVerifiedAdminSession) {
+                    if (activeIdentity != null) {
+                        sampleDataBackgroundScope.launch {
+                            try {
+                                com.example.util.TenantLocalDataIsolation.prepareForIdentity(
+                                    context = appCtx,
+                                    appId = activeTenantId,
+                                    identity = activeIdentity,
+                                    forceClear = false
+                                )
+                            } catch (e: Exception) {
+                                android.util.Log.w("SampleData", "Failed aligning admin local scope on restart: ${e.message}")
+                            }
                         }
                     }
                 } else {
@@ -4575,6 +4624,11 @@ object SampleData {
             var rejectedCount = 0
             var duplicateCount = 0
 
+            val normalizedAppId = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+            val normalizedRequestedLevel = contentLevel.trim().uppercase()
+            val isExplicitSubjectLevel = normalizedRequestedLevel == "SUBJECT" && subjectId.isNotBlank() && unitId.isBlank() && topicId.isBlank()
+            val isExplicitUnitLevel = normalizedRequestedLevel == "UNIT" && unitId.isNotBlank() && topicId.isBlank()
+
             when (parseResult) {
                 is com.example.util.SyllabusParseResult.HierarchyMcqs -> {
                     for (pkg in parseResult.packages) {
@@ -4603,11 +4657,93 @@ object SampleData {
 
                         // FALLBACKS (ONLY when NO target unit or subject was explicitly provided by Admin)
                         if (targetSubj == null) {
-                            targetSubj = subjectsState.find { it.appId == appId && it.name.equals(pkg.subjectName, ignoreCase = true) }
+                            targetSubj = subjectsState.find {
+                                com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == normalizedAppId &&
+                                    it.name.equals(pkg.subjectName, ignoreCase = true)
+                            }
                         }
                         if (targetSubj == null) {
-                            targetSubj = subjectsState.firstOrNull { it.appId == appId }
-                                ?: return failAndNotify(Exception("No subject found for App ID '$appId'"))
+                            targetSubj = subjectsState.firstOrNull {
+                                com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == normalizedAppId
+                            } ?: return failAndNotify(Exception("No subject found for App ID '$normalizedAppId'"))
+                        }
+
+                        val resolvedAppId = com.example.util.TenantAuthManager.normalizeInternalAppId(
+                            targetSubj.appId.ifBlank { normalizedAppId }
+                        )
+
+                        // STRICT SUBJECT-LEVEL MAPPING: when admin selected Subject level, map directly to Subject without creating/attaching Unit or Topic
+                        if (isExplicitSubjectLevel) {
+                            pkg.subtopicPackages.forEach { subPkg ->
+                                subPkg.questions.forEach { q ->
+                                    val subtopicName = when {
+                                        subPkg.subtopicName.isNotBlank() -> subPkg.subtopicName
+                                        q.subtopic.isNotBlank() -> q.subtopic
+                                        else -> "General"
+                                    }
+                                    val rawQId = q.id.trim()
+                                    val scopedId = if (rawQId.startsWith("${targetSubj!!.id}_")) {
+                                        rawQId
+                                    } else if (rawQId.isNotBlank() && !rawQId.startsWith("mcq-")) {
+                                        "${targetSubj!!.id}_$rawQId"
+                                    } else {
+                                        "mcq-${targetSubj!!.id}-${java.util.UUID.randomUUID().toString().take(8)}"
+                                    }
+                                    val boundQ = q.copy(
+                                        id = scopedId,
+                                        appId = resolvedAppId,
+                                        subjectId = targetSubj!!.id,
+                                        unitId = "",
+                                        topicId = "",
+                                        contentLevel = "SUBJECT",
+                                        subtopic = subtopicName,
+                                        setName = q.setName.takeIf { it.isNotBlank() && it != "Set 1" } ?: "Subject Practice",
+                                        language = pkg.language,
+                                        contentHash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options),
+                                        questionHighlights = emptyList(),
+                                        explanationHighlights = emptyList()
+                                    )
+                                    questionsToInsert.add(boundQ)
+                                }
+                            }
+                            continue
+                        }
+
+                        // STRICT UNIT-LEVEL MAPPING: when admin selected Unit level, map directly to Unit without creating/attaching Topic
+                        if (isExplicitUnitLevel && targetUnit != null) {
+                            pkg.subtopicPackages.forEach { subPkg ->
+                                subPkg.questions.forEach { q ->
+                                    val subtopicName = when {
+                                        subPkg.subtopicName.isNotBlank() -> subPkg.subtopicName
+                                        q.subtopic.isNotBlank() -> q.subtopic
+                                        else -> "General"
+                                    }
+                                    val rawQId = q.id.trim()
+                                    val scopedId = if (rawQId.startsWith("${targetUnit!!.id}_")) {
+                                        rawQId
+                                    } else if (rawQId.isNotBlank() && !rawQId.startsWith("mcq-")) {
+                                        "${targetUnit!!.id}_$rawQId"
+                                    } else {
+                                        "mcq-${targetUnit!!.id}-${java.util.UUID.randomUUID().toString().take(8)}"
+                                    }
+                                    val boundQ = q.copy(
+                                        id = scopedId,
+                                        appId = resolvedAppId,
+                                        subjectId = targetSubj!!.id,
+                                        unitId = targetUnit!!.id,
+                                        topicId = "",
+                                        contentLevel = "UNIT",
+                                        subtopic = subtopicName,
+                                        setName = q.setName.takeIf { it.isNotBlank() && it != "Set 1" } ?: "Unit Practice",
+                                        language = pkg.language,
+                                        contentHash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options),
+                                        questionHighlights = emptyList(),
+                                        explanationHighlights = emptyList()
+                                    )
+                                    questionsToInsert.add(boundQ)
+                                }
+                            }
+                            continue
                         }
 
                         if (targetUnit == null) {
@@ -4617,7 +4753,7 @@ object SampleData {
                         if (targetUnit == null) {
                             val newUnit = UnitModel(
                                 id = "unit-${targetSubj.id}-${System.currentTimeMillis() % 10000}",
-                                appId = appId,
+                                appId = resolvedAppId,
                                 name = pkg.unitName,
                                 unitNumber = if (pkg.unitNumber > 0) pkg.unitNumber else (targetSubj.units.size + 1),
                                 topics = emptyList()
@@ -4642,7 +4778,7 @@ object SampleData {
                             val sanitized = pkg.topicName.lowercase().replace(Regex("[^a-z0-9]"), "-").take(20)
                             targetTopic = TopicModel(
                                 id = "top-${targetUnit.id}-$sanitized-${java.util.UUID.randomUUID().toString().take(4)}",
-                                appId = appId,
+                                appId = resolvedAppId,
                                 name = pkg.topicName,
                                 subtopics = pkg.subtopicPackages.map { it.subtopicName }.filter { it.isNotBlank() }.distinct()
                             )
@@ -4708,11 +4844,11 @@ object SampleData {
 
                                 val boundQ = q.copy(
                                     id = scopedId,
-                                    appId = targetSubj!!.appId.ifBlank { appId },
+                                    appId = resolvedAppId,
                                     subjectId = targetSubj!!.id,
                                     unitId = targetUnit!!.id,
                                     topicId = targetTopic!!.id,
-                                    contentLevel = "SUBTOPIC",
+                                    contentLevel = if (normalizedRequestedLevel == "TOPIC") "TOPIC" else "SUBTOPIC",
                                     subtopic = subtopicName,
                                     setName = subtopicName,
                                     language = pkg.language,
@@ -4726,14 +4862,23 @@ object SampleData {
                     }
                 }
                 is com.example.util.SyllabusParseResult.FlatMcqs -> {
-                    val isSubjectScope = contentLevel.equals("SUBJECT", ignoreCase = true) && unitId.isBlank()
-                    val isUnitScope = contentLevel.equals("UNIT", ignoreCase = true) && topicId.isBlank()
-                    val targetSubj = if (subjectId.isNotBlank()) subjectsState.find { it.id == subjectId } else subjectsState.firstOrNull { it.appId == appId }
+                    val isSubjectScope = normalizedRequestedLevel == "SUBJECT" && unitId.isBlank()
+                    val isUnitScope = normalizedRequestedLevel == "UNIT" && topicId.isBlank()
+                    val targetSubj = if (subjectId.isNotBlank()) {
+                        subjectsState.find { it.id == subjectId }
+                    } else {
+                        subjectsState.firstOrNull {
+                            com.example.util.TenantAuthManager.normalizeInternalAppId(it.appId) == normalizedAppId
+                        }
+                    }
                     val targetUnit = when {
                         isSubjectScope -> null
                         unitId.isNotBlank() && targetSubj != null -> targetSubj.units.find { it.id == unitId }
                         else -> targetSubj?.units?.firstOrNull()
                     }
+                    val resolvedAppId = com.example.util.TenantAuthManager.normalizeInternalAppId(
+                        targetSubj?.appId?.ifBlank { normalizedAppId } ?: normalizedAppId
+                    )
 
                     parseResult.questions.forEach { q ->
                         val resolvedSubjectId = if (subjectId.isNotBlank()) subjectId else (targetSubj?.id ?: q.subjectId)
@@ -4768,7 +4913,7 @@ object SampleData {
                             resolvedTopicId.isNotBlank() -> resolvedTopicId
                             resolvedUnitId.isNotBlank() -> resolvedUnitId
                             resolvedSubjectId.isNotBlank() -> resolvedSubjectId
-                            else -> appId
+                            else -> resolvedAppId
                         }
                         val rawQId = q.id.trim()
                         val scopedId = if (scopePrefix.isNotBlank() && !rawQId.startsWith("${scopePrefix}_")) {
@@ -4786,11 +4931,11 @@ object SampleData {
 
                         val boundQ = q.copy(
                             id = scopedId,
-                            appId = targetSubj?.appId?.ifBlank { appId } ?: appId,
+                            appId = resolvedAppId,
                             subjectId = resolvedSubjectId,
                             unitId = resolvedUnitId,
                             topicId = resolvedTopicId,
-                            contentLevel = contentLevel.ifBlank {
+                            contentLevel = normalizedRequestedLevel.ifBlank {
                                 when {
                                     resolvedTopicId.isNotBlank() -> "TOPIC"
                                     resolvedUnitId.isNotBlank() -> "UNIT"

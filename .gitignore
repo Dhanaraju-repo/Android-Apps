@@ -1,5 +1,14 @@
 .env
-.env.local
+.env.*
+!.env.example
+local.properties
+*.jks
+*.keystore
+!debug.keystore
+!debug.keystore.base64
+*service-account*.json
+*firebase-adminsdk*.json
+public/assets/aistudio/google-services*.json
 *-debug.log
 firestore-debug.log
 firebase-debug.log
@@ -7,3 +16,4 @@ firebase-debug.log
 build/
 app/build/
 functions/node_modules/
+

@@ -487,7 +487,7 @@ fun AdminCaArticlesSection() {
                     }
                     OutlinedButton(
                         enabled = !isUploadingMedia,
-                        onClick = { attachmentPicker.launch(arrayOf("application/pdf")) },
+                        onClick = { attachmentPicker.launch(arrayOf("application/pdf", "application/octet-stream")) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  *    -> "Back to Sign In" ready for login with the new password.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = AppApplication::class)
+@Config(sdk = [34], application = AppApplication::class, qualifiers = "w412dp-h915dp")
 class AdminPasswordResetFlowTest {
 
     @get:Rule
@@ -47,6 +47,7 @@ class AdminPasswordResetFlowTest {
 
     @Before
     fun setup() {
+        composeTestRule.mainClock.autoAdvance = false
         context = ApplicationProvider.getApplicationContext()
         SampleData.initializeWithContext(context)
         AdminSessionManager.logout(context)
@@ -55,6 +56,7 @@ class AdminPasswordResetFlowTest {
 
     @After
     fun tearDown() {
+        composeTestRule.mainClock.autoAdvance = true
         AdminSessionManager.logout(context)
         AdminAuthDebugLogger.clear(context)
     }
@@ -83,8 +85,8 @@ class AdminPasswordResetFlowTest {
 
         val mismatchResult = AdminFirebaseAuthManager.sendAdminPasswordResetEmail(
             context = context,
-            email = "sobhadhanaraju1@gmail.com",
-            confirmEmail = "sobhadhanaraju0@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
+            confirmEmail = "mismatched@gmail.com",
             resetEmailSender = { _, _ -> firebaseCalled = true }
         )
         assertTrue(mismatchResult is AdminPasswordResetResult.InvalidEmail)
@@ -128,7 +130,7 @@ class AdminPasswordResetFlowTest {
         AdminSessionManager.setAdminLoggedIn(
             context = context,
             loggedIn = true,
-            email = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
             role = AdminRole.ADMIN,
             sessionAppId = "andhra-pradesh-appsc-group-2-en"
         )
@@ -141,8 +143,8 @@ class AdminPasswordResetFlowTest {
         )
         val crossAccountResult = AdminFirebaseAuthManager.sendAdminPasswordResetEmail(
             context = context,
-            email = "sobhadhanaraju0@gmail.com",
-            confirmEmail = "sobhadhanaraju0@gmail.com",
+            email = "other.admin@example.com",
+            confirmEmail = "other.admin@example.com",
             resetEmailSender = { _, _ -> firebaseCalled = true }
         )
         assertTrue(crossAccountResult is AdminPasswordResetResult.UnauthorizedEmail)
@@ -163,8 +165,8 @@ class AdminPasswordResetFlowTest {
         val result = AdminFirebaseAuthManager.sendAdminPasswordResetEmail(
             context = context,
             appId = "andhra-pradesh-appsc-group-2-en",
-            email = "sobhadhanaraju1@gmail.com",
-            confirmEmail = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
+            confirmEmail = "sobhadhanaraju2@gmail.com",
             resetEmailSender = { auth, email ->
                 boundTenantId = auth.tenantId.orEmpty()
                 dispatchedEmail = email
@@ -173,9 +175,10 @@ class AdminPasswordResetFlowTest {
 
         assertTrue("Expected EmailSent, got $result", result is AdminPasswordResetResult.EmailSent)
         val sent = result as AdminPasswordResetResult.EmailSent
-        assertEquals("sobhadhanaraju1@gmail.com", dispatchedEmail)
-        assertEquals("tn-andhra-pradesh-appsc-group-2-en", boundTenantId)
-        assertEquals("tn-andhra-pradesh-appsc-group-2-en", sent.tenantId)
+        assertEquals("sobhadhanaraju2@gmail.com", dispatchedEmail)
+        val expectedTenant = TenantAuthManager.resolveBindingForAppId("andhra-pradesh-appsc-group-2-en").firebaseAuthTenantId
+        assertEquals(expectedTenant, boundTenantId)
+        assertEquals(expectedTenant, sent.tenantId)
         assertTrue(sent.maskedEmail.contains("***"))
 
         // Debug logger records PASSWORD_RESET SUCCESS without leaking raw email
@@ -198,14 +201,15 @@ class AdminPasswordResetFlowTest {
         val dscResult = AdminFirebaseAuthManager.sendAdminPasswordResetEmail(
             context = context,
             appId = "andhra-pradesh-ap-dsc-en",
-            email = "sobhadhanaraju0@gmail.com",
-            confirmEmail = "sobhadhanaraju0@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
+            confirmEmail = "sobhadhanaraju2@gmail.com",
             resetEmailSender = { auth, _ ->
                 dscTenantId = auth.tenantId.orEmpty()
             }
         )
         assertTrue(dscResult is AdminPasswordResetResult.EmailSent)
-        assertEquals("tn-andhra-pradesh-ap-dsc-en", dscTenantId)
+        val dscExpectedTenant = TenantAuthManager.resolveBindingForAppId("andhra-pradesh-ap-dsc-en").firebaseAuthTenantId
+        assertEquals(dscExpectedTenant, dscTenantId)
         assertFalse(AdminSessionManager.isAdminLoggedIn(context))
     }
 
@@ -236,8 +240,8 @@ class AdminPasswordResetFlowTest {
         val failureResult = AdminFirebaseAuthManager.sendAdminPasswordResetEmail(
             context = context,
             appId = "andhra-pradesh-appsc-group-2-en",
-            email = "sobhadhanaraju1@gmail.com",
-            confirmEmail = "sobhadhanaraju1@gmail.com",
+            email = "sobhadhanaraju2@gmail.com",
+            confirmEmail = "sobhadhanaraju2@gmail.com",
             resetEmailSender = { _, _ ->
                 throw IllegalStateException("Simulated network failure")
             }
@@ -245,6 +249,11 @@ class AdminPasswordResetFlowTest {
         assertTrue(failureResult is AdminPasswordResetResult.Error)
         assertEquals(AdminAuthStage.PASSWORD_RESET, AdminAuthDebugLogger.lastFailure.value?.stage)
         assertFalse(AdminSessionManager.isAdminLoggedIn(context))
+    }
+
+    private fun pumpUi(advanceMillis: Long = 200L) {
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.mainClock.advanceTimeBy(advanceMillis)
     }
 
     @Test
@@ -271,17 +280,17 @@ class AdminPasswordResetFlowTest {
                 )
             }
         }
-        composeTestRule.waitForIdle()
+        pumpUi()
 
         // 1. Pre-enter email on Login screen and tap "Forgot / Reset Password?"
-        composeTestRule.onNodeWithTag("admin_email_input").performScrollTo().performTextInput("sobhadhanaraju1@gmail.com")
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_email_input").performScrollTo().performTextInput("sobhadhanaraju2@gmail.com")
+        pumpUi()
         composeTestRule.onNodeWithTag("admin_forgot_password_button").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
+        pumpUi()
 
         // 2. Submitting without confirming email shows clear validation error
         composeTestRule.onNodeWithTag("admin_reset_submit_button").performClick()
-        composeTestRule.waitForIdle()
+        pumpUi()
         composeTestRule.onNodeWithTag("admin_reset_error_text")
             .performScrollTo()
             .assertIsDisplayed()
@@ -291,9 +300,9 @@ class AdminPasswordResetFlowTest {
         composeTestRule.onNodeWithTag("admin_reset_email_input").performScrollTo().performTextClearance()
         composeTestRule.onNodeWithTag("admin_reset_email_input").performTextInput("attacker@evil.com")
         composeTestRule.onNodeWithTag("admin_reset_confirm_email_input").performScrollTo().performTextInput("attacker@evil.com")
-        composeTestRule.waitForIdle()
+        pumpUi()
         composeTestRule.onNodeWithTag("admin_reset_submit_button").performClick()
-        composeTestRule.waitForIdle()
+        pumpUi()
         composeTestRule.onNodeWithTag("admin_reset_error_text")
             .performScrollTo()
             .assertIsDisplayed()
@@ -302,14 +311,14 @@ class AdminPasswordResetFlowTest {
 
         // 4. Valid registered Admin email + matching confirmation succeeds
         composeTestRule.onNodeWithTag("admin_reset_email_input").performScrollTo().performTextClearance()
-        composeTestRule.onNodeWithTag("admin_reset_email_input").performTextInput("sobhadhanaraju1@gmail.com")
+        composeTestRule.onNodeWithTag("admin_reset_email_input").performTextInput("sobhadhanaraju2@gmail.com")
         composeTestRule.onNodeWithTag("admin_reset_confirm_email_input").performScrollTo().performTextClearance()
-        composeTestRule.onNodeWithTag("admin_reset_confirm_email_input").performTextInput("sobhadhanaraju1@gmail.com")
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("admin_reset_confirm_email_input").performTextInput("sobhadhanaraju2@gmail.com")
+        pumpUi()
         composeTestRule.onNodeWithTag("admin_reset_submit_button").performClick()
-        composeTestRule.waitForIdle()
+        pumpUi()
 
-        assertEquals("sobhadhanaraju1@gmail.com", dispatchedResetEmail)
+        assertEquals("sobhadhanaraju2@gmail.com", dispatchedResetEmail)
         composeTestRule.onNodeWithTag("admin_reset_success_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_reset_resend_button").performScrollTo().assertIsDisplayed()
         assertFalse("Password reset must never trigger onLoginSuccess", loginSucceeded)
@@ -317,12 +326,12 @@ class AdminPasswordResetFlowTest {
 
         // 5. Return to Sign In preserves email, shows post-reset banner, and allows logging in with new password
         composeTestRule.onNodeWithTag("admin_reset_return_login_button").performClick()
-        composeTestRule.waitForIdle()
+        pumpUi()
 
         composeTestRule.onNodeWithTag("admin_post_reset_banner").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_email_input")
             .performScrollTo()
-            .assertTextContains("sobhadhanaraju1@gmail.com", substring = true)
+            .assertTextContains("sobhadhanaraju2@gmail.com", substring = true)
         composeTestRule.onNodeWithTag("admin_password_input").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("admin_login_submit_button").assertIsDisplayed()
     }

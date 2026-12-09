@@ -94,9 +94,17 @@ class AppApplication : Application(), ImageLoaderFactory {
             try {
                 com.example.data.SampleData.loadAppsConfigJson(this@AppApplication)
                 val auth = com.example.util.FirebaseSyncManager.auth
-                val valid = com.example.util.TenantAuthManager.enforceActiveTenantSessionOrSignOut(auth = auth, context = this@AppApplication)
+                val isVerifiedAdmin = com.example.util.AdminFirebaseAuthManager.isActiveVerifiedSingleAdminUser(
+                    this@AppApplication,
+                    auth.currentUser
+                )
+                val valid = if (isVerifiedAdmin) {
+                    true
+                } else {
+                    com.example.util.TenantAuthManager.enforceActiveTenantSessionOrSignOut(auth = auth, context = this@AppApplication)
+                }
                 val binding = com.example.util.TenantAuthManager.activeBindingFlow.value
-                Log.d("AppApplication", "Firebase tenant auth enforced (internal=${binding.internalAppTenantId}, tenantId=${binding.firebaseAuthTenantId}, sessionValid=$valid, uid=${auth.currentUser?.uid})")
+                Log.d("AppApplication", "Firebase tenant auth enforced (internal=${binding.internalAppTenantId}, tenantId=${binding.firebaseAuthTenantId}, sessionValid=$valid, verifiedAdmin=$isVerifiedAdmin, uid=${auth.currentUser?.uid})")
 
                 // Start centralized RealTimeContentManager sync
                 com.example.util.RealTimeContentManager.onStart(this@AppApplication, binding.internalAppTenantId.ifBlank { com.example.data.SampleData.currentActiveAppId.value })

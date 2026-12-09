@@ -649,10 +649,11 @@ object UnifiedUploadCoordinator {
             return Result.failure(IllegalArgumentException("Duplicate Question IDs detected ($dupList). Resolve duplicates or enable duplicate override."))
         }
 
+        val normalizedAppId = TenantAuthManager.normalizeInternalAppId(target.appId)
         val effectiveUnitId = target.effectiveUnitId
         val effectiveTopicId = target.effectiveTopicId
         val packageId = AdminContentLifecycleService.packageId(
-            appId = target.appId,
+            appId = normalizedAppId,
             subjectId = target.subjectId,
             unitId = effectiveUnitId,
             topicId = effectiveTopicId,
@@ -663,18 +664,33 @@ object UnifiedUploadCoordinator {
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .takeLast(120)
             .ifBlank { "mcq-package.json" }
-        val storagePath = "json_packages/${target.appId}/$packageId/${System.currentTimeMillis()}_${UUID.randomUUID()}_$safeFileName"
-        val tenantId = TenantAuthManager.resolveBindingForAppId(target.appId).firebaseAuthTenantId
+        val storagePath = "json_packages/$normalizedAppId/$packageId/${System.currentTimeMillis()}_${UUID.randomUUID()}_$safeFileName"
+        val tenantId = TenantAuthManager.resolveBindingForAppId(normalizedAppId).firebaseAuthTenantId
+        val jsonBytes = inspection.textPayload.toByteArray(StandardCharsets.UTF_8)
 
         try {
             withContext(Dispatchers.IO) {
-                CloudflareR2Client.uploadContentJsonUri(
-                    context = context.applicationContext,
-                    objectKey = storagePath,
-                    sourceUri = Uri.parse(inspection.uriString),
-                    appId = target.appId,
-                    tenantId = tenantId
-                )
+                val r2Attempt = runCatching {
+                    CloudflareR2Client.uploadContentJsonBytes(
+                        objectKey = storagePath,
+                        jsonBytes = jsonBytes,
+                        appId = normalizedAppId,
+                        tenantId = tenantId
+                    )
+                }
+                if (r2Attempt.isFailure) {
+                    android.util.Log.w(
+                        "UnifiedUploadCoordinator",
+                        "Cloudflare R2 JSON upload failed (${r2Attempt.exceptionOrNull()?.message}); attempting Firebase Storage fallback."
+                    )
+                    val storageRef = FirebaseSyncManager.storage.reference.child(storagePath)
+                    val metadata = StorageMetadata.Builder()
+                        .setContentType("application/json")
+                        .setCustomMetadata("appId", normalizedAppId)
+                        .setCustomMetadata("tenantId", tenantId)
+                        .build()
+                    Tasks.await(storageRef.putBytes(jsonBytes, metadata))
+                }
             }
         } catch (error: Exception) {
             val message = error.cause?.message ?: error.message ?: "JSON upload failed."
@@ -686,7 +702,7 @@ object UnifiedUploadCoordinator {
                     fileSizeBytes = inspection.sizeBytes,
                     contentType = "JSON",
                     destinationBreadcrumb = target.breadcrumb(),
-                    appId = target.appId,
+                    appId = normalizedAppId,
                     subjectId = target.subjectId,
                     unitId = effectiveUnitId,
                     topicId = effectiveTopicId,
@@ -700,11 +716,11 @@ object UnifiedUploadCoordinator {
         }
 
         try {
-            AdminContentLifecycleService.validateStagedJsonPackage(target.appId, storagePath)
+            AdminContentLifecycleService.validateStagedJsonPackage(normalizedAppId, storagePath)
         } catch (error: Exception) {
             val message = error.cause?.message ?: error.message ?: "Uploaded JSON validation failed."
             val cleanupError = try {
-                AdminContentLifecycleService.discardStagedJsonPackage(target.appId, storagePath)
+                AdminContentLifecycleService.discardStagedJsonPackage(normalizedAppId, storagePath)
                 null
             } catch (cleanupFailure: Exception) {
                 cleanupFailure
@@ -722,7 +738,7 @@ object UnifiedUploadCoordinator {
                     fileSizeBytes = inspection.sizeBytes,
                     contentType = "JSON",
                     destinationBreadcrumb = target.breadcrumb(),
-                    appId = target.appId,
+                    appId = normalizedAppId,
                     subjectId = target.subjectId,
                     unitId = effectiveUnitId,
                     topicId = effectiveTopicId,
@@ -739,7 +755,7 @@ object UnifiedUploadCoordinator {
         val processResult = SampleData.processUploadedMcqs(
             jsonString = inspection.textPayload,
             fileName = inspection.fileName,
-            appId = target.appId,
+            appId = normalizedAppId,
             subjectId = target.subjectId,
             unitId = effectiveUnitId,
             topicId = effectiveTopicId,
@@ -756,7 +772,7 @@ object UnifiedUploadCoordinator {
         if (processResult.isFailure) {
             val importError = processResult.exceptionOrNull() ?: Exception("MCQ import failed.")
             val cleanupError = try {
-                AdminContentLifecycleService.discardStagedJsonPackage(target.appId, storagePath)
+                AdminContentLifecycleService.discardStagedJsonPackage(normalizedAppId, storagePath)
                 null
             } catch (error: Exception) {
                 error
@@ -776,7 +792,7 @@ object UnifiedUploadCoordinator {
                     fileSizeBytes = inspection.sizeBytes,
                     contentType = "JSON",
                     destinationBreadcrumb = target.breadcrumb(),
-                    appId = target.appId,
+                    appId = normalizedAppId,
                     subjectId = target.subjectId,
                     unitId = effectiveUnitId,
                     topicId = effectiveTopicId,
@@ -796,7 +812,7 @@ object UnifiedUploadCoordinator {
         }
         if (questionSyncError != null) {
             val cleanupError = try {
-                AdminContentLifecycleService.discardStagedJsonPackage(target.appId, storagePath)
+                AdminContentLifecycleService.discardStagedJsonPackage(normalizedAppId, storagePath)
                 null
             } catch (error: Exception) {
                 error
@@ -816,7 +832,7 @@ object UnifiedUploadCoordinator {
                     fileSizeBytes = inspection.sizeBytes,
                     contentType = "JSON",
                     destinationBreadcrumb = target.breadcrumb(),
-                    appId = target.appId,
+                    appId = normalizedAppId,
                     subjectId = target.subjectId,
                     unitId = effectiveUnitId,
                     topicId = effectiveTopicId,
@@ -832,7 +848,7 @@ object UnifiedUploadCoordinator {
         try {
             AdminContentLifecycleService.publishJsonPackage(
                 JsonPackagePublication(
-                    appId = target.appId,
+                    appId = normalizedAppId,
                     packageId = packageId,
                     subjectId = target.subjectId,
                     subjectName = target.subjectName,
@@ -848,7 +864,7 @@ object UnifiedUploadCoordinator {
         } catch (error: Exception) {
             val message = error.cause?.message ?: error.message ?: "JSON package replacement failed."
             val cleanupError = try {
-                AdminContentLifecycleService.discardStagedJsonPackage(target.appId, storagePath)
+                AdminContentLifecycleService.discardStagedJsonPackage(normalizedAppId, storagePath)
                 null
             } catch (cleanupFailure: Exception) {
                 cleanupFailure
