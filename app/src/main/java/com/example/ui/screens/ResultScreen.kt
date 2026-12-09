@@ -1169,6 +1169,10 @@ fun ResultScreen(
                         val originalIdx = questionIndexMap[reviewQ.id] ?: reviewCurrentIndex
                         val userAns = userAnswers[reviewQ.id] ?: userAnswers[reviewQ.questionText] ?: userAnswers[originalIdx.toString()]
                         val isUserCorrect = userAns != null && userAns.equals(reviewQ.correctOption, ignoreCase = true)
+                        val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+                        val resolvedReviewMcq = remember(reviewQ.id, reviewQ.updatedAt, selectedLangCode) {
+                            com.example.util.MultilingualExamManager.resolveLocalizedMcq(reviewQ, selectedLangCode)
+                        }
 
                         Column(
                             modifier = Modifier
@@ -1236,7 +1240,7 @@ fun ResultScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = reviewQ.questionText,
+                                        text = resolvedReviewMcq.questionText,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 17.sp,
                                         color = Color(0xFF0F172A),
@@ -1247,9 +1251,15 @@ fun ResultScreen(
 
                             // Options
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                reviewQ.options.forEach { (key, value) ->
-                                    val isCorrectOption = key.equals(reviewQ.correctOption, ignoreCase = true) || value.equals(reviewQ.correctOption, ignoreCase = true)
-                                    val isUserSelection = key.equals(userAns, ignoreCase = true) || value.equals(userAns, ignoreCase = true)
+                                val displayReviewOptions = resolvedReviewMcq.options.ifEmpty { reviewQ.options }
+                                displayReviewOptions.forEach { (key, value) ->
+                                    val rawOptionValue = reviewQ.options[key].orEmpty()
+                                    val isCorrectOption = key.equals(reviewQ.correctOption, ignoreCase = true) ||
+                                        value.equals(reviewQ.correctOption, ignoreCase = true) ||
+                                        rawOptionValue.equals(reviewQ.correctOption, ignoreCase = true)
+                                    val isUserSelection = key.equals(userAns, ignoreCase = true) ||
+                                        value.equals(userAns, ignoreCase = true) ||
+                                        (rawOptionValue.isNotBlank() && rawOptionValue.equals(userAns, ignoreCase = true))
 
                                     val borderCol = when {
                                         isCorrectOption -> Color(0xFF16A34A)
@@ -1306,8 +1316,8 @@ fun ResultScreen(
                             }
 
                             // Explanation
-                            val explanationText = reviewQ.explanation
-                            if (!explanationText.isNullOrBlank()) {
+                            val explanationText = resolvedReviewMcq.explanation.orEmpty().ifBlank { reviewQ.explanation.orEmpty() }
+                            if (explanationText.isNotBlank()) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(18.dp),
@@ -1647,6 +1657,11 @@ fun QuestionSolutionCard(
                 TypographyStudioManager.customizedCategoryStyleOrNull(typographyConfig, FontCustomizationCategory.EXPLANATIONS)
             }
 
+            val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+            val resolvedCardMcq = remember(question.id, question.updatedAt, selectedLangCode) {
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+            }
+
             // Prominent Question Card - Light Yellow "#FDE68A" with dark readable text for Sets & Subtopics
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -1655,7 +1670,7 @@ fun QuestionSolutionCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MathAndHighlightText(
-                    text = question.questionText,
+                    text = resolvedCardMcq.questionText,
                     highlights = question.questionHighlights,
                     location = HighlightLocation.OTHER,
                     highlightConfig = LocalAppConfig.current.questionHighlightConfig,
@@ -1675,7 +1690,7 @@ fun QuestionSolutionCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Answer Options List
-            val optionEntries = question.options.entries.toList()
+            val optionEntries = resolvedCardMcq.options.ifEmpty { question.options }.entries.toList()
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 optionEntries.forEach { (key, value) ->
@@ -1782,9 +1797,10 @@ fun QuestionSolutionCard(
             }
 
             // Explanation Card
-            val hasValidExplanation = !question.explanation.isNullOrBlank() &&
-                    question.explanation.trim().lowercase() != "no explanation available for this question." &&
-                    question.explanation.trim().lowercase() != "no explanation available."
+            val localizedCardExplanation = resolvedCardMcq.explanation.orEmpty().ifBlank { question.explanation.orEmpty() }
+            val hasValidExplanation = localizedCardExplanation.isNotBlank() &&
+                    localizedCardExplanation.trim().lowercase() != "no explanation available for this question." &&
+                    localizedCardExplanation.trim().lowercase() != "no explanation available."
 
             if (hasValidExplanation) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1823,7 +1839,7 @@ fun QuestionSolutionCard(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         MathAndHighlightText(
-                            text = question.explanation ?: "",
+                            text = localizedCardExplanation,
                             highlights = question.explanationHighlights,
                             location = HighlightLocation.OTHER,
                             highlightConfig = LocalAppConfig.current.questionHighlightConfig,

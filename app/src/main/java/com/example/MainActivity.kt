@@ -895,6 +895,33 @@ fun AppNavigationHost() {
                             onNavigateToNotifications = {
                                 navigateTo(AppScreen.Notifications)
                             },
+                            onNavigateToPdfViewer = { pdfUrl, pdfTitle, subjId, uId, topId, fallbackSub ->
+                                navigateTo(
+                                    AppScreen.PdfViewer(
+                                        pdfUrl = pdfUrl,
+                                        pdfTitle = pdfTitle,
+                                        subjectId = subjId,
+                                        unitId = uId,
+                                        topicId = topId,
+                                        fallbackSubject = fallbackSub
+                                    )
+                                )
+                            },
+                            onPracticeDirectMcqs = { subject, directUnitId, title, directQuestions ->
+                                navigateTo(
+                                    AppScreen.PracticeArena(
+                                        subjectId = subject.id,
+                                        unitId = directUnitId,
+                                        topicId = "",
+                                        setName = title,
+                                        setId = "direct-${subject.id}-${directUnitId.ifBlank { "subject" }}",
+                                        subtopicId = "",
+                                        subtopicTitle = title,
+                                        preloadedQuestions = directQuestions,
+                                        sectionType = PracticeSectionType.SETS_SUBTOPICS
+                                    )
+                                )
+                            },
 
                         )
                 }

@@ -230,7 +230,9 @@ fun TopicSetsScreen(
     val (subject, unit, activeTopicVal) = remember(
         subjectId,
         unitId,
-        topicId
+        topicId,
+        SampleData.subjectsState.size,
+        SampleData.subjectUpdateRevision.intValue
     ) {
         resolveHierarchyContext(subjectId, unitId, topicId, fallbackSubject, fallbackUnit, fallbackTopic)
     }
@@ -469,14 +471,18 @@ fun TopicSetsScreen(
                     }
                 }
 
+                val showMcqSetsAndSubtopics = topicStudyPdfs.isEmpty() || setsList.isNotEmpty() || topicSubtopics.isNotEmpty()
+
                 // 2. TOP ROW: TWO OPTIONS SIDE BY SIDE (SETS & SUBTOPICS)
-                item(key = "topic_tabs_bar") {
-                    TopicSideBySideTabsBar(
-                        selectedTab = selectedTab,
-                        setsCount = setsList.size,
-                        subtopicsCount = topicSubtopics.size,
-                        onTabSelected = { selectedTab = it }
-                    )
+                if (showMcqSetsAndSubtopics) {
+                    item(key = "topic_tabs_bar") {
+                        TopicSideBySideTabsBar(
+                            selectedTab = selectedTab,
+                            setsCount = setsList.size,
+                            subtopicsCount = topicSubtopics.size,
+                            onTabSelected = { selectedTab = it }
+                        )
+                    }
                 }
 
                 item(key = "topic_ad_banner") {
@@ -485,7 +491,7 @@ fun TopicSetsScreen(
                     )
                 }
 
-                if (selectedTab == "SETS") {
+                if (showMcqSetsAndSubtopics && selectedTab == "SETS") {
 
 
                     // 2-COLUMN GRID DISPLAY FOR SETS
@@ -611,7 +617,7 @@ fun TopicSetsScreen(
                     }
                 }
 
-                if (selectedTab == "SUBTOPICS") {
+                if (showMcqSetsAndSubtopics && selectedTab == "SUBTOPICS") {
                     // 2-COLUMN GRID DISPLAY FOR SUBTOPICS
                     if (topicSubtopics.isEmpty()) {
                         item(key = "empty_subtopics_state") {
@@ -824,7 +830,8 @@ fun SetSubtopicsScreen(
         subjectId,
         unitId,
         topicId,
-        SampleData.subjectsState.size
+        SampleData.subjectsState.size,
+        SampleData.subjectUpdateRevision.intValue
     ) {
         resolveHierarchyContext(subjectId, unitId, topicId, fallbackSubject, fallbackUnit, fallbackTopic)
     }

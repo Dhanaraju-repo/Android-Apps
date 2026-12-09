@@ -63,21 +63,32 @@ object ExamAppsData {
         errorColorHex: Long = 0xFFDC2626,
         successColorHex: Long = 0xFF10B981
     ): AppTenantModel {
-        val stdMedium = com.example.util.MediumStandardizer.standardizeLanguageName(medium)
-        val stdName = com.example.util.MediumStandardizer.standardizeAppName(name, stdMedium, languageCode)
+        val motherTongueCode = languageCode.trim().lowercase().ifBlank { "te" }
+        val motherTongueName = primaryLanguage.trim().ifBlank {
+            com.example.model.SupportedLanguageCatalog.findByCode(motherTongueCode).englishName
+        }
+        val normalizedSupported = (listOf("en") + supportedLanguages.map { it.trim().lowercase() }.filter { it.isNotBlank() }).distinct().take(2)
+        val normalizedAllowed = (listOf("English") + allowedLanguages.map { it.trim() }.filter { it.isNotBlank() }).distinct().take(2)
+        val normalizedMedium = if (motherTongueCode == "en" || motherTongueName.equals("English", ignoreCase = true)) {
+            "English"
+        } else {
+            "English + $motherTongueName"
+        }
+        val stdMedium = com.example.util.MediumStandardizer.standardizeLanguageName(normalizedMedium)
+        val stdName = com.example.util.MediumStandardizer.standardizeAppName(name, stdMedium, "en")
         return AppTenantModel(
             id = id,
             name = stdName,
             shortName = stdName,
             category = category,
             examName = stdName,
-            description = "Unified bilingual syllabus MCQs, Mock Tests, Practice Arena & Study Material for  ().",
+            description = "Unified bilingual syllabus MCQs, Mock Tests, Practice Arena & Study Material for $stdName ($stdMedium).",
             status = AppStatus.ACTIVE,
-            primaryLanguage = primaryLanguage,
-            allowedLanguages = allowedLanguages,
+            primaryLanguage = "English",
+            allowedLanguages = normalizedAllowed,
             medium = stdMedium,
-            languageCode = languageCode,
-            supportedLanguages = supportedLanguages,
+            languageCode = "en",
+            supportedLanguages = normalizedSupported,
             legacyAppIds = legacyAppIds,
             region = region,
             primaryColorHex = primaryColorHex,

@@ -377,7 +377,7 @@ private fun UnifiedExamEditorDialog(
                     }
                 }
                 Text(
-                    text = "Primary Mother Language (+ English auto-paired):",
+                    text = "Secondary Mother Tongue (English is always primary):",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF334155)
@@ -425,16 +425,16 @@ private fun UnifiedExamEditorDialog(
                                 shortName = cleanName.take(14),
                                 category = category.trim().ifBlank { examType.displayName },
                                 examType = examType,
-                                supportedLanguages = listOf(motherLangCode, "en"),
-                                defaultLanguage = motherLangCode
+                                supportedLanguages = listOf("en", motherLangCode),
+                                defaultLanguage = "en"
                             )).copy(
                                 name = cleanName,
                                 shortName = cleanName.take(14),
                                 category = category.trim().ifBlank { examType.displayName },
                                 examType = examType,
                                 stateName = if (examType == ExamType.STATE) category.trim() else "",
-                                supportedLanguages = listOf(motherLangCode, "en"),
-                                defaultLanguage = motherLangCode,
+                                supportedLanguages = listOf("en", motherLangCode),
+                                defaultLanguage = "en",
                                 accentColorHex = selectedAccent,
                                 secondaryAccentHex = selectedAccent
                             )

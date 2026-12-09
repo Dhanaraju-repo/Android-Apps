@@ -31,18 +31,21 @@ import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
 import com.example.util.EducationalTranslationEngine
 import com.example.util.MultilingualExamManager
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Dedicated Admin Panel for Manual MCQ Translations & Editorial Verification:
- * - English questions uploaded to the app automatically receive draft translations.
- * - Admin reviews, manually edits, and verifies translations before they are visible to students.
- * - Hard gate: Students ONLY see translated questions that have been reviewed & verified by Admin.
+ * Dedicated Admin Panel for Manual & Automatic MCQ Translations:
+ * - English is the primary language across all apps; each app's mother tongue is secondary.
+ * - Uploaded English MCQs are automatically translated into the app's mother tongue.
+ * - Admins can auto-translate missing content, manually edit any translation, and verify entries.
+ * - All edits and auto-translations are persisted to Room and synchronized to Firestore.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminManualTranslationStudio() {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val exams by MultilingualExamManager.unifiedExams.collectAsState()
     var selectedExamId by remember { mutableStateOf(exams.firstOrNull()?.examId ?: "APPSC_GROUP_2") }
     val selectedExam = remember(exams, selectedExamId) {
@@ -56,17 +59,28 @@ fun AdminManualTranslationStudio() {
         SupportedLanguageCatalog.findByCode(targetLangCode)
     }
 
-    var filterStatus by remember { mutableStateOf("PENDING") } // "PENDING", "VERIFIED", "ALL"
+    var filterStatus by remember { mutableStateOf("ALL") } // "PENDING", "VERIFIED", "ALL"
     var searchQuery by remember { mutableStateOf("") }
     var reviewingQuestion by remember { mutableStateOf<Question?>(null) }
     var showBatchConfirmDialog by remember { mutableStateOf(false) }
+    var isAutoTranslatingBatch by remember { mutableStateOf(false) }
+    var batchProgressText by remember { mutableStateOf<String?>(null) }
+    var translatingQuestionId by remember { mutableStateOf<String?>(null) }
 
-    val allQuestions = SampleData.questionsState.toList()
+    val questionRevision = SampleData.activeQuestionSignature()
+    val allQuestions = remember(questionRevision, SampleData.questionsState.size) {
+        SampleData.questionsState.toList()
+    }
     val examQuestions = remember(allQuestions, selectedExam) {
         val validIds = (listOf(selectedExam.examId) + selectedExam.legacyAppIds)
             .map { it.lowercase(Locale.ROOT) }
             .toSet()
-        allQuestions.filter { it.appId.lowercase(Locale.ROOT) in validIds }
+        allQuestions.filter { q ->
+            val appLower = q.appId.lowercase(Locale.ROOT)
+            appLower in validIds ||
+                MultilingualExamManager.resolveUnifiedExamIdForApp(q.appId)
+                    .equals(selectedExam.examId, ignoreCase = true)
+        }
     }
 
     val summary = remember(examQuestions, targetLangCode) {
@@ -131,7 +145,7 @@ fun AdminManualTranslationStudio() {
                             border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                         ) {
                             Text(
-                                text = "Admin Review Gate Active",
+                                text = "English Primary • Auto + Manual",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF1D4ED8),
@@ -163,9 +177,9 @@ fun AdminManualTranslationStudio() {
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Pending Review", fontSize = 10.5.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
+                                Text("Needs Review", fontSize = 10.5.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
                                 Text("${summary.pendingVerificationCount}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
-                                Text("Hidden from users", fontSize = 9.5.sp, color = Color(0xFFB45309))
+                                Text("Auto / Draft", fontSize = 9.5.sp, color = Color(0xFFB45309))
                             }
                         }
 
@@ -176,9 +190,9 @@ fun AdminManualTranslationStudio() {
                             modifier = Modifier.weight(1f)
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Verified & Live", fontSize = 10.5.sp, color = Color(0xFF065F46), fontWeight = FontWeight.Bold)
+                                Text("Verified", fontSize = 10.5.sp, color = Color(0xFF065F46), fontWeight = FontWeight.Bold)
                                 Text("${summary.verifiedCount}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF047857))
-                                Text("Visible in ${targetLangInfo.nativeLabel}", fontSize = 9.5.sp, color = Color(0xFF047857))
+                                Text("Admin approved", fontSize = 9.5.sp, color = Color(0xFF047857))
                             }
                         }
 
@@ -196,7 +210,7 @@ fun AdminManualTranslationStudio() {
                         }
                     }
 
-                    // Information alert about student visibility
+                    // Information alert about bilingual sync
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Color(0xFFF1F5F9),
@@ -208,9 +222,9 @@ fun AdminManualTranslationStudio() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Translate, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
                             Text(
-                                text = "విధానం: ఇంగ్లీషులో ప్రశ్నలు అప్లోడ్ అయిన తర్వాత, అడ్మిన్ ఇక్కడ స్వయంగా చూసి వెరిఫై చేసిన తర్వాత మాత్రమే విద్యార్థులకు ఆ ప్రశ్న ${targetLangInfo.nativeLabel}లో కనిపిస్తుంది.",
+                                text = "English is the primary language. Uploaded English MCQs auto-translate into ${targetLangInfo.englishName} (${targetLangInfo.nativeLabel}). Use Auto-Translate Missing or manually edit & sync any question below.",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF334155),
                                 lineHeight = 16.sp
@@ -221,7 +235,7 @@ fun AdminManualTranslationStudio() {
             }
         }
 
-        // 2. Filter & Search Controls
+        // 2. Filter, Auto-Translate & Search Controls
         item {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -232,38 +246,99 @@ fun AdminManualTranslationStudio() {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = filterStatus == "PENDING",
-                                onClick = { filterStatus = "PENDING" },
-                                label = { Text("Pending (${summary.pendingVerificationCount})", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = filterStatus == "VERIFIED",
-                                onClick = { filterStatus = "VERIFIED" },
-                                label = { Text("Verified (${summary.verifiedCount})", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = filterStatus == "ALL",
-                                onClick = { filterStatus = "ALL" },
-                                label = { Text("All (${summary.totalCount})", fontSize = 11.sp) }
+                        FilterChip(
+                            selected = filterStatus == "ALL",
+                            onClick = { filterStatus = "ALL" },
+                            label = { Text("All (${summary.totalCount})", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = filterStatus == "PENDING",
+                            onClick = { filterStatus = "PENDING" },
+                            label = { Text("Pending (${summary.pendingVerificationCount})", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = filterStatus == "VERIFIED",
+                            onClick = { filterStatus = "VERIFIED" },
+                            label = { Text("Verified (${summary.verifiedCount})", fontSize = 11.sp) }
+                        )
+                    }
+
+                    // Action Buttons Row: Auto-Translate Missing + Verify All
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                if (!isAutoTranslatingBatch && examQuestions.isNotEmpty()) {
+                                    isAutoTranslatingBatch = true
+                                    batchProgressText = "Starting auto-translation..."
+                                    coroutineScope.launch {
+                                        val translatedCount = MultilingualExamManager.autoTranslateMissingQuestionsForExam(
+                                            examIdOrAppId = selectedExam.examId,
+                                            questions = examQuestions,
+                                            includeUntranslatedEnglish = true,
+                                            onProgress = { done, total ->
+                                                batchProgressText = "Translating $done / $total to ${targetLangInfo.englishName}..."
+                                            }
+                                        )
+                                        isAutoTranslatingBatch = false
+                                        batchProgressText = null
+                                        Toast.makeText(
+                                            context,
+                                            if (translatedCount > 0) {
+                                                "Auto-translated & synced $translatedCount MCQs into ${targetLangInfo.nativeLabel}!"
+                                            } else {
+                                                "All MCQs already have ${targetLangInfo.englishName} translations."
+                                            },
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                }
+                            },
+                            enabled = !isAutoTranslatingBatch && examQuestions.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_auto_translate_missing_btn")
+                        ) {
+                            if (isAutoTranslatingBatch) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = batchProgressText ?: "Auto-Translate Missing",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         if (summary.pendingVerificationCount > 0) {
                             Button(
                                 onClick = { showBatchConfirmDialog = true },
+                                enabled = !isAutoTranslatingBatch,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("admin_batch_verify_translations_btn")
                             ) {
                                 Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Verify All Pending", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Verify All (${summary.pendingVerificationCount})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -387,7 +462,7 @@ fun AdminManualTranslationStudio() {
                                             .background(if (isVerified) Color(0xFF10B981) else Color(0xFFF59E0B))
                                     )
                                     Text(
-                                        text = if (isVerified) "Verified (Live)" else "Pending Review (Hidden)",
+                                        text = if (isVerified) "Verified" else "Auto / Draft",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isVerified) Color(0xFF065F46) else Color(0xFF92400E)
@@ -398,7 +473,7 @@ fun AdminManualTranslationStudio() {
 
                         // English Text Snippet
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("English (Original):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+                            Text("English (Primary):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
                             Text(
                                 text = question.questionText.ifBlank { "(No English text)" },
                                 fontSize = 12.5.sp,
@@ -423,24 +498,65 @@ fun AdminManualTranslationStudio() {
                             )
                         }
 
-                        Divider(color = Color(0xFFF1F5F9))
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
 
                         // Action Buttons Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(
                                 onClick = { reviewingQuestion = question },
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.testTag("admin_review_translation_btn_${question.id}")
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Review & Edit Translation", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Edit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
+
+                            val isThisTranslating = translatingQuestionId == question.id
+                            OutlinedButton(
+                                onClick = {
+                                    if (translatingQuestionId == null) {
+                                        translatingQuestionId = question.id
+                                        coroutineScope.launch {
+                                            val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
+                                                question = question,
+                                                targetLangCode = targetLangCode,
+                                                markVerified = false
+                                            )
+                                            translatingQuestionId = null
+                                            val translatedText = updated.languages[targetLangCode]?.question
+                                            Toast.makeText(
+                                                context,
+                                                if (!translatedText.isNullOrBlank()) {
+                                                    "Auto-translated & synced to ${targetLangInfo.nativeLabel}!"
+                                                } else {
+                                                    "Could not auto-translate this question."
+                                                },
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                enabled = translatingQuestionId == null,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("admin_auto_translate_single_btn_${question.id}")
+                            ) {
+                                if (isThisTranslating) {
+                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                                } else {
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Auto", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
 
                             if (!isVerified) {
                                 Button(
@@ -452,18 +568,18 @@ fun AdminManualTranslationStudio() {
                                         )
                                         Toast.makeText(
                                             context,
-                                            "${targetLangInfo.nativeLabel} translation verified & live for students!",
+                                            "${targetLangInfo.nativeLabel} translation verified & synced!",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.testTag("admin_verify_single_btn_${question.id}")
                                 ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Verify & Publish", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Verify", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 TextButton(
@@ -475,12 +591,12 @@ fun AdminManualTranslationStudio() {
                                         )
                                         Toast.makeText(
                                             context,
-                                            "Moved back to unverified draft (hidden from students)",
+                                            "Marked as draft for re-review",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
                                 ) {
-                                    Text("Revert to Draft", fontSize = 11.sp, color = Color(0xFFB45309))
+                                    Text("Unverify", fontSize = 11.sp, color = Color(0xFFB45309))
                                 }
                             }
                         }
@@ -552,7 +668,7 @@ fun AdminManualTranslationStudio() {
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
                 ) {
-                    Text("Verify All ($summary.pendingVerificationCount)")
+                    Text("Verify All (${summary.pendingVerificationCount})")
                 }
             },
             dismissButton = {
@@ -574,6 +690,7 @@ fun AdminTranslationReviewDialog(
     onDismiss: () -> Unit,
     onSave: (LocalizedQuestionContent, Boolean) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val targetLangInfo = remember(targetLangCode) {
         SupportedLanguageCatalog.findByCode(targetLangCode)
     }
@@ -589,22 +706,25 @@ fun AdminTranslationReviewDialog(
     var draftOptionD by remember { mutableStateOf(existingTarget.options["D"].orEmpty()) }
     var draftExplanation by remember { mutableStateOf(existingTarget.explanation) }
     var isVerifiedState by remember { mutableStateOf(existingTarget.isVerified) }
+    var isAutoTranslating by remember { mutableStateOf(false) }
 
-    // If the target draft is completely empty, initialize with EducationalTranslationEngine auto-draft
-    LaunchedEffect(Unit) {
+    // If the target draft is completely empty, run async auto-translation into the mother tongue
+    LaunchedEffect(question.id, targetLangCode) {
         if (draftQuestionText.isBlank()) {
+            isAutoTranslating = true
             val enContent = question.languages["en"] ?: LocalizedQuestionContent(
                 question = question.questionText,
                 options = question.options,
                 explanation = question.explanation.orEmpty()
             )
-            val draft = EducationalTranslationEngine.generateDraftContent(enContent, targetLangCode)
+            val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, targetLangCode)
             draftQuestionText = draft.question
             draftOptionA = draft.options["A"].orEmpty()
             draftOptionB = draft.options["B"].orEmpty()
             draftOptionC = draft.options["C"].orEmpty()
             draftOptionD = draft.options["D"].orEmpty()
             draftExplanation = draft.explanation
+            isAutoTranslating = false
         }
     }
 
@@ -724,25 +844,37 @@ fun AdminTranslationReviewDialog(
                     )
                     OutlinedButton(
                         onClick = {
-                            val enContent = question.languages["en"] ?: LocalizedQuestionContent(
-                                question = question.questionText,
-                                options = question.options,
-                                explanation = question.explanation.orEmpty()
-                            )
-                            val draft = EducationalTranslationEngine.generateDraftContent(enContent, targetLangCode)
-                            draftQuestionText = draft.question
-                            draftOptionA = draft.options["A"].orEmpty()
-                            draftOptionB = draft.options["B"].orEmpty()
-                            draftOptionC = draft.options["C"].orEmpty()
-                            draftOptionD = draft.options["D"].orEmpty()
-                            draftExplanation = draft.explanation
+                            if (!isAutoTranslating) {
+                                isAutoTranslating = true
+                                coroutineScope.launch {
+                                    val enContent = question.languages["en"] ?: LocalizedQuestionContent(
+                                        question = question.questionText,
+                                        options = question.options,
+                                        explanation = question.explanation.orEmpty()
+                                    )
+                                    val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, targetLangCode)
+                                    draftQuestionText = draft.question
+                                    draftOptionA = draft.options["A"].orEmpty()
+                                    draftOptionB = draft.options["B"].orEmpty()
+                                    draftOptionC = draft.options["C"].orEmpty()
+                                    draftOptionD = draft.options["D"].orEmpty()
+                                    draftExplanation = draft.explanation
+                                    isAutoTranslating = false
+                                }
+                            }
                         },
+                        enabled = !isAutoTranslating,
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("admin_dialog_auto_translate_btn")
                     ) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        if (isAutoTranslating) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                        } else {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        }
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Auto-Fill Draft", fontSize = 10.5.sp)
+                        Text(if (isAutoTranslating) "Translating..." else "Auto-Translate", fontSize = 10.5.sp)
                     }
                 }
 
@@ -831,7 +963,7 @@ fun AdminTranslationReviewDialog(
                                 color = Color(0xFF0F172A)
                             )
                             Text(
-                                text = "Checked: Visible to students in ${targetLangInfo.nativeLabel}.\nUnchecked: Stored as internal draft, hidden from users.",
+                                text = "Checked: Marked as Admin-verified.\nUnchecked: Saved as editable translation draft.",
                                 fontSize = 10.5.sp,
                                 color = Color(0xFF64748B),
                                 lineHeight = 14.sp
@@ -852,7 +984,7 @@ fun AdminTranslationReviewDialog(
             ) {
                 Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Verify & Publish to Students")
+                Text("Save & Verify")
             }
         },
         dismissButton = {
@@ -867,7 +999,7 @@ fun AdminTranslationReviewDialog(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("admin_save_draft_unverified_btn")
                 ) {
-                    Text("Save Draft (Keep Hidden)")
+                    Text("Save Draft")
                 }
             }
         }

@@ -1078,6 +1078,11 @@ private fun QuestionContentCard(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+            val resolvedMcq = remember(question.id, question.updatedAt, selectedLangCode) {
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+            }
+
             // Question Text
             val qFontSize = if (hasCustomAppearance) appearanceSettings.questionFontSize.sp else 16.5.sp
             val qFontFamily = if (hasCustomAppearance) {
@@ -1089,7 +1094,7 @@ private fun QuestionContentCard(
             val qTextColor = if (hasCustomAppearance) Color(appearanceSettings.questionTextColor) else Color(0xFF0F172A)
 
             MockTestStyledQuestionText(
-                text = question.questionText,
+                text = resolvedMcq.questionText,
                 highlights = question.questionHighlights,
                 fontSize = qFontSize,
                 fontFamily = qFontFamily,
@@ -1144,7 +1149,7 @@ private fun QuestionContentCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 optionKeys.forEach { key ->
-                    val optionText = question.options[key] ?: ""
+                    val optionText = resolvedMcq.options[key] ?: question.options[key] ?: ""
                     if (optionText.isNotBlank()) {
                         val isSelected = selectedOption == key
                         MockTestOptionCard(

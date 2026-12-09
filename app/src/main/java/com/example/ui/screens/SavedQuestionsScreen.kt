@@ -1137,8 +1137,13 @@ fun SavedQuestionCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+            val resolvedSavedMcq = remember(question.id, question.updatedAt, selectedLangCode) {
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+            }
+
             Text(
-                text = question.questionText,
+                text = resolvedSavedMcq.questionText,
                 color = questionTextColor,
                 fontWeight = FontWeight.Bold,
                 fontFamily = questionFontFamily,
@@ -1150,7 +1155,7 @@ fun SavedQuestionCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("A", "B", "C", "D").forEach { optKey ->
-                    val optText = question.options[optKey] ?: ""
+                    val optText = resolvedSavedMcq.options[optKey] ?: question.options[optKey] ?: ""
                     if (optText.isNotBlank()) {
                         val isCorrect = isExpanded && optKey.equals(question.correctOption, ignoreCase = true)
                         
@@ -1209,9 +1214,10 @@ fun SavedQuestionCard(
                 }
             }
 
-            val hasValidExplanation = !question.explanation.isNullOrBlank() &&
-                    question.explanation.trim().lowercase() != "no explanation available for this question." &&
-                    question.explanation.trim().lowercase() != "no explanation available."
+            val localizedExplanation = resolvedSavedMcq.explanation.orEmpty().ifBlank { question.explanation.orEmpty() }
+            val hasValidExplanation = localizedExplanation.isNotBlank() &&
+                    localizedExplanation.trim().lowercase() != "no explanation available for this question." &&
+                    localizedExplanation.trim().lowercase() != "no explanation available."
 
             if (hasValidExplanation) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1246,7 +1252,7 @@ fun SavedQuestionCard(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = question.explanation,
+                            text = localizedExplanation,
                             color = explanationTextColor,
                             fontSize = appearance.explanation.fontSize.sp,
                             fontFamily = explanationFontFamily,

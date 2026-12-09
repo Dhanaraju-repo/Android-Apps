@@ -65,7 +65,7 @@ fun AdminMcqUploadTab() {
     var selectedLevel by remember { mutableStateOf("SUBJECT") } // "SUBJECT", "UNIT", "TOPIC"
     
     val currentAppId by SampleData.currentActiveAppId
-    val subjects = remember(currentAppId, SampleData.subjectsState.size) {
+    val subjects = remember(currentAppId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.subjectsState.filter { it.appId == currentAppId }
     }
     var selectedSubject by remember(currentAppId) { mutableStateOf<Subject?>(subjects.firstOrNull()) }

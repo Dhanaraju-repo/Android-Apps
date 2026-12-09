@@ -137,7 +137,7 @@ fun UnifiedContentUploadTab(
         )
     }
 
-    var sectionMode by remember { mutableIntStateOf(0) } // Upload, History, PDF Card Design, Trash
+    var sectionMode by remember { mutableIntStateOf(0) } // 0 = Upload, 1 = Trash
     var isInspecting by remember { mutableStateOf(false) }
     var inspectedFile by remember { mutableStateOf<UnifiedFileInspectionResult?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
@@ -298,9 +298,7 @@ fun UnifiedContentUploadTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(
                             0 to "Upload Content",
-                            1 to "History (${historyEntries.size})",
-                            2 to "PDF Card Design",
-                            3 to "Trash"
+                            1 to "Trash"
                         ).forEach { (idx, label) ->
                             val isSel = sectionMode == idx
                             Surface(
@@ -329,23 +327,6 @@ fun UnifiedContentUploadTab(
         }
 
         if (sectionMode == 1) {
-            item {
-                UnifiedUploadHistoryList(
-                    entries = historyEntries,
-                    onClearHistory = {
-                        UploadHistoryStore.clear(context)
-                        Toast.makeText(context, "Upload history cleared", Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-        } else if (sectionMode == 2) {
-            item {
-                AdminPdfCardDesignStudio(
-                    selectedAppId = selectedAppId,
-                    selectedAppName = "${currentApp.name} (${currentApp.shortName})"
-                )
-            }
-        } else if (sectionMode == 3) {
             item {
                 AdminContentTrashSection(appId = selectedAppId)
             }

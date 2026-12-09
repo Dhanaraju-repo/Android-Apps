@@ -114,7 +114,7 @@ fun AdminFilterVisibilityTab() {
     }
 
     // Calculate real subject category counts for the selected app for live preview fidelity
-    val appSubjects = remember(selectedAppId, SampleData.subjectsState.size) {
+    val appSubjects = remember(selectedAppId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.getSubjectsForApp(selectedAppId)
     }
     val allCount = appSubjects.size.coerceAtLeast(5)

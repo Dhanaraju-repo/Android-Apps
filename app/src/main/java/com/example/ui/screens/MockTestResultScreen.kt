@@ -546,9 +546,14 @@ fun MockTestResultScreen(
                                     )
                                 }
 
+                                val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+                                val resolvedMockMcq = remember(q.id, q.updatedAt, selectedLangCode) {
+                                    com.example.util.MultilingualExamManager.resolveLocalizedMcq(q, selectedLangCode)
+                                }
+
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = q.questionText,
+                                    text = resolvedMockMcq.questionText,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFF0F172A),
@@ -557,7 +562,8 @@ fun MockTestResultScreen(
 
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    q.options.forEach { (key, text) ->
+                                    val displayMockOptions = resolvedMockMcq.options.ifEmpty { q.options }
+                                    displayMockOptions.forEach { (key, text) ->
                                         val isThisCorrect = key.equals(q.correctOption, ignoreCase = true)
                                         val isUserChoice = key == uAns
 
@@ -615,9 +621,10 @@ fun MockTestResultScreen(
                                     }
                                 }
 
-                                val hasValidExplanation = !q.explanation.isNullOrBlank() &&
-                                        q.explanation.trim().lowercase() != "no explanation available for this question." &&
-                                        q.explanation.trim().lowercase() != "no explanation available."
+                                val localizedMockExplanation = resolvedMockMcq.explanation.orEmpty().ifBlank { q.explanation.orEmpty() }
+                                val hasValidExplanation = localizedMockExplanation.isNotBlank() &&
+                                        localizedMockExplanation.trim().lowercase() != "no explanation available for this question." &&
+                                        localizedMockExplanation.trim().lowercase() != "no explanation available."
 
                                 if (hasValidExplanation) {
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -635,7 +642,7 @@ fun MockTestResultScreen(
                                             )
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(
-                                                text = q.explanation ?: "",
+                                                text = localizedMockExplanation,
                                                 fontSize = 12.5.sp,
                                                 color = Color(0xFF1E293B),
                                                 lineHeight = 18.sp

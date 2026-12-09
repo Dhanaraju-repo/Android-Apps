@@ -81,7 +81,7 @@ fun AdminPdfUploadTab(
     var appDropdownExpanded by remember { mutableStateOf(false) }
     val currentApp = registeredApps.find { it.id == selectedAppId } ?: SampleData.getActiveApp()
 
-    val availableSubjects = remember(selectedAppId, SampleData.subjectsState.size) {
+    val availableSubjects = remember(selectedAppId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.getSubjectsForApp(selectedAppId)
     }
     var selectedSubjectId by remember {
@@ -479,41 +479,7 @@ fun AdminPdfUploadTab(
             }
         }
 
-        // Section Mode Switcher: PDF Upload & Library vs Isolated App PDF Card Design Studio
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    0 to "PDF Upload & Library",
-                    1 to "Card Design Studio"
-                ).forEach { (idx, label) ->
-                    val selected = activeSectionTab == idx
-                    Surface(
-                        onClick = { activeSectionTab = idx },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) Color(0xFF2563EB) else Color.White,
-                        border = BorderStroke(1.dp, if (selected) Color(0xFF2563EB) else Color(0xFFCBD5E1)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(if (idx == 0) "tab_pdf_upload" else "tab_pdf_design_studio")
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) Color.White else Color(0xFF334155),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
+
 
         // =====================================================================
         // 2. HIERARCHY SELECTOR (APP -> SUBJECT -> UNIT -> OPTIONAL TOPIC)
@@ -792,14 +758,6 @@ fun AdminPdfUploadTab(
             }
         }
 
-        if (activeSectionTab == 1) {
-            item {
-                AdminPdfCardDesignStudio(
-                    selectedAppId = selectedAppId,
-                    selectedAppName = "${currentApp.name} (${currentApp.shortName})"
-                )
-            }
-        } else {
             // =====================================================================
             // 3. UPLOAD / REPLACE PDF SECTION
             // =====================================================================
@@ -1466,7 +1424,6 @@ fun AdminPdfUploadTab(
                 }
             }
         }
-        } // end else activeSectionTab == 0
     }
 
     // =========================================================================

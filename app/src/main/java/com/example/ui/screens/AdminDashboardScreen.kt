@@ -2238,7 +2238,11 @@ private data class AdminDashboardMetrics(
     val units: Int = 0,
     val topics: Int = 0,
     val questions: Int = 0,
-    val sets: Int = 0
+    val sets: Int = 0,
+    val subjectsWithImages: Int = 0,
+    val unitsWithImages: Int = 0,
+    val topicsWithImages: Int = 0,
+    val imageCards: Int = 0
 )
 
 @Composable
@@ -2259,14 +2263,16 @@ private fun AdminDashboardTab(
     val activeAppId = SampleData.currentActiveAppId.value
     val subjectsSize = SampleData.subjectsState.size
     val subjectRevision = SampleData.subjectUpdateRevision.intValue
+    val cardImagesRevision = SampleData.cardImagesUpdateRevision.intValue
+    val uploadedMediaCount = SampleData.uploadedMediaCountState.intValue
     val activeQuestionSig = SampleData.activeQuestionSignature()
     val monthlyCaSize = SampleData.monthlyCurrentAffairsState.size
     val caItemsSize = SampleData.currentAffairsState.size
 
     val dashboardMetrics by produceState(
         initialValue = AdminDashboardMetrics(),
-        key1 = activeAppId,
-        key2 = subjectsSize to subjectRevision,
+        key1 = activeAppId to cardImagesRevision,
+        key2 = Triple(subjectsSize, subjectRevision, uploadedMediaCount),
         key3 = Triple(activeQuestionSig, monthlyCaSize, caItemsSize)
     ) {
         val subjectsSnapshot = SampleData.subjectsState.toList()
@@ -2286,7 +2292,11 @@ private fun AdminDashboardTab(
                 units = calculated.totalUnits,
                 topics = calculated.totalTopics,
                 questions = calculated.totalMcqs,
-                sets = calculated.totalSets
+                sets = calculated.totalSets,
+                subjectsWithImages = calculated.subjectsWithImages,
+                unitsWithImages = calculated.unitsWithImages,
+                topicsWithImages = calculated.topicsWithImages,
+                imageCards = calculated.totalImageCards
             )
         }
     }
@@ -2295,6 +2305,9 @@ private fun AdminDashboardTab(
     val totalTopics = dashboardMetrics.topics
     val totalQuestions = dashboardMetrics.questions
     val totalSets = dashboardMetrics.sets
+    val subjectsWithImages = dashboardMetrics.subjectsWithImages
+    val topicsWithImages = dashboardMetrics.topicsWithImages
+    val totalImageCards = dashboardMetrics.imageCards + dashboardMetrics.subjectsWithImages + dashboardMetrics.unitsWithImages + dashboardMetrics.topicsWithImages
 
     LazyColumn(
         modifier = Modifier
@@ -2543,15 +2556,15 @@ private fun AdminDashboardTab(
                             MetricCard("Total Users", "$totalUsersCount", "Registered", Icons.Default.People, Color(0xFF0F766E), Modifier.weight(1f), Color(0xFFE4F4F0), Color(0xFFADD9CE)) { onOpenTab(12) }
                             MetricCard("Active Users", "$activeUsersCount", "Online Recently", Icons.Default.Group, Color(0xFF166534), Modifier.weight(1f), Color(0xFFEBF5EA), Color(0xFFBBDDB8)) { onOpenTab(12) }
                             MetricCard("Premium", "$premiumUsersCount", "Subscriptions", Icons.Default.Star, Color(0xFFC25E1A), Modifier.weight(1f), Color(0xFFFFEFE2), Color(0xFFF3C69F)) { onOpenTab(13) }
-                            MetricCard("Subjects", "$totalSubjects", "Syllabus", Icons.Default.MenuBook, com.example.ui.theme.EntityColorScheme.Subjects.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Subjects.softBg, com.example.ui.theme.EntityColorScheme.Subjects.border, onClick = onGoToSyllabus)
+                            MetricCard("Subject Cards", "$totalSubjects", "$subjectsWithImages with Image", Icons.Default.MenuBook, com.example.ui.theme.EntityColorScheme.Subjects.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Subjects.softBg, com.example.ui.theme.EntityColorScheme.Subjects.border, onClick = onGoToSyllabus)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricCard("Units", "$totalUnits", "Chapters", Icons.Default.LibraryBooks, com.example.ui.theme.EntityColorScheme.Units.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Units.softBg, com.example.ui.theme.EntityColorScheme.Units.border, onClick = onGoToSyllabus)
-                            MetricCard("Topics", "$totalTopics", "Granular", Icons.Default.Topic, com.example.ui.theme.EntityColorScheme.Topics.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Topics.softBg, com.example.ui.theme.EntityColorScheme.Topics.border, onClick = onGoToSyllabus)
-                            MetricCard("MCQs", "$totalQuestions", "Question Bank", Icons.Default.Quiz, com.example.ui.theme.EntityColorScheme.Mcqs.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Mcqs.softBg, com.example.ui.theme.EntityColorScheme.Mcqs.border, customIconContent = {
+                            MetricCard("Units", "$totalUnits", "${dashboardMetrics.unitsWithImages} with Image", Icons.Default.LibraryBooks, com.example.ui.theme.EntityColorScheme.Units.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Units.softBg, com.example.ui.theme.EntityColorScheme.Units.border, onClick = onGoToSyllabus)
+                            MetricCard("Topic Cards", "$totalTopics", "$topicsWithImages with Image", Icons.Default.Topic, com.example.ui.theme.EntityColorScheme.Topics.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Topics.softBg, com.example.ui.theme.EntityColorScheme.Topics.border, onClick = onGoToSyllabus)
+                            MetricCard("Image Cards", "$totalImageCards", "${dashboardMetrics.imageCards} Promo + Media", Icons.Default.Image, Color(0xFF2563EB), Modifier.weight(1f), Color(0xFFEFF6FF), Color(0xFFBFDBFE)) { onOpenTab(16) }
+                            MetricCard("MCQs / Sets", "$totalQuestions", "$totalSets Sets", Icons.Default.Quiz, com.example.ui.theme.EntityColorScheme.Mcqs.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Mcqs.softBg, com.example.ui.theme.EntityColorScheme.Mcqs.border, customIconContent = {
                                 com.example.ui.components.PremiumMcqSheetIcon(tint = Color.White, modifier = Modifier.size(15.dp))
                             }, onClick = onGoToSyllabus)
-                            MetricCard("Sets", "$totalSets", "Practice Sets", Icons.Default.FormatListBulleted, com.example.ui.theme.EntityColorScheme.Tests.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Tests.softBg, com.example.ui.theme.EntityColorScheme.Tests.border, onClick = onGoToSyllabus)
                         }
                     }
                 } else {
@@ -2562,17 +2575,17 @@ private fun AdminDashboardTab(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MetricCard("Premium", "$premiumUsersCount", "Subscriptions", Icons.Default.Star, Color(0xFFC25E1A), Modifier.weight(1f), Color(0xFFFFEFE2), Color(0xFFF3C69F)) { onOpenTab(13) }
-                            MetricCard("Subjects", "$totalSubjects", "Syllabus", Icons.Default.MenuBook, com.example.ui.theme.EntityColorScheme.Subjects.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Subjects.softBg, com.example.ui.theme.EntityColorScheme.Subjects.border, onClick = onGoToSyllabus)
+                            MetricCard("Subject Cards", "$totalSubjects", "$subjectsWithImages with Image", Icons.Default.MenuBook, com.example.ui.theme.EntityColorScheme.Subjects.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Subjects.softBg, com.example.ui.theme.EntityColorScheme.Subjects.border, onClick = onGoToSyllabus)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricCard("Units", "$totalUnits", "Chapters", Icons.Default.LibraryBooks, com.example.ui.theme.EntityColorScheme.Units.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Units.softBg, com.example.ui.theme.EntityColorScheme.Units.border, onClick = onGoToSyllabus)
-                            MetricCard("Topics", "$totalTopics", "Topics", Icons.Default.Topic, com.example.ui.theme.EntityColorScheme.Topics.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Topics.softBg, com.example.ui.theme.EntityColorScheme.Topics.border, onClick = onGoToSyllabus)
+                            MetricCard("Units", "$totalUnits", "${dashboardMetrics.unitsWithImages} with Image", Icons.Default.LibraryBooks, com.example.ui.theme.EntityColorScheme.Units.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Units.softBg, com.example.ui.theme.EntityColorScheme.Units.border, onClick = onGoToSyllabus)
+                            MetricCard("Topic Cards", "$totalTopics", "$topicsWithImages with Image", Icons.Default.Topic, com.example.ui.theme.EntityColorScheme.Topics.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Topics.softBg, com.example.ui.theme.EntityColorScheme.Topics.border, onClick = onGoToSyllabus)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricCard("MCQs", "$totalQuestions", "Questions", Icons.Default.Quiz, com.example.ui.theme.EntityColorScheme.Mcqs.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Mcqs.softBg, com.example.ui.theme.EntityColorScheme.Mcqs.border, customIconContent = {
+                            MetricCard("Image Cards", "$totalImageCards", "${dashboardMetrics.imageCards} Promo + Media", Icons.Default.Image, Color(0xFF2563EB), Modifier.weight(1f), Color(0xFFEFF6FF), Color(0xFFBFDBFE)) { onOpenTab(16) }
+                            MetricCard("MCQs / Sets", "$totalQuestions", "$totalSets Sets", Icons.Default.Quiz, com.example.ui.theme.EntityColorScheme.Mcqs.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Mcqs.softBg, com.example.ui.theme.EntityColorScheme.Mcqs.border, customIconContent = {
                                 com.example.ui.components.PremiumMcqSheetIcon(tint = Color.White, modifier = Modifier.size(15.dp))
                             }, onClick = onGoToSyllabus)
-                            MetricCard("Sets", "$totalSets", "Sets", Icons.Default.FormatListBulleted, com.example.ui.theme.EntityColorScheme.Tests.border, Modifier.weight(1f), com.example.ui.theme.EntityColorScheme.Tests.softBg, com.example.ui.theme.EntityColorScheme.Tests.border, onClick = onGoToSyllabus)
                         }
                     }
                 }

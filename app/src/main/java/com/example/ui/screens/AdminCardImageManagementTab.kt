@@ -96,7 +96,8 @@ fun AdminCardImageManagementTab() {
         }
     }
 
-    val filteredCardImages = remember(cardImages.size, selectedCategoryFilter) {
+    val cardImagesRev = SampleData.cardImagesUpdateRevision.intValue
+    val filteredCardImages = remember(cardImages.size, cardImagesRev, selectedCategoryFilter) {
         val list = if (selectedCategoryFilter == "ALL") cardImages
         else cardImages.filter { it.cardType == selectedCategoryFilter }
         list.sortedBy { it.order }

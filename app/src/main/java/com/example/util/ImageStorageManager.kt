@@ -146,6 +146,13 @@ object ImageStorageManager {
 
             cleanupTemporaryCropFile(appContext, sourceUri)
             preloadIntoCoil(appContext, downloadUrl)
+            runCatching {
+                withContext(Dispatchers.Main.immediate) {
+                    SampleData.uploadedMediaCountState.intValue += 1
+                    SampleData.subjectUpdateRevision.intValue += 1
+                    SampleData.cardImagesUpdateRevision.intValue += 1
+                }
+            }
             Log.d(TAG, "Uploaded image asset $assetId via $storageProvider for $normalizedAppId.")
             downloadUrl
         } catch (error: Exception) {

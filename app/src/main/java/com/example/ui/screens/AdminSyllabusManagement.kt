@@ -154,27 +154,23 @@ fun AdminSyllabusManagementView(
             SampleData.updateSubject(subject)
             try {
                 com.example.util.FirebaseSyncManager.syncSubjectToFirestoreAndAwait(subject)
-                val appSubjects = SampleData.getSubjectsForApp(subject.appId)
-                if (syncCategoryCounts) {
-                    com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
-                        appId = subject.appId,
-                        counts = com.example.model.CategoryContentCounts(
-                            prelimsCount = appSubjects.count { it.matchesCategoryFilter("PRELIMS") },
-                            mainsCount = appSubjects.count { it.matchesCategoryFilter("MAINS") },
-                            generalCount = appSubjects.count { it.matchesCategoryFilter("GENERAL") },
-                            allCount = SampleData.questionsState.count {
-                                it.appId == subject.appId && it.isActive
-                            }
-                        ),
-                        onFailure = { error ->
-                            android.util.Log.w(
-                                "AdminSyllabusManagement",
-                                "Unable to update category counts for app ${subject.appId}",
-                                error
-                            )
-                        }
-                    )
-                }
+                val syllabusSubjects = SampleData.getSyllabusSubjectsForApp(subject.appId)
+                com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                    appId = subject.appId,
+                    counts = com.example.model.CategoryContentCounts(
+                        prelimsCount = syllabusSubjects.count { it.matchesCategoryFilter("PRELIMS") },
+                        mainsCount = syllabusSubjects.count { it.matchesCategoryFilter("MAINS") },
+                        generalCount = syllabusSubjects.count { it.matchesCategoryFilter("GENERAL") },
+                        allCount = syllabusSubjects.size
+                    ),
+                    onFailure = { error ->
+                        android.util.Log.w(
+                            "AdminSyllabusManagement",
+                            "Unable to update category counts for app ${subject.appId}",
+                            error
+                        )
+                    }
+                )
                 Toast.makeText(context, successMessage, Toast.LENGTH_LONG).show()
                 onSaved()
             } catch (error: CancellationException) {
@@ -932,6 +928,7 @@ fun AdminSyllabusManagementView(
     // 1. Subject Dialog (Add / Edit) with Prelims / Mains / General multi-category + Image URL
     if (showSubjectDialog) {
         SubjectEditDialog(
+            appId = selectedAdminAppId,
             initialSubject = subjectToEdit,
             saving = syllabusSaveInProgress,
             onDismiss = {
@@ -982,6 +979,7 @@ fun AdminSyllabusManagementView(
     // 2. Unit Dialog (Add / Edit strictly under selected Subject)
     if (showUnitDialog && selectedSubject != null) {
         UnitEditDialog(
+            appId = selectedAdminAppId,
             subjectName = selectedSubject.name,
             initialUnit = unitToEdit,
             suggestedUnitNumber = (selectedSubject.units.maxOfOrNull { it.unitNumber } ?: 0) + 1,
@@ -1039,6 +1037,7 @@ fun AdminSyllabusManagementView(
     // 3. Topic Dialog (Add / Edit strictly under selected Unit under Subject)
     if (showTopicDialog && selectedSubject != null && selectedUnit != null) {
         TopicEditDialog(
+            appId = selectedAdminAppId,
             subjectName = selectedSubject.name,
             unitName = selectedUnit.name,
             unitNumber = selectedUnit.unitNumber,
@@ -1112,26 +1111,32 @@ fun AdminSyllabusManagementView(
             is ImageUpdateTarget.Topic -> "topic"
         }
         QuickImageUpdateDialog(
+            appId = selectedAdminAppId,
             targetTitle = target.title,
             currentUrl = target.currentUrl,
             entityType = entityType,
             onDismiss = { quickImageTarget = null },
             onSave = { newUrl ->
-                when (target) {
-                    is ImageUpdateTarget.Subject -> {
-                        SampleData.updateSubjectImage(target.subjectId, newUrl)
-                        Toast.makeText(context, "Subject image URL updated", Toast.LENGTH_SHORT).show()
-                    }
-                    is ImageUpdateTarget.Unit -> {
-                        SampleData.updateUnitImage(target.subjectId, target.unitId, newUrl.ifBlank { null })
-                        Toast.makeText(context, "Unit image URL updated", Toast.LENGTH_SHORT).show()
-                    }
-                    is ImageUpdateTarget.Topic -> {
-                        SampleData.updateTopicImage(target.subjectId, target.unitId, target.topicId, newUrl.ifBlank { null })
-                        Toast.makeText(context, "Topic image URL updated", Toast.LENGTH_SHORT).show()
-                    }
+                val updatedSubject: Subject? = when (target) {
+                    is ImageUpdateTarget.Subject -> SampleData.updateSubjectImage(target.subjectId, newUrl)
+                    is ImageUpdateTarget.Unit -> SampleData.updateUnitImage(target.subjectId, target.unitId, newUrl.ifBlank { null })
+                    is ImageUpdateTarget.Topic -> SampleData.updateTopicImage(target.subjectId, target.unitId, target.topicId, newUrl.ifBlank { null })
+                }
+                val label = when (target) {
+                    is ImageUpdateTarget.Subject -> "Subject"
+                    is ImageUpdateTarget.Unit -> "Unit"
+                    is ImageUpdateTarget.Topic -> "Topic"
                 }
                 quickImageTarget = null
+                adminScope.launch {
+                    if (updatedSubject != null) {
+                        runCatching {
+                            com.example.util.FirebaseSyncManager.syncSubjectToFirestoreAndAwait(updatedSubject)
+                            SampleData.syncCategoryCountsForApp(updatedSubject.appId)
+                        }
+                    }
+                    Toast.makeText(context, "$label image updated & synced", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -1301,8 +1306,27 @@ private fun AdminSubjectsLevelView(
     onUploadSubjectContent: (Subject) -> Unit = {}
 ) {
     val subjectsSize = SampleData.subjectsState.size
-    val subjects = remember(selectedAppId, subjectsSize) {
+    val subjectRev = SampleData.subjectUpdateRevision.intValue
+    val cardImagesRev = SampleData.cardImagesUpdateRevision.intValue
+    val subjects = remember(selectedAppId, subjectsSize, subjectRev) {
         SampleData.subjectsState.filter { it.appId == selectedAppId }
+    }
+    val cardStats = remember(selectedAppId, subjects, cardImagesRev) {
+        val syllabusSubjects = subjects.filterNot { SampleData.isExcludedFromSubjectCount(it) }.distinctBy { it.id }
+        val allUnits = syllabusSubjects.flatMap { it.units }.distinctBy { it.id }
+        val allTopics = allUnits.flatMap { it.topics }.distinctBy { it.id }
+        val subjWithImg = syllabusSubjects.count { it.imageUrl.trim().isNotBlank() }
+        val unitWithImg = allUnits.count { !it.imageUrl.isNullOrBlank() }
+        val topicWithImg = allTopics.count { !it.imageUrl.isNullOrBlank() }
+        val promoImageCards = SampleData.cardImagesState.count {
+            it.imageUrl.trim().isNotBlank() &&
+                (it.mappedAppIds.isEmpty() || it.mappedAppIds.contains(selectedAppId) || it.mappedAppIds.contains("ALL"))
+        }
+        listOf(
+            Triple("Subject Cards", "${syllabusSubjects.size}", "$subjWithImg img"),
+            Triple("Image Cards", "${promoImageCards + subjWithImg + unitWithImg + topicWithImg}", "$promoImageCards promo"),
+            Triple("Topic Cards", "${allTopics.size}", "$topicWithImg img")
+        )
     }
 
     // Filter by search query and category (Prelims, Mains, General, All)
@@ -1336,6 +1360,48 @@ private fun AdminSubjectsLevelView(
         contentPadding = PaddingValues(bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        item(key = "live_card_stats_strip") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                cardStats.forEach { (label, countText, subText) ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = countText,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = label,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF475569),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subText,
+                                fontSize = 9.5.sp,
+                                color = Color(0xFF2563EB),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Search & Filter Header
         item(key = "search_filter_header", contentType = "search_filter_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3248,7 +3314,8 @@ private fun AdminImageThumbnailSelector(
     onImageUrlChange: (String) -> Unit,
     entityType: String,
     titleForArtwork: String,
-    themeCategory: String = "history"
+    themeCategory: String = "history",
+    appId: String = SampleData.currentActiveAppId.value
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -3278,10 +3345,11 @@ private fun AdminImageThumbnailSelector(
                     isUploading = true
                     try {
                         val persistedUri = ImageStorageManager.persistPickedImage(
-                            context,
-                            croppedUri,
-                            entityType,
-                            awaitCloudSync = true
+                            context = context,
+                            sourceUri = croppedUri,
+                            entityType = entityType,
+                            awaitCloudSync = true,
+                            appId = appId
                         )
                         onImageUrlChange(persistedUri)
                     } catch (e: Exception) {
@@ -3570,6 +3638,7 @@ private fun AdminImageThumbnailSelector(
 // =============================================================================
 @Composable
 private fun SubjectEditDialog(
+    appId: String,
     initialSubject: Subject?,
     saving: Boolean,
     onDismiss: () -> Unit,
@@ -3804,7 +3873,8 @@ private fun SubjectEditDialog(
                         onImageUrlChange = { imageUrl = it },
                         entityType = "subject",
                         titleForArtwork = name.ifBlank { "Subject" },
-                        themeCategory = "history"
+                        themeCategory = "history",
+                        appId = appId
                     )
 
                     // Hero Quote / Subtitle
@@ -3879,6 +3949,7 @@ private fun SubjectEditDialog(
 // =============================================================================
 @Composable
 private fun UnitEditDialog(
+    appId: String,
     subjectName: String,
     initialUnit: UnitModel?,
     suggestedUnitNumber: Int,
@@ -4028,7 +4099,8 @@ private fun UnitEditDialog(
                         onImageUrlChange = { imageUrl = it },
                         entityType = "unit",
                         titleForArtwork = name.ifBlank { "Unit $unitNumberText" },
-                        themeCategory = "history"
+                        themeCategory = "history",
+                        appId = appId
                     )
 
                     // Subtitle
@@ -4102,6 +4174,7 @@ private fun UnitEditDialog(
 // =============================================================================
 @Composable
 private fun TopicEditDialog(
+    appId: String,
     subjectName: String,
     unitName: String,
     unitNumber: Int,
@@ -4239,7 +4312,8 @@ private fun TopicEditDialog(
                         onImageUrlChange = { imageUrl = it },
                         entityType = "topic",
                         titleForArtwork = name.ifBlank { "Topic" },
-                        themeCategory = "history"
+                        themeCategory = "history",
+                        appId = appId
                     )
 
                     // Estimated MCQs & Difficulty Row
@@ -4359,6 +4433,7 @@ private fun TopicEditDialog(
 // =============================================================================
 @Composable
 private fun QuickImageUpdateDialog(
+    appId: String,
     targetTitle: String,
     currentUrl: String,
     entityType: String,
@@ -4413,7 +4488,8 @@ private fun QuickImageUpdateDialog(
                     onImageUrlChange = { urlInput = it },
                     entityType = entityType,
                     titleForArtwork = targetTitle,
-                    themeCategory = "history"
+                    themeCategory = "history",
+                    appId = appId
                 )
 
                 Row(

@@ -33,13 +33,13 @@ object SampleData {
             shortName = "APPSC Group 2",
             category = "ANDHRA PRADESH",
             examName = "APPSC Group 2",
-            description = "Unified syllabus MCQs & Practice Arena for APPSC Group 2 Prelims and Mains (Telugu + English).",
+            description = "Unified syllabus MCQs & Practice Arena for APPSC Group 2 Prelims and Mains (English + Telugu).",
             status = AppStatus.ACTIVE,
-            primaryLanguage = "Telugu",
-            allowedLanguages = listOf("Telugu", "English"),
-            medium = "Telugu + English",
-            languageCode = "te",
-            supportedLanguages = listOf("te", "en"),
+            primaryLanguage = "English",
+            allowedLanguages = listOf("English", "Telugu"),
+            medium = "English + Telugu",
+            languageCode = "en",
+            supportedLanguages = listOf("en", "te"),
             legacyAppIds = listOf("appsc-group2", "andhra-pradesh-appsc-group-2-en", "andhra-pradesh-appsc-group-2-te"),
             region = "ANDHRA PRADESH",
             primaryColorHex = 0xFF7C3AED,
@@ -53,13 +53,13 @@ object SampleData {
             shortName = "APPSC Group 1",
             category = "ANDHRA PRADESH",
             examName = "APPSC Group 1",
-            description = "Unified State Administrative Services Prelims & Mains (Telugu + English).",
+            description = "Unified State Administrative Services Prelims & Mains (English + Telugu).",
             status = AppStatus.ACTIVE,
-            primaryLanguage = "Telugu",
-            allowedLanguages = listOf("Telugu", "English"),
-            medium = "Telugu + English",
-            languageCode = "te",
-            supportedLanguages = listOf("te", "en"),
+            primaryLanguage = "English",
+            allowedLanguages = listOf("English", "Telugu"),
+            medium = "English + Telugu",
+            languageCode = "en",
+            supportedLanguages = listOf("en", "te"),
             legacyAppIds = listOf("appsc-group1", "andhra-pradesh-appsc-group-1-en", "andhra-pradesh-appsc-group-1-te"),
             region = "ANDHRA PRADESH",
             primaryColorHex = 0xFF7C3AED,
@@ -73,13 +73,13 @@ object SampleData {
             shortName = "AP DSC",
             category = "ANDHRA PRADESH",
             examName = "AP DSC",
-            description = "Unified DSC Teacher Recruitment with Child Development, Math, Science & Methodology (Telugu + English).",
+            description = "Unified DSC Teacher Recruitment with Child Development, Math, Science & Methodology (English + Telugu).",
             status = AppStatus.ACTIVE,
-            primaryLanguage = "Telugu",
-            allowedLanguages = listOf("Telugu", "English"),
-            medium = "Telugu + English",
-            languageCode = "te",
-            supportedLanguages = listOf("te", "en"),
+            primaryLanguage = "English",
+            allowedLanguages = listOf("English", "Telugu"),
+            medium = "English + Telugu",
+            languageCode = "en",
+            supportedLanguages = listOf("en", "te"),
             legacyAppIds = listOf("ap-dsc", "andhra-pradesh-ap-dsc-en", "andhra-pradesh-ap-dsc-te"),
             region = "ANDHRA PRADESH",
             primaryColorHex = 0xFF059669,
@@ -93,13 +93,13 @@ object SampleData {
             shortName = "AP TET",
             category = "ANDHRA PRADESH",
             examName = "AP TET",
-            description = "Unified TET practice question bank with pedagogy, language fundamentals & scoring mocks (Telugu + English).",
+            description = "Unified TET practice question bank with pedagogy, language fundamentals & scoring mocks (English + Telugu).",
             status = AppStatus.ACTIVE,
-            primaryLanguage = "Telugu",
-            allowedLanguages = listOf("Telugu", "English"),
-            medium = "Telugu + English",
-            languageCode = "te",
-            supportedLanguages = listOf("te", "en"),
+            primaryLanguage = "English",
+            allowedLanguages = listOf("English", "Telugu"),
+            medium = "English + Telugu",
+            languageCode = "en",
+            supportedLanguages = listOf("en", "te"),
             legacyAppIds = listOf("ap-tet", "andhra-pradesh-ap-tet-en", "andhra-pradesh-ap-tet-te"),
             region = "ANDHRA PRADESH",
             primaryColorHex = 0xFFD97706,
@@ -117,16 +117,20 @@ object SampleData {
         for (newApp in com.example.data.ExamAppsData.allExams) {
             if (seenIds.add(newApp.id)) {
                 val cleanMedium = com.example.util.MediumStandardizer.standardizeLanguageName(newApp.medium)
-                val cleanName = com.example.util.MediumStandardizer.standardizeAppName(newApp.name, cleanMedium, newApp.languageCode)
+                val cleanName = com.example.util.MediumStandardizer.standardizeAppName(newApp.name, cleanMedium, "en")
+                val normalizedAllowed = (listOf("English") + com.example.util.MediumStandardizer.standardizeLanguageList(newApp.allowedLanguages)).distinct().take(2)
+                val normalizedSupported = (listOf("en") + newApp.supportedLanguages.map { it.trim().lowercase() }.filter { it.isNotBlank() }).distinct().take(2)
                 batchList.add(
                     newApp.copy(
                         name = cleanName,
                         examName = cleanName,
                         shortName = cleanName,
                         medium = cleanMedium,
-                        primaryLanguage = cleanMedium,
-                        allowedLanguages = com.example.util.MediumStandardizer.standardizeLanguageList(newApp.allowedLanguages),
-                        description = com.example.util.MediumStandardizer.standardizeAppName(newApp.description, cleanMedium, newApp.languageCode)
+                        primaryLanguage = "English",
+                        languageCode = "en",
+                        allowedLanguages = normalizedAllowed,
+                        supportedLanguages = normalizedSupported,
+                        description = com.example.util.MediumStandardizer.standardizeAppName(newApp.description, cleanMedium, "en")
                     )
                 )
             }
@@ -136,20 +140,24 @@ object SampleData {
 
     /**
      * Standardizes all medium/language names across all apps in the platform,
-     * stripping any "Medium" suffix and ensuring only the language name alone is retained.
+     * preserving English as primary language and each app's mother tongue as secondary.
      */
     fun standardizeAllMediumNames() {
         val updated = appsListState.map { app ->
             val cleanMedium = com.example.util.MediumStandardizer.standardizeLanguageName(app.medium)
-            val cleanName = com.example.util.MediumStandardizer.standardizeAppName(app.name, cleanMedium, app.languageCode)
+            val cleanName = com.example.util.MediumStandardizer.standardizeAppName(app.name, cleanMedium, "en")
+            val normalizedAllowed = (listOf("English") + com.example.util.MediumStandardizer.standardizeLanguageList(app.allowedLanguages)).distinct().take(2)
+            val normalizedSupported = (listOf("en") + app.supportedLanguages.map { it.trim().lowercase() }.filter { it.isNotBlank() }).distinct().take(2)
             app.copy(
                 name = cleanName,
                 examName = cleanName,
                 shortName = cleanName,
                 medium = cleanMedium,
-                primaryLanguage = cleanMedium,
-                allowedLanguages = com.example.util.MediumStandardizer.standardizeLanguageList(app.allowedLanguages),
-                description = com.example.util.MediumStandardizer.standardizeAppName(app.description, cleanMedium, app.languageCode)
+                primaryLanguage = "English",
+                languageCode = "en",
+                allowedLanguages = normalizedAllowed,
+                supportedLanguages = normalizedSupported,
+                description = com.example.util.MediumStandardizer.standardizeAppName(app.description, cleanMedium, "en")
             )
         }
         appsListState.clear()
@@ -1270,14 +1278,19 @@ object SampleData {
         val totalUnits: Int = 0,
         val totalTopics: Int = 0,
         val totalSets: Int = 0,
-        val totalMcqs: Int = 0
+        val totalMcqs: Int = 0,
+        val subjectsWithImages: Int = 0,
+        val unitsWithImages: Int = 0,
+        val topicsWithImages: Int = 0,
+        val totalImageCards: Int = 0
     )
 
     fun isExcludedFromSubjectCount(subject: Subject): Boolean {
         val normId = subject.id.trim().lowercase()
         val normName = subject.name.trim().lowercase()
+        val hasImage = subject.imageUrl.trim().isNotBlank()
         return normId.isBlank() ||
-            normName.isBlank() ||
+            (normName.isBlank() && !hasImage) ||
             normId == "subj-current-affairs" ||
             normId.contains("current-affairs") ||
             normId.contains("current_affairs") ||
@@ -1375,12 +1388,24 @@ object SampleData {
         val caAttachedMcqs = scopedCaItems.sumOf { item -> item.attachedMcqs.count { q -> q.isActive } }
         val otherAppMcqs = activeQuestionsForApp.count { q -> q.subjectId.isBlank() }
 
+        val subjectsWithImages = uniqueSubjects.count { it.imageUrl.trim().isNotBlank() }
+        val unitsWithImages = uniqueUnits.count { !it.imageUrl.isNullOrBlank() }
+        val topicsWithImages = uniqueTopics.count { !it.imageUrl.isNullOrBlank() }
+        val appImageCards = cardImagesState.count {
+            it.imageUrl.trim().isNotBlank() &&
+                (it.mappedAppIds.isEmpty() || it.mappedAppIds.contains(appId) || it.mappedAppIds.contains("ALL"))
+        }
+
         return ContentDashboardMetrics(
             totalSubjects = uniqueSubjects.size,
             totalUnits = uniqueUnits.size,
             totalTopics = uniqueTopics.size,
             totalSets = subjectTopicSets + caMonthlySets + subjectLevelSets,
-            totalMcqs = subjectMcqs + caMonthlyMcqs + caAttachedMcqs + otherAppMcqs
+            totalMcqs = subjectMcqs + caMonthlyMcqs + caAttachedMcqs + otherAppMcqs,
+            subjectsWithImages = subjectsWithImages,
+            unitsWithImages = unitsWithImages,
+            topicsWithImages = topicsWithImages,
+            totalImageCards = appImageCards
         )
     }
 
@@ -1408,22 +1433,8 @@ object SampleData {
         // Auto-sync question update to Cloud Firestore
         try {
             com.example.util.FirebaseSyncManager.syncQuestionModelToFirestore(updated)
-            // Refresh real-time category counts
             val targetApp = updated.appId.ifBlank { currentActiveAppId.value }
-            val subjects = getSubjectsForApp(targetApp)
-            val prel = subjects.count { it.matchesCategoryFilter("PRELIMS") }
-            val main = subjects.count { it.matchesCategoryFilter("MAINS") }
-            val gen = subjects.count { it.matchesCategoryFilter("GENERAL") }
-            val all = questionsState.count { it.appId == targetApp && it.isActive }
-            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
-                appId = targetApp,
-                counts = com.example.model.CategoryContentCounts(
-                    prelimsCount = prel,
-                    mainsCount = main,
-                    generalCount = gen,
-                    allCount = all
-                )
-            )
+            syncCategoryCountsForApp(targetApp)
         } catch (_: Exception) {}
     }
 
@@ -4004,6 +4015,22 @@ object SampleData {
         }
     }
 
+    fun syncCategoryCountsForApp(appId: String) {
+        val targetApp = appId.ifBlank { currentActiveAppId.value }
+        try {
+            val syllabusSubjects = getSyllabusSubjectsForApp(targetApp)
+            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
+                appId = targetApp,
+                counts = com.example.model.CategoryContentCounts(
+                    prelimsCount = syllabusSubjects.count { it.matchesCategoryFilter("PRELIMS") },
+                    mainsCount = syllabusSubjects.count { it.matchesCategoryFilter("MAINS") },
+                    generalCount = syllabusSubjects.count { it.matchesCategoryFilter("GENERAL") },
+                    allCount = syllabusSubjects.size
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
     fun addSubject(subject: Subject) {
         val idx = subjectsState.indexOfFirst { it.id == subject.id }
         if (idx != -1) {
@@ -4015,17 +4042,7 @@ object SampleData {
         persistSubjectToRoomAsync(subject)
         try {
             com.example.util.FirebaseSyncManager.syncSubjectToFirestore(subject)
-            val activeId = subject.appId.ifBlank { currentActiveAppId.value }
-            val subjects = getSubjectsForApp(activeId)
-            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
-                appId = activeId,
-                counts = com.example.model.CategoryContentCounts(
-                    prelimsCount = subjects.count { it.matchesCategoryFilter("PRELIMS") },
-                    mainsCount = subjects.count { it.matchesCategoryFilter("MAINS") },
-                    generalCount = subjects.count { it.matchesCategoryFilter("GENERAL") },
-                    allCount = questionsState.count { it.appId == activeId && it.isActive }
-                )
-            )
+            syncCategoryCountsForApp(subject.appId)
         } catch (_: Exception) {}
     }
 
@@ -4044,6 +4061,7 @@ object SampleData {
         persistSubjectToRoomAsync(subject)
         try {
             com.example.util.FirebaseSyncManager.syncSubjectToFirestore(subject)
+            syncCategoryCountsForApp(subject.appId)
         } catch (_: Exception) {}
     }
 
@@ -4062,16 +4080,7 @@ object SampleData {
         deleteSubjectFromRoomAsync(subjectId, targetApp)
         try {
             com.example.util.FirebaseSyncManager.deleteSubjectFromFirestore(targetApp, subjectId)
-            val subjects = getSubjectsForApp(targetApp)
-            com.example.util.FirebaseSyncManager.syncCategoryContentCountsToFirestore(
-                appId = targetApp,
-                counts = com.example.model.CategoryContentCounts(
-                    prelimsCount = subjects.count { it.matchesCategoryFilter("PRELIMS") },
-                    mainsCount = subjects.count { it.matchesCategoryFilter("MAINS") },
-                    generalCount = subjects.count { it.matchesCategoryFilter("GENERAL") },
-                    allCount = questionsState.count { it.appId == targetApp && it.isActive }
-                )
-            )
+            syncCategoryCountsForApp(targetApp)
         } catch (_: Exception) {}
     }
 
@@ -4184,7 +4193,7 @@ object SampleData {
         }
     }
 
-    fun updateSubjectImage(subjectId: String, imageUrl: String) {
+    fun updateSubjectImage(subjectId: String, imageUrl: String): Subject? {
         val idx = subjectsState.indexOfFirst { it.id == subjectId }
         if (idx != -1) {
             val oldUrl = subjectsState[idx].imageUrl
@@ -4196,11 +4205,14 @@ object SampleData {
             persistSubjectToRoomAsync(updated)
             try {
                 com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+                syncCategoryCountsForApp(updated.appId)
             } catch (_: Exception) {}
+            return updated
         }
+        return null
     }
 
-    fun updateUnitImage(subjectId: String, unitId: String, imageUrl: String?) {
+    fun updateUnitImage(subjectId: String, unitId: String, imageUrl: String?): Subject? {
         val idx = subjectsState.indexOfFirst { it.id == subjectId }
         if (idx != -1) {
             val subject = subjectsState[idx]
@@ -4214,11 +4226,14 @@ object SampleData {
             persistSubjectToRoomAsync(updated)
             try {
                 com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+                syncCategoryCountsForApp(updated.appId)
             } catch (_: Exception) {}
+            return updated
         }
+        return null
     }
 
-    fun updateTopicImage(subjectId: String, unitId: String, topicId: String, imageUrl: String?) {
+    fun updateTopicImage(subjectId: String, unitId: String, topicId: String, imageUrl: String?): Subject? {
         val idx = subjectsState.indexOfFirst { it.id == subjectId }
         if (idx != -1) {
             val subject = subjectsState[idx]
@@ -4237,8 +4252,11 @@ object SampleData {
             persistSubjectToRoomAsync(updated)
             try {
                 com.example.util.FirebaseSyncManager.syncSubjectToFirestore(updated)
+                syncCategoryCountsForApp(updated.appId)
             } catch (_: Exception) {}
+            return updated
         }
+        return null
     }
 
     fun loadBundledHierarchyJson(context: android.content.Context) {
@@ -4780,6 +4798,20 @@ object SampleData {
                     }
                 }
                 invalidateQuestionIndex()
+
+                // Automatically translate uploaded English MCQs into the app's mother tongue in the background
+                val batchForTranslation = (newQuestions + updatedQuestions.values).distinctBy { it.id }
+                if (batchForTranslation.isNotEmpty()) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        runCatching {
+                            com.example.util.MultilingualExamManager.autoTranslateMissingQuestionsForExam(
+                                examIdOrAppId = appId,
+                                questions = batchForTranslation,
+                                includeUntranslatedEnglish = true
+                            )
+                        }
+                    }
+                }
             }
 
             val targetSubjName = subjectsState.find { it.id == subjectId }?.name ?: "All Subjects"
@@ -5005,10 +5037,13 @@ object SampleData {
     // =========================================================================
 
     val cardImagesState = mutableStateListOf<CardImageConfigModel>()
+    val cardImagesUpdateRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    val uploadedMediaCountState = androidx.compose.runtime.mutableIntStateOf(0)
 
     fun addCardImage(config: CardImageConfigModel) {
         val maxOrder = cardImagesState.filter { it.cardType == config.cardType }.maxOfOrNull { it.order } ?: -1
         cardImagesState.add(config.copy(order = maxOrder + 1))
+        cardImagesUpdateRevision.intValue += 1
         persistCardImagesToDisk()
     }
 
@@ -5016,12 +5051,14 @@ object SampleData {
         val idx = cardImagesState.indexOfFirst { it.id == config.id }
         if (idx != -1) {
             cardImagesState[idx] = config
+            cardImagesUpdateRevision.intValue += 1
             persistCardImagesToDisk()
         }
     }
 
     fun deleteCardImage(id: String) {
         cardImagesState.removeAll { it.id == id }
+        cardImagesUpdateRevision.intValue += 1
         persistCardImagesToDisk()
     }
 
@@ -5035,6 +5072,8 @@ object SampleData {
             list[index - 1] = item.copy(order = prev.order)
             cardImagesState.clear()
             cardImagesState.addAll(list.sortedBy { it.order })
+            cardImagesUpdateRevision.intValue += 1
+            persistCardImagesToDisk()
         }
     }
 
@@ -5048,6 +5087,8 @@ object SampleData {
             list[index + 1] = item.copy(order = next.order)
             cardImagesState.clear()
             cardImagesState.addAll(list.sortedBy { it.order })
+            cardImagesUpdateRevision.intValue += 1
+            persistCardImagesToDisk()
         }
     }
 

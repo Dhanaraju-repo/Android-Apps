@@ -1,12 +1,19 @@
 package com.example.util
 
 import com.example.model.LocalizedQuestionContent
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 
 /**
  * High-quality educational translation engine for Indian competitive exams.
- * Translates English questions, options, and explanations into Telugu or Hindi drafts
- * for administrative review and verification before release to students.
+ * Supports automatic online translation from English (primary language) into each app's
+ * mother tongue (Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi, Bengali, Odia,
+ * Gujarati, Assamese, Punjabi, etc.) with an instant offline glossary fallback.
  */
 object EducationalTranslationEngine {
 
@@ -123,6 +130,18 @@ object EducationalTranslationEngine {
         "Rajya Sabha" to "राज्यसभा"
     )
 
+    private val regionalCommonOptionGlossaries: Map<String, Map<String, String>> = mapOf(
+        "ta" to mapOf("All of the above" to "மேற்கண்ட அனைத்தும்", "None of the above" to "மேற்கண்ட எதுவும் இல்லை", "Yes" to "ஆம்", "No" to "இல்லை"),
+        "kn" to mapOf("All of the above" to "ಮೇಲಿನ ಎಲ್ಲವೂ", "None of the above" to "ಮೇಲಿನ ಯಾವುದೂ ಅಲ್ಲ", "Yes" to "ಹೌದು", "No" to "ಇಲ್ಲ"),
+        "ml" to mapOf("All of the above" to "മുകളിലുള്ളവയെല്ലാം", "None of the above" to "മുകളിലുള്ളവയൊന്നുമല്ല", "Yes" to "അതെ", "No" to "അല്ല"),
+        "mr" to mapOf("All of the above" to "वरील सर्व", "None of the above" to "वरीलपैकी काहीही नाही", "Yes" to "होय", "No" to "नाही"),
+        "bn" to mapOf("All of the above" to "উপরের সবগুলো", "None of the above" to "উপরের কোনোটিই নয়", "Yes" to "হ্যাঁ", "No" to "না"),
+        "gu" to mapOf("All of the above" to "ઉપરના બધા", "None of the above" to "ઉપરમાંથી કોઈ નહીં", "Yes" to "હા", "No" to "ના"),
+        "or" to mapOf("All of the above" to "ଉପରୋକ୍ତ ସମସ୍ତ", "None of the above" to "ଉପରୋକ୍ତ ମଧ୍ୟରୁ କେହି ନୁହଁନ୍ତି", "Yes" to "ହଁ", "No" to "ନା"),
+        "pa" to mapOf("All of the above" to "ਉਪਰੋਕਤ ਸਾਰੇ", "None of the above" to "ਉਪਰੋਕਤ ਵਿੱਚੋਂ ਕੋਈ ਨਹੀਂ", "Yes" to "ਹਾਂ", "No" to "ਨਹੀਂ"),
+        "as" to mapOf("All of the above" to "ওপৰৰ সকলোবোৰ", "None of the above" to "ওপৰৰ কোনো এটাও নহয়", "Yes" to "হয়", "No" to "নহয়")
+    )
+
     // Key Subject Terminology in Telugu
     private val teluguVocab = mapOf(
         "constitution" to "రాజ్యాంగం",
@@ -204,13 +223,11 @@ object EducationalTranslationEngine {
 
         when (targetLanguageCode.lowercase(Locale.ROOT)) {
             "te" -> {
-                // Check regex question phrases
                 for ((regex, replacement) in teluguQuestionPhrases) {
                     if (regex.containsMatchIn(clean)) {
                         return clean.replace(regex, replacement)
                     }
                 }
-                // Try word/phrase substitutions
                 return applyVocabulary(clean, teluguVocab)
             }
             "hi" -> {
@@ -228,48 +245,51 @@ object EducationalTranslationEngine {
     fun translateOption(optionText: String, targetLanguageCode: String): String {
         val clean = optionText.trim()
         if (clean.isBlank()) return ""
+        val lang = targetLanguageCode.lowercase(Locale.ROOT)
 
-        val glossary = when (targetLanguageCode.lowercase(Locale.ROOT)) {
+        val glossary = when (lang) {
             "te" -> teluguOptionGlossary
             "hi" -> hindiOptionGlossary
-            else -> emptyMap()
+            else -> regionalCommonOptionGlossaries[lang].orEmpty()
         }
 
         glossary[clean]?.let { return it }
 
-        // Case-insensitive match in glossary
         for ((k, v) in glossary) {
             if (k.equals(clean, ignoreCase = true)) return v
         }
 
-        // Apply vocab substitution for composite option text
-        val vocab = if (targetLanguageCode == "te") teluguVocab else hindiVocab
-        return applyVocabulary(clean, vocab)
+        val vocab = when (lang) {
+            "te" -> teluguVocab
+            "hi" -> hindiVocab
+            else -> emptyMap()
+        }
+        return if (vocab.isNotEmpty()) applyVocabulary(clean, vocab) else clean
     }
 
     fun translateExplanation(explanationText: String, targetLanguageCode: String): String {
         val clean = explanationText.trim()
         if (clean.isBlank()) return ""
+        val lang = targetLanguageCode.lowercase(Locale.ROOT)
 
-        val vocab = when (targetLanguageCode.lowercase(Locale.ROOT)) {
+        val vocab = when (lang) {
             "te" -> teluguVocab
             "hi" -> hindiVocab
             else -> emptyMap()
         }
 
-        val prefix = when (targetLanguageCode.lowercase(Locale.ROOT)) {
+        val prefix = when (lang) {
             "te" -> "వివరణ: "
             "hi" -> "व्याख्या: "
-            else -> "Explanation: "
+            else -> ""
         }
 
         val stripped = clean.removePrefix("Explanation:").removePrefix("Explanation :").trim()
-        return prefix + applyVocabulary(stripped, vocab)
+        return prefix + if (vocab.isNotEmpty()) applyVocabulary(stripped, vocab) else stripped
     }
 
     private fun applyVocabulary(text: String, vocab: Map<String, String>): String {
         var result = text
-        // Sort vocab by key length descending so multi-word phrases match before single words
         val sorted = vocab.entries.sortedByDescending { it.key.length }
         for ((eng, trans) in sorted) {
             val regex = Regex("(?i)\\b" + Regex.escape(eng) + "\\b")
@@ -278,24 +298,154 @@ object EducationalTranslationEngine {
         return result
     }
 
+    /**
+     * Synchronous offline draft generator using educational phrase templates & subject glossary.
+     */
     fun generateDraftContent(
         enContent: LocalizedQuestionContent,
         targetLanguageCode: String
     ): LocalizedQuestionContent {
-        if (targetLanguageCode == "en") return enContent
+        val targetLang = targetLanguageCode.trim().lowercase(Locale.ROOT)
+        if (targetLang == "en" || targetLang.isBlank()) return enContent
 
-        val translatedQuestion = translateQuestion(enContent.question, targetLanguageCode)
+        val translatedQuestion = translateQuestion(enContent.question, targetLang)
         val translatedOptions = enContent.options.mapValues { (_, optVal) ->
-            translateOption(optVal, targetLanguageCode)
+            translateOption(optVal, targetLang)
         }
-        val translatedExplanation = translateExplanation(enContent.explanation, targetLanguageCode)
+        val translatedExplanation = translateExplanation(enContent.explanation, targetLang)
 
         return LocalizedQuestionContent(
             question = translatedQuestion.ifBlank { enContent.question },
             options = if (translatedOptions.isNotEmpty()) translatedOptions else enContent.options,
             explanation = translatedExplanation.ifBlank { enContent.explanation },
-            isVerified = false, // ALWAYS false until verified manually by Admin in UI
+            isVerified = false,
             updatedAt = System.currentTimeMillis()
         )
+    }
+
+    /**
+     * Translates arbitrary English text to any supported Indian mother tongue via Google Translate
+     * HTTPS endpoint on Dispatchers.IO, automatically falling back to the local educational glossary
+     * if the device is offline or the remote service is unavailable.
+     */
+    suspend fun translateTextAsync(
+        text: String,
+        targetLanguageCode: String,
+        fallbackTranslator: (String) -> String = { translateQuestion(it, targetLanguageCode) }
+    ): String = withContext(Dispatchers.IO) {
+        val clean = text.trim()
+        val lang = normalizeTranslateApiCode(targetLanguageCode)
+        if (clean.isBlank() || lang == "en") return@withContext clean
+
+        val remote = runCatching {
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$lang&dt=t&q=$encoded"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 6000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("HTTP ${conn.responseCode}")
+                }
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                parseGoogleTranslateResponse(body)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+
+        if (!remote.isNullOrBlank()) {
+            remote.trim()
+        } else {
+            fallbackTranslator(clean).ifBlank { clean }
+        }
+    }
+
+    /**
+     * Full automatic translation of an English MCQ (question, options A-D, explanation)
+     * into the app's secondary mother tongue.
+     */
+    suspend fun generateAutoTranslationAsync(
+        enContent: LocalizedQuestionContent,
+        targetLanguageCode: String,
+        markVerified: Boolean = false
+    ): LocalizedQuestionContent = withContext(Dispatchers.IO) {
+        val targetLang = targetLanguageCode.trim().lowercase(Locale.ROOT)
+        if (targetLang == "en" || targetLang.isBlank()) {
+            return@withContext enContent.copy(updatedAt = System.currentTimeMillis())
+        }
+
+        val translatedQuestion = translateTextAsync(
+            text = enContent.question,
+            targetLanguageCode = targetLang,
+            fallbackTranslator = { translateQuestion(it, targetLang) }
+        )
+
+        val translatedOptions = linkedMapOf<String, String>()
+        listOf("A", "B", "C", "D").forEach { key ->
+            val raw = enContent.options[key].orEmpty()
+            if (raw.isNotBlank()) {
+                translatedOptions[key] = translateTextAsync(
+                    text = raw,
+                    targetLanguageCode = targetLang,
+                    fallbackTranslator = { translateOption(it, targetLang) }
+                )
+            }
+        }
+        // Preserve any non-standard keys if present
+        enContent.options.forEach { (k, v) ->
+            if (!translatedOptions.containsKey(k) && v.isNotBlank()) {
+                translatedOptions[k] = translateTextAsync(
+                    text = v,
+                    targetLanguageCode = targetLang,
+                    fallbackTranslator = { translateOption(it, targetLang) }
+                )
+            }
+        }
+
+        val translatedExplanation = if (enContent.explanation.isNotBlank()) {
+            translateTextAsync(
+                text = enContent.explanation,
+                targetLanguageCode = targetLang,
+                fallbackTranslator = { translateExplanation(it, targetLang) }
+            )
+        } else {
+            ""
+        }
+
+        LocalizedQuestionContent(
+            question = translatedQuestion.ifBlank { enContent.question },
+            options = if (translatedOptions.isNotEmpty()) translatedOptions else enContent.options,
+            explanation = translatedExplanation.ifBlank { enContent.explanation },
+            isVerified = markVerified,
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    internal fun parseGoogleTranslateResponse(rawJson: String): String {
+        val root = JsonParser.parseString(rawJson)
+        if (!root.isJsonArray) return ""
+        val sentences = root.asJsonArray.firstOrNull()?.takeIf { it.isJsonArray }?.asJsonArray ?: return ""
+        val sb = StringBuilder()
+        for (segment in sentences) {
+            if (segment.isJsonArray && segment.asJsonArray.size() > 0) {
+                val piece = segment.asJsonArray[0]
+                if (!piece.isJsonNull) {
+                    sb.append(piece.asString)
+                }
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun normalizeTranslateApiCode(code: String): String {
+        return when (val normalized = code.trim().lowercase(Locale.ROOT)) {
+            "mni" -> "mni-Mtei"
+            "" -> "en"
+            else -> normalized
+        }
     }
 }

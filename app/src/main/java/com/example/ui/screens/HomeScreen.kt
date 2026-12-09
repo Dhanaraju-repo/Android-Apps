@@ -110,6 +110,8 @@ fun HomeScreen(
     onNavigateToAiMentor: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToAppSelection: () -> Unit = {},
+    onNavigateToPdfViewer: ((pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackSubject: Subject?) -> Unit)? = null,
+    onPracticeDirectMcqs: ((subject: Subject, unitId: String, title: String, questions: List<Question>) -> Unit)? = null,
     reopenDrawerTrigger: Boolean = false,
     onDrawerReopened: () -> Unit = {},
     onNavigateFromDrawer: () -> Unit = {},
@@ -757,14 +759,34 @@ fun HomeScreen(
                                         Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
                                         onNavigateToSubscription()
                                     } else {
-                                        if (isZeroMcq) {
-                                            Toast.makeText(
-                                                context,
-                                                "⚠️ ${subject.name} question bank is updating soon! Exploring syllabus outline...",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                        val subjectPdfs = SampleData.getPdfsForSubject(subject.appId, subject.id)
+                                        val subjectDirectMcqs = SampleData.questionsState.filter {
+                                            (it.appId == subject.appId || it.appId == "ALL") &&
+                                                it.subjectId == subject.id &&
+                                                it.unitId.isBlank() &&
+                                                it.topicId.isBlank() &&
+                                                it.isActive
                                         }
-                                        onNavigateToSubject(subject)
+                                        if (subject.units.isEmpty() && subjectPdfs.isNotEmpty() && subjectDirectMcqs.isEmpty() && onNavigateToPdfViewer != null) {
+                                            val firstPdf = subjectPdfs.first()
+                                            onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, subject.id, "", "", subject)
+                                        } else if (subject.units.isEmpty() && subjectDirectMcqs.isNotEmpty() && subjectPdfs.isEmpty() && onPracticeDirectMcqs != null) {
+                                            onPracticeDirectMcqs(
+                                                subject,
+                                                "",
+                                                "${subject.name.ifBlank { "Subject" }} • Practice MCQs",
+                                                subjectDirectMcqs
+                                            )
+                                        } else {
+                                            if (isZeroMcq && subjectPdfs.isEmpty()) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "⚠️ ${subject.name} question bank is updating soon! Exploring syllabus outline...",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            onNavigateToSubject(subject)
+                                        }
                                     }
                                 }
 
@@ -2343,7 +2365,8 @@ fun HomeLiveContentDashboard(
     }
 
     // Accurate deduplicated Syllabus Subject, Unit, Topic, Practice Set & MCQ metrics (excluding Current Affairs)
-    val initialMetrics = remember(currentAppId, displaySubjects) {
+    val subjectRev = SampleData.subjectUpdateRevision.intValue
+    val initialMetrics = remember(currentAppId, displaySubjects, subjectRev) {
         val syllabusSubjects = displaySubjects
             .filterNot { SampleData.isExcludedFromSubjectCount(it) }
             .distinctBy { it.id }
@@ -2357,7 +2380,7 @@ fun HomeLiveContentDashboard(
     }
     val metrics by produceState(
         initialValue = initialMetrics,
-        key1 = currentAppId,
+        key1 = Pair(currentAppId, subjectRev),
         key2 = displaySubjects,
         key3 = Pair(SampleData.activeQuestionSignature(), refreshCounter)
     ) {

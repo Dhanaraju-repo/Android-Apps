@@ -30,7 +30,9 @@ import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
 import com.example.model.UnifiedExamConfig
 import com.example.ui.components.InstantLanguageSwitcher
+import com.example.util.EducationalTranslationEngine
 import com.example.util.MultilingualExamManager
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -38,7 +40,7 @@ import java.util.Locale
  * - Add/edit English & Mother Language versions under shared question_id
  * - Real-time language completion badges ("English: Completed", "Telugu: Missing")
  * - Duplicate detection & Hard Publish Gate blocking incomplete/unverified MCQs
- * - Live dual-language preview & Section 4 JSON Import / Export
+ * - Live dual-language preview, Auto-Translate from English, & Section 4 JSON Import / Export
  */
 @Composable
 fun AdminMultilingualMcqPanel() {
@@ -54,12 +56,20 @@ fun AdminMultilingualMcqPanel() {
     var showMcqDialog by remember { mutableStateOf(false) }
     var showJsonImportDialog by remember { mutableStateOf(false) }
 
-    val allQuestions = SampleData.questionsState.toList()
+    val questionRevision = SampleData.activeQuestionSignature()
+    val allQuestions = remember(questionRevision, SampleData.questionsState.size) {
+        SampleData.questionsState.toList()
+    }
     val examQuestions = remember(allQuestions, selectedExam) {
         val validIds = (listOf(selectedExam.examId) + selectedExam.legacyAppIds)
             .map { it.lowercase(Locale.ROOT) }
             .toSet()
-        allQuestions.filter { it.appId.lowercase(Locale.ROOT) in validIds }
+        allQuestions.filter { q ->
+            val appLower = q.appId.lowercase(Locale.ROOT)
+            appLower in validIds ||
+                MultilingualExamManager.resolveUnifiedExamIdForApp(q.appId)
+                    .equals(selectedExam.examId, ignoreCase = true)
+        }
     }
 
     LazyColumn(
@@ -251,13 +261,11 @@ fun AdminMultilingualMcqPanel() {
             existingQuestions = examQuestions,
             onDismiss = { showMcqDialog = false },
             onSave = { savedQ ->
-                val idx = SampleData.questionsState.indexOfFirst { it.id == savedQ.id }
-                if (idx >= 0) SampleData.questionsState[idx] = savedQ
-                else SampleData.questionsState.add(0, savedQ)
+                SampleData.updateQuestion(savedQ)
                 showMcqDialog = false
                 Toast.makeText(
                     context,
-                    "Saved ${savedQ.id} (${savedQ.status.uppercase()})",
+                    "Saved & synced ${savedQ.id} (${savedQ.status.uppercase()})",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -271,9 +279,7 @@ fun AdminMultilingualMcqPanel() {
             onDismiss = { showJsonImportDialog = false },
             onImported = { questions ->
                 questions.forEach { q ->
-                    val idx = SampleData.questionsState.indexOfFirst { it.id == q.id }
-                    if (idx >= 0) SampleData.questionsState[idx] = q
-                    else SampleData.questionsState.add(0, q)
+                    SampleData.updateQuestion(q)
                 }
                 showJsonImportDialog = false
             }
@@ -290,6 +296,8 @@ private fun MultilingualMcqEditorDialog(
     onSave: (Question) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var isAutoTranslating by remember { mutableStateOf(false) }
     val supportedLangs = remember(exam) {
         MultilingualExamManager.getSupportedLanguagesForExam(exam.examId)
     }
@@ -439,6 +447,51 @@ private fun MultilingualMcqEditorDialog(
                 }
 
                 val activeLangMeta = SupportedLanguageCatalog.findByCode(activeEditLang)
+                if (activeEditLang != "en") {
+                    OutlinedButton(
+                        onClick = {
+                            if (!isAutoTranslating) {
+                                val enSource = localizedDrafts["en"] ?: LocalizedQuestionContent()
+                                if (enSource.question.isBlank()) {
+                                    Toast.makeText(context, "Enter English question first to auto-translate.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    isAutoTranslating = true
+                                    coroutineScope.launch {
+                                        val translated = EducationalTranslationEngine.generateAutoTranslationAsync(enSource, activeEditLang)
+                                        localizedDrafts[activeEditLang] = translated
+                                        isAutoTranslating = false
+                                        Toast.makeText(
+                                            context,
+                                            "Auto-translated into ${activeLangMeta.nativeLabel}!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isAutoTranslating,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_mcq_editor_auto_translate_btn")
+                    ) {
+                        if (isAutoTranslating) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                        } else {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isAutoTranslating) {
+                                "Auto-Translating to ${activeLangMeta.englishName}..."
+                            } else {
+                                "Auto-Translate from English → ${activeLangMeta.nativeLabel}"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = currentDraft.question,
                     onValueChange = { text ->

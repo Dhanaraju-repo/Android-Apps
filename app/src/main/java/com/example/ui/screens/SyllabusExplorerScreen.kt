@@ -60,7 +60,7 @@ fun SyllabusExplorerScreen(
     onNavigateToSubscription: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val currentSubject = remember(subjectId, SampleData.subjectsState.size) {
+    val currentSubject = remember(subjectId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.subjectsState.find { it.id == subjectId } ?: fallbackSubject
     }
     val isPremium = SampleData.isUserPremium()
@@ -311,29 +311,31 @@ fun SyllabusExplorerScreen(
                     // ==========================================
                     // 2. SECTION HEADER (SELECT A UNIT)
                     // ==========================================
-                    item(key = "select_unit_instruction") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MenuBook,
-                                contentDescription = null,
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "SELECT A UNIT",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 15.sp,
-                                    letterSpacing = 0.5.sp
-                                ),
-                                color = Color.White
-                            )
+                    if (sortedUnits.isNotEmpty() || (subjectPdfs.isEmpty() && subjectDirectMcqs.isEmpty())) {
+                        item(key = "select_unit_instruction") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MenuBook,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "SELECT A UNIT",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 15.sp,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
 
@@ -341,11 +343,13 @@ fun SyllabusExplorerScreen(
                     // 3. FULL-SCREEN UNITS LIST (NO INLINE EXPANSION)
                     // ==========================================
                     if (sortedUnits.isEmpty()) {
-                        item(key = "empty_units_state", contentType = "empty_state") {
-                            HierarchyEmptyOrErrorCard(
-                                title = "No Units Available",
-                                subtitle = "Syllabus units for ${currentSubject.name} are being updated."
-                            )
+                        if (subjectPdfs.isEmpty() && subjectDirectMcqs.isEmpty()) {
+                            item(key = "empty_units_state", contentType = "empty_state") {
+                                HierarchyEmptyOrErrorCard(
+                                    title = "No Units Available",
+                                    subtitle = "Syllabus units for ${currentSubject.name} are being updated."
+                                )
+                            }
                         }
                     } else {
                         itemsIndexed(
@@ -422,7 +426,26 @@ fun SyllabusExplorerScreen(
                                             upgradePromptFeature =
                                                 "Unit ${unit.unitNumber.takeIf { it > 0 } ?: (unitIndex + 1)}: ${unit.name}"
                                         } else {
-                                            onSelectUnit(currentSubject, unit)
+                                            val unitPdfs = SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, unit.id)
+                                            val unitMcqs = SampleData.questionsState.filter {
+                                                (it.appId == currentSubject.appId || it.appId == "ALL") &&
+                                                it.subjectId == currentSubject.id &&
+                                                it.unitId == unit.id &&
+                                                it.isActive
+                                            }
+                                            if (unitPdfs.isNotEmpty() && unit.topics.isEmpty() && unitMcqs.isEmpty()) {
+                                                val firstPdf = unitPdfs.first()
+                                                onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, currentSubject.id, unit.id, "", null)
+                                            } else if (unitMcqs.isNotEmpty() && unit.topics.isEmpty() && unitPdfs.isEmpty()) {
+                                                onPracticeDirectMcqs(
+                                                    currentSubject,
+                                                    unit.id,
+                                                    "${unit.name} • Unit MCQs",
+                                                    unitMcqs
+                                                )
+                                            } else {
+                                                onSelectUnit(currentSubject, unit)
+                                            }
                                         }
                                     },
                                 border = BorderStroke(
@@ -632,7 +655,7 @@ fun UnitTopicsScreen(
     onNavigateToSubscription: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val currentSubject = remember(subjectId, SampleData.subjectsState.size) {
+    val currentSubject = remember(subjectId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.subjectsState.find { it.id == subjectId } ?: fallbackSubject
     }
     val currentUnit = remember(currentSubject, unitId) {
@@ -707,6 +730,9 @@ fun UnitTopicsScreen(
                 }
 
                 val sortedTopics = remember(currentUnit.topics) { currentUnit.topics.sortedBy { it.displayOrder } }
+                val unitPdfs = remember(currentSubject.appId, currentSubject.id, currentUnit.id, SampleData.pdfDocumentsState.size) {
+                    SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, currentUnit.id)
+                }
                 val unitDirectMcqs = remember(currentSubject.appId, currentSubject.id, currentUnit.id, activeUnitQuestionSig) {
                     SampleData.questionsState.filter {
                         (it.appId == currentSubject.appId || it.appId == "ALL") &&
@@ -793,6 +819,36 @@ fun UnitTopicsScreen(
                         )
                     }
 
+                    if (unitPdfs.isNotEmpty()) {
+                        item(key = "unit_study_pdfs_${currentUnit.id}") {
+                            val pdfCardAppearance = SampleData.getPdfCardAppearanceConfigForApp(currentSubject.appId)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing)
+                            ) {
+                                unitPdfs.forEach { pdfDoc ->
+                                    com.example.ui.components.SubjectStyledPdfCard(
+                                        pdfDoc = pdfDoc,
+                                        appearance = pdfCardAppearance,
+                                        levelBadgeLabel = "UNIT PDF",
+                                        onClick = {
+                                            onNavigateToPdfViewer(
+                                                pdfDoc.pdfUrl,
+                                                pdfDoc.title,
+                                                currentSubject.id,
+                                                currentUnit.id,
+                                                "",
+                                                null
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (unitDirectMcqs.isNotEmpty()) {
                         item(key = "unit_direct_mcqs_${currentUnit.id}") {
                             Card(
@@ -849,29 +905,31 @@ fun UnitTopicsScreen(
                     // ==========================================
                     // 2. SECTION HEADER (SELECT A TOPIC)
                     // ==========================================
-                    item(key = "select_topic_instruction") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesomeMosaic,
-                                contentDescription = null,
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "SELECT A TOPIC",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 15.sp,
-                                    letterSpacing = 0.5.sp
-                                ),
-                                color = Color.White
-                            )
+                    if (sortedTopics.isNotEmpty() || (unitPdfs.isEmpty() && unitDirectMcqs.isEmpty())) {
+                        item(key = "select_topic_instruction") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesomeMosaic,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "SELECT A TOPIC",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 15.sp,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
 
@@ -879,11 +937,13 @@ fun UnitTopicsScreen(
                     // 3. FULL-SCREEN TOPICS LIST
                     // ==========================================
                     if (sortedTopics.isEmpty()) {
-                        item(key = "empty_topics_state", contentType = "empty_state") {
-                            HierarchyEmptyOrErrorCard(
-                                title = "No Topics Available",
-                                subtitle = "Topics for ${currentUnit.name} are being prepared."
-                            )
+                        if (unitPdfs.isEmpty() && unitDirectMcqs.isEmpty()) {
+                            item(key = "empty_topics_state", contentType = "empty_state") {
+                                HierarchyEmptyOrErrorCard(
+                                    title = "No Topics Available",
+                                    subtitle = "Topics for ${currentUnit.name} are being prepared."
+                                )
+                            }
                         }
                     } else {
                         itemsIndexed(
@@ -966,7 +1026,35 @@ fun UnitTopicsScreen(
                                         if (isTopicLocked) {
                                             upgradePromptFeature = "Topic: ${topic.name}"
                                         } else {
-                                            onSelectTopic(currentSubject, currentUnit, topic)
+                                            val topicPdfs = SampleData.getPdfsForTopic(
+                                                currentSubject.appId,
+                                                currentSubject.id,
+                                                currentUnit.id,
+                                                topic.id
+                                            )
+                                            if (topicPdfs.size == 1 && totalMcqCount == 0 && totalSetsCount == 0) {
+                                                val singlePdf = topicPdfs.first()
+                                                onNavigateToPdfViewer(
+                                                    singlePdf.pdfUrl,
+                                                    singlePdf.title,
+                                                    currentSubject.id,
+                                                    currentUnit.id,
+                                                    topic.id,
+                                                    topic
+                                                )
+                                            } else if (topicPdfs.isNotEmpty() && totalMcqCount == 0 && totalSetsCount == 0) {
+                                                val firstPdf = topicPdfs.first()
+                                                onNavigateToPdfViewer(
+                                                    firstPdf.pdfUrl,
+                                                    firstPdf.title,
+                                                    currentSubject.id,
+                                                    currentUnit.id,
+                                                    topic.id,
+                                                    topic
+                                                )
+                                            } else {
+                                                onSelectTopic(currentSubject, currentUnit, topic)
+                                            }
                                         }
                                     },
                                 border = BorderStroke(

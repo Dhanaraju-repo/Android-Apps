@@ -904,7 +904,7 @@ private fun WeakTopicsSectionCard(
     onNavigateToTopic: ((Subject, UnitModel, TopicModel) -> Unit)?,
     onNavigateToSubject: ((Subject) -> Unit)?
 ) {
-    val appSubjects = remember(currentAppId, SampleData.subjectsState.size) {
+    val appSubjects = remember(currentAppId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.getSubjectsForApp(currentAppId)
     }
 
@@ -1116,7 +1116,7 @@ private fun SubjectWisePerformanceCard(
     dbResults: List<TestResultEntity>,
     onNavigateToSubject: ((Subject) -> Unit)?
 ) {
-    val appSubjects = remember(currentAppId, SampleData.subjectsState.size) {
+    val appSubjects = remember(currentAppId, SampleData.subjectsState.size, SampleData.subjectUpdateRevision.intValue) {
         SampleData.getSubjectsForApp(currentAppId)
     }
 
