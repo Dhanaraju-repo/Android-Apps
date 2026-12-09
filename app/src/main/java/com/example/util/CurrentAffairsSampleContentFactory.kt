@@ -285,7 +285,7 @@ object CurrentAffairsSampleContentFactory {
             isSampleContent = true,
             publishedDate = "2026-11-18",
             startDate = "2026-01-01",
-            endDate = "2030-12-31",
+            endDate = "9999-12-31",
             posterBannerText = "APPSC Group-2 High-Yield Monthly Digest • Sample Edition",
             posterThemeColorHex = "#059669",
             posters = listOf(
@@ -627,7 +627,7 @@ object CurrentAffairsSampleContentFactory {
             isSampleContent = true,
             publishedDate = "2026-10-28",
             startDate = "2026-01-01",
-            endDate = "2030-12-31",
+            endDate = "9999-12-31",
             posterBannerText = "October 2026 APPSC Group-2 Digest • Sample Edition",
             posterThemeColorHex = "#C58B2A",
             posters = listOf(

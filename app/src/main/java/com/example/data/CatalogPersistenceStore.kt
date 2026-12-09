@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import com.example.model.AppWallpaperModel
 import com.example.model.CardImageConfigModel
+import com.example.model.CurrentAffair
 import com.example.model.LoginBgImageModel
 import com.example.model.LoginQuotationModel
 import com.example.model.MonthlyCurrentAffairsModel
@@ -34,6 +35,7 @@ object CatalogPersistenceStore {
     private const val FILE_CARD_IMAGES = "card_images.json"
     private const val FILE_WALLPAPERS = "app_wallpapers.json"
     private const val FILE_MONTHLY_CA = "monthly_current_affairs.json"
+    private const val FILE_CURRENT_AFFAIRS_ARTICLES = "current_affairs_articles.json"
     private const val FILE_LOGIN_QUOTES = "login_quotations.json"
     private const val FILE_LOGIN_BGS = "login_backgrounds.json"
     private const val FILE_DELETED_SUBJECT_IDS = "deleted_subject_ids.json"
@@ -206,6 +208,15 @@ object CatalogPersistenceStore {
     fun loadMonthlyCurrentAffairs(context: Context): List<MonthlyCurrentAffairsModel> {
         val type = object : TypeToken<List<MonthlyCurrentAffairsModel>>() {}.type
         return readJson<List<MonthlyCurrentAffairsModel>>(context, FILE_MONTHLY_CA, type).orEmpty()
+    }
+
+    fun saveCurrentAffairsArticles(context: Context, items: List<CurrentAffair>) {
+        writeJsonAtomic(context, FILE_CURRENT_AFFAIRS_ARTICLES, items)
+    }
+
+    fun loadCurrentAffairsArticles(context: Context): List<CurrentAffair> {
+        val type = object : TypeToken<List<CurrentAffair>>() {}.type
+        return readJson<List<CurrentAffair>>(context, FILE_CURRENT_AFFAIRS_ARTICLES, type).orEmpty()
     }
 
     fun saveLoginQuotations(context: Context, items: List<LoginQuotationModel>) {

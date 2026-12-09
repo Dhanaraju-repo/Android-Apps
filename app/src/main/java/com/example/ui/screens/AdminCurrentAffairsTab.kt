@@ -104,7 +104,7 @@ fun AdminCurrentAffairsTab() {
     var isActive by remember { mutableStateOf(true) }
     var startDate by remember { mutableStateOf(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date())) }
     var startTime by remember { mutableStateOf("00:00") }
-    var endDate by remember { mutableStateOf("2030-12-31") }
+    var endDate by remember { mutableStateOf("9999-12-31") }
     var endTime by remember { mutableStateOf("23:59") }
     var cardImageUrl by remember { mutableStateOf("") }
     var isPublishingMethodA by remember { mutableStateOf(false) }

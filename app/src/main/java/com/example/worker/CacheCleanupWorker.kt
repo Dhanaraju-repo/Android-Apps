@@ -61,11 +61,20 @@ class CacheCleanupWorker(
             WorkManager.getInstance(context).enqueue(oneTimeRequest)
             Log.d(TAG, "Immediate cache cleanup task enqueued")
         }
+
+        private val PROTECTED_CONTENT_DIRS = setOf(
+            "uploaded_catalog",
+            "uploaded_media",
+            "uploaded_pdfs",
+            "offline_pdf_cache",
+            ".secure_mcq_vault",
+            "backups"
+        )
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            Log.d(TAG, "Starting periodic cache and image buffer cleanup...")
+            Log.d(TAG, "Starting periodic cache and image buffer cleanup (durable admin content is strictly preserved)...")
 
             var bytesFreed = 0L
             var filesDeleted = 0
@@ -79,14 +88,13 @@ class CacheCleanupWorker(
                 Log.w(TAG, "Error clearing Coil memory cache: ${t.message}")
             }
 
-            // 2. Prune old temporary files in appContext.cacheDir
+            // 2. Prune old temporary files in appContext.cacheDir (never touches filesDir or durable content)
             try {
                 val cacheDir = appContext.cacheDir
                 if (cacheDir != null && cacheDir.exists()) {
                     val now = System.currentTimeMillis()
                     cacheDir.listFiles()?.forEach { file ->
-                        // Prune temporary files, log files, or old files outside the active image cache
-                        if (file.isDirectory && file.name != "image_cache") {
+                        if (file.isDirectory && file.name != "image_cache" && file.name !in PROTECTED_CONTENT_DIRS) {
                             val (deleted, freed) = deleteOldFilesRecursively(file, now)
                             filesDeleted += deleted
                             bytesFreed += freed
@@ -133,7 +141,7 @@ class CacheCleanupWorker(
                 Log.w(TAG, "Error pruning disk image cache: ${t.message}")
             }
 
-            // 4. Clean external cache directory if accessible
+            // 4. Clean external cache directory if accessible (strictly skipping any protected content directories)
             try {
                 val externalCache = appContext.externalCacheDir
                 if (externalCache != null && externalCache.exists()) {
@@ -158,10 +166,12 @@ class CacheCleanupWorker(
     }
 
     private fun deleteOldFilesRecursively(dir: File, now: Long): Pair<Int, Long> {
+        if (dir.name in PROTECTED_CONTENT_DIRS) return Pair(0, 0L)
         var count = 0
         var freed = 0L
         dir.listFiles()?.forEach { file ->
             if (file.isDirectory) {
+                if (file.name in PROTECTED_CONTENT_DIRS) return@forEach
                 val (nestedCount, nestedFreed) = deleteOldFilesRecursively(file, now)
                 count += nestedCount
                 freed += nestedFreed

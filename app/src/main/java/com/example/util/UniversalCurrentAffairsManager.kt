@@ -171,7 +171,7 @@ object UniversalCurrentAffairsManager {
         val publicationStatus: String = "PUBLISHED", // "PUBLISHED", "UPDATED", "ROLLED_BACK"
         val startDate: String = currentDateStr(),
         val startTime: String = "00:00",
-        val endDate: String = "2030-12-31",
+        val endDate: String = "9999-12-31",
         val endTime: String = "23:59",
         val cardImageUrl: String = "",
         val pdfUrl: String = "",

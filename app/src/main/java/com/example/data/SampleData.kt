@@ -1087,20 +1087,40 @@ object SampleData {
         // Actually, subjectsState and questionsState are the primary bank, so we don't clear them.
     }
 
+    /**
+     * Clears transient session/user/admin-UI state (e.g., on Admin Portal logout) while
+     * strictly preserving all durable admin-uploaded content (subjects, MCQs, PDFs,
+     * posters, images, wallpapers, external articles, monthly current affairs, and app configs).
+     */
     fun clearAllCaches() {
-        subjectsState.clear()
-        questionsState.clear()
-        invalidateQuestionIndex()
         generatedMockTestsState.clear()
         testResultsState.clear()
         auditLogsState.clear()
         questionReportsState.clear()
-        appTopBarConfigsState.clear()
-        appLoginHeaderConfigsState.clear()
-        appDynamicThemeConfigsState.clear()
-        appDrawerConfigsState.clear()
-        appMockTestGeneratorConfigsState.clear()
-        appPdfCardAppearanceConfigsState.clear()
+    }
+
+    /**
+     * Prevents an already-persisted permanent HTTPS cloud/CDN URL from being accidentally
+     * overwritten by an empty string or transient local content:// or file:// URI during merges.
+     */
+    internal fun preservePermanentCloudUrl(incomingUrl: String, existingUrl: String): String {
+        val incoming = incomingUrl.trim()
+        val existing = existingUrl.trim()
+        val existingIsCloud = existing.startsWith("https://", ignoreCase = true) ||
+            existing.startsWith("http://", ignoreCase = true)
+        val incomingIsCloud = incoming.startsWith("https://", ignoreCase = true) ||
+            incoming.startsWith("http://", ignoreCase = true)
+        if (existingIsCloud && !incomingIsCloud) {
+            return existing
+        }
+        return incoming.ifBlank { existing }
+    }
+
+    internal fun preservePermanentCloudUrlNullable(incomingUrl: String?, existingUrl: String?): String? {
+        val existing = existingUrl?.trim().orEmpty()
+        val incoming = incomingUrl?.trim().orEmpty()
+        val resolved = preservePermanentCloudUrl(incoming, existing)
+        return resolved.takeIf { it.isNotBlank() }
     }
 
     fun getSubjectName(id: String): String {
@@ -1964,20 +1984,30 @@ object SampleData {
     fun upsertCurrentAffairLocalOnly(ca: CurrentAffair) {
         val idx = currentAffairsState.indexOfFirst { it.id == ca.id }
         if (idx != -1) {
-            currentAffairsState[idx] = ca
+            val existing = currentAffairsState[idx]
+            val safeImageUrl = preservePermanentCloudUrlNullable(ca.imageUrl, existing.imageUrl)
+            currentAffairsState[idx] = ca.copy(imageUrl = safeImageUrl)
         } else {
             currentAffairsState.add(0, ca)
         }
+        persistCurrentAffairsToDisk()
     }
 
     fun deleteCurrentAffairLocalOnly(id: String) {
         currentAffairsState.removeAll { it.id == id }
+        persistCurrentAffairsToDisk()
     }
 
     fun upsertMonthlyCurrentAffairsLocalOnly(model: MonthlyCurrentAffairsModel) {
         val idx = monthlyCurrentAffairsState.indexOfFirst { it.id == model.id }
         if (idx != -1) {
-            monthlyCurrentAffairsState[idx] = model
+            val existing = monthlyCurrentAffairsState[idx]
+            val merged = model.copy(
+                cardImageUrl = preservePermanentCloudUrl(model.cardImageUrl, existing.cardImageUrl),
+                pdfUrl = preservePermanentCloudUrl(model.pdfUrl, existing.pdfUrl),
+                pdfStoragePath = model.pdfStoragePath.ifBlank { existing.pdfStoragePath }
+            )
+            monthlyCurrentAffairsState[idx] = merged
         } else {
             monthlyCurrentAffairsState.add(0, model)
         }
@@ -2005,7 +2035,7 @@ object SampleData {
         isActive: Boolean = true,
         startDate: String? = null,
         startTime: String = "00:00",
-        endDate: String = "2030-12-31",
+        endDate: String = "9999-12-31",
         endTime: String = "23:59",
         cardImageUrl: String? = null,
         selectedLanguage: String = "English"
@@ -2056,7 +2086,7 @@ object SampleData {
         isActive: Boolean = true,
         startDate: String? = null,
         startTime: String = "00:00",
-        endDate: String = "2030-12-31",
+        endDate: String = "9999-12-31",
         endTime: String = "23:59",
         cardImageUrl: String? = null,
         selectedLanguage: String = "English"
@@ -2477,11 +2507,19 @@ object SampleData {
     fun upsertPosterLocalOnly(poster: PromotionalPosterModel) {
         val idx = postersState.indexOfFirst { it.id == poster.id }
         if (idx != -1) {
-            postersState[idx] = poster
+            val existing = postersState[idx]
+            val safeImageUrl = preservePermanentCloudUrl(poster.imageUrl, existing.imageUrl)
+            postersState[idx] = poster.copy(imageUrl = safeImageUrl)
         } else {
             postersState.add(poster)
         }
         persistPostersToDisk()
+    }
+
+    fun removePosterLocalOnly(id: String) {
+        if (postersState.removeAll { it.id == id }) {
+            persistPostersToDisk()
+        }
     }
 
     suspend fun publishPosterToAppsAndAwait(poster: PromotionalPosterModel, targetAppIds: List<String>) {
@@ -2516,12 +2554,14 @@ object SampleData {
     fun addLoginQuotation(quote: LoginQuotationModel) {
         val maxOrder = loginQuotationsState.maxOfOrNull { it.order } ?: -1
         loginQuotationsState.add(quote.copy(order = maxOrder + 1))
+        persistLoginQuotationsToDisk()
     }
 
     fun updateLoginQuotation(quote: LoginQuotationModel) {
         val idx = loginQuotationsState.indexOfFirst { it.id == quote.id }
         if (idx != -1) {
             loginQuotationsState[idx] = quote
+            persistLoginQuotationsToDisk()
         }
     }
 
@@ -2532,6 +2572,7 @@ object SampleData {
         sorted.forEachIndexed { index, item ->
             loginQuotationsState.add(item.copy(order = index))
         }
+        persistLoginQuotationsToDisk()
     }
 
     fun reorderQuotationMoveUp(id: String) {
@@ -2544,6 +2585,7 @@ object SampleData {
             list[index - 1] = item.copy(order = prev.order)
             loginQuotationsState.clear()
             loginQuotationsState.addAll(list.sortedBy { it.order })
+            persistLoginQuotationsToDisk()
         }
     }
 
@@ -2557,6 +2599,7 @@ object SampleData {
             list[index + 1] = item.copy(order = next.order)
             loginQuotationsState.clear()
             loginQuotationsState.addAll(list.sortedBy { it.order })
+            persistLoginQuotationsToDisk()
         }
     }
 
@@ -2566,12 +2609,15 @@ object SampleData {
     fun addLoginBackground(bg: LoginBgImageModel) {
         val maxOrder = loginBackgroundsState.maxOfOrNull { it.order } ?: -1
         loginBackgroundsState.add(bg.copy(order = maxOrder + 1))
+        persistLoginBackgroundsToDisk()
     }
 
     fun updateLoginBackground(bg: LoginBgImageModel) {
         val idx = loginBackgroundsState.indexOfFirst { it.id == bg.id }
         if (idx != -1) {
-            loginBackgroundsState[idx] = bg
+            val existing = loginBackgroundsState[idx]
+            loginBackgroundsState[idx] = bg.copy(url = preservePermanentCloudUrl(bg.url, existing.url))
+            persistLoginBackgroundsToDisk()
         }
     }
 
@@ -2582,6 +2628,7 @@ object SampleData {
         sorted.forEachIndexed { index, item ->
             loginBackgroundsState.add(item.copy(order = index))
         }
+        persistLoginBackgroundsToDisk()
     }
 
     fun reorderBgMoveUp(id: String) {
@@ -2594,6 +2641,7 @@ object SampleData {
             list[index - 1] = item.copy(order = prev.order)
             loginBackgroundsState.clear()
             loginBackgroundsState.addAll(list.sortedBy { it.order })
+            persistLoginBackgroundsToDisk()
         }
     }
 
@@ -2607,6 +2655,7 @@ object SampleData {
             list[index + 1] = item.copy(order = next.order)
             loginBackgroundsState.clear()
             loginBackgroundsState.addAll(list.sortedBy { it.order })
+            persistLoginBackgroundsToDisk()
         }
     }
 
@@ -2615,6 +2664,25 @@ object SampleData {
     // =========================================================================
 
     val appWallpapersState = mutableStateListOf<AppWallpaperModel>()
+
+    fun upsertAppWallpaperLocalOnly(wallpaper: AppWallpaperModel) {
+        val idx = appWallpapersState.indexOfFirst { it.id == wallpaper.id }
+        if (idx != -1) {
+            val existing = appWallpapersState[idx]
+            appWallpapersState[idx] = wallpaper.copy(
+                url = preservePermanentCloudUrl(wallpaper.url, existing.url)
+            )
+        } else {
+            appWallpapersState.add(wallpaper)
+        }
+        persistAppWallpapersToDisk()
+    }
+
+    fun removeAppWallpaperLocalOnly(id: String) {
+        if (appWallpapersState.removeAll { it.id == id }) {
+            persistAppWallpapersToDisk()
+        }
+    }
 
     fun addAppWallpaper(wallpaper: AppWallpaperModel) {
         val maxOrder = appWallpapersState.maxOfOrNull { it.order } ?: -1
@@ -2629,10 +2697,14 @@ object SampleData {
     fun updateAppWallpaper(wallpaper: AppWallpaperModel) {
         val idx = appWallpapersState.indexOfFirst { it.id == wallpaper.id }
         if (idx != -1) {
-            appWallpapersState[idx] = wallpaper
+            val existing = appWallpapersState[idx]
+            val merged = wallpaper.copy(
+                url = preservePermanentCloudUrl(wallpaper.url, existing.url)
+            )
+            appWallpapersState[idx] = merged
             persistAppWallpapersToDisk()
             try {
-                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(wallpaper)
+                com.example.util.FirebaseSyncManager.syncWallpaperToFirestore(merged)
             } catch (_: Exception) {}
         }
     }
@@ -2824,8 +2896,13 @@ object SampleData {
             remoteDocs.forEach { remote ->
                 val idx = pdfDocumentsState.indexOfFirst { it.id == remote.id }
                 if (idx != -1) {
-                    if (pdfDocumentsState[idx] != remote) {
-                        pdfDocumentsState[idx] = remote
+                    val existing = pdfDocumentsState[idx]
+                    val safeRemote = remote.copy(
+                        pdfUrl = preservePermanentCloudUrl(remote.pdfUrl, existing.pdfUrl),
+                        storagePath = remote.storagePath.ifBlank { existing.storagePath }
+                    )
+                    if (existing != safeRemote) {
+                        pdfDocumentsState[idx] = safeRemote
                     }
                 } else {
                     pdfDocumentsState.add(remote)
@@ -3290,6 +3367,14 @@ object SampleData {
         }
     }
 
+    private fun persistCurrentAffairsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { currentAffairsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveCurrentAffairsArticles(ctx, snapshot)
+        }
+    }
+
     private fun persistLoginQuotationsToDisk() {
         val ctx = appContext ?: return
         val snapshot = try { loginQuotationsState.toList() } catch (_: Exception) { return }
@@ -3323,6 +3408,7 @@ object SampleData {
                 val diskCards = CatalogPersistenceStore.loadCardImages(ctx)
                 val diskWallpapers = CatalogPersistenceStore.loadAppWallpapers(ctx)
                 val diskMonthlyCa = CatalogPersistenceStore.loadMonthlyCurrentAffairs(ctx)
+                val diskArticles = CatalogPersistenceStore.loadCurrentAffairsArticles(ctx)
                 val diskQuotes = CatalogPersistenceStore.loadLoginQuotations(ctx)
                 val diskBgs = CatalogPersistenceStore.loadLoginBackgrounds(ctx)
 
@@ -3390,6 +3476,10 @@ object SampleData {
                         if (diskMonthlyCa.isNotEmpty()) {
                             val ids = monthlyCurrentAffairsState.mapTo(HashSet()) { it.id }
                             monthlyCurrentAffairsState.addAll(diskMonthlyCa.filter { it.id !in ids })
+                        }
+                        if (diskArticles.isNotEmpty()) {
+                            val ids = currentAffairsState.mapTo(HashSet()) { it.id }
+                            currentAffairsState.addAll(diskArticles.filter { it.id !in ids })
                         }
                         if (diskQuotes.isNotEmpty()) {
                             val ids = loginQuotationsState.mapTo(HashSet()) { it.id }
@@ -5040,6 +5130,20 @@ object SampleData {
     val cardImagesUpdateRevision = androidx.compose.runtime.mutableIntStateOf(0)
     val uploadedMediaCountState = androidx.compose.runtime.mutableIntStateOf(0)
 
+    fun upsertCardImageLocalOnly(config: CardImageConfigModel) {
+        val idx = cardImagesState.indexOfFirst { it.id == config.id }
+        if (idx != -1) {
+            val existing = cardImagesState[idx]
+            cardImagesState[idx] = config.copy(
+                imageUrl = preservePermanentCloudUrl(config.imageUrl, existing.imageUrl)
+            )
+        } else {
+            cardImagesState.add(config)
+        }
+        cardImagesUpdateRevision.intValue += 1
+        persistCardImagesToDisk()
+    }
+
     fun addCardImage(config: CardImageConfigModel) {
         val maxOrder = cardImagesState.filter { it.cardType == config.cardType }.maxOfOrNull { it.order } ?: -1
         cardImagesState.add(config.copy(order = maxOrder + 1))
@@ -5050,7 +5154,10 @@ object SampleData {
     fun updateCardImage(config: CardImageConfigModel) {
         val idx = cardImagesState.indexOfFirst { it.id == config.id }
         if (idx != -1) {
-            cardImagesState[idx] = config
+            val existing = cardImagesState[idx]
+            cardImagesState[idx] = config.copy(
+                imageUrl = preservePermanentCloudUrl(config.imageUrl, existing.imageUrl)
+            )
             cardImagesUpdateRevision.intValue += 1
             persistCardImagesToDisk()
         }

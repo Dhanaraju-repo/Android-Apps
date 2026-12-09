@@ -1289,7 +1289,7 @@ private fun PosterEditorDialog(
     ) {
         val finalStartDate = if (activationType == 0) "" else startDate
         val finalStartTime = if (activationType == 0) "00:00" else startTime
-        val finalEndDate = if (activationType == 0) "2099-12-31" else endDate
+        val finalEndDate = if (activationType == 0 || endDate.isBlank()) "9999-12-31" else endDate
         val finalEndTime = if (activationType == 0) "23:59" else endTime
         val targetList = selectedAppIdsForPoster.toList().ifEmpty { listOf(SampleData.currentActiveAppId.value) }
 

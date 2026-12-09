@@ -37,6 +37,7 @@ import com.example.model.UserProfileModel
 import com.example.repository.AppRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
@@ -328,7 +329,8 @@ object FirebaseSyncManager {
             val cleanAppId = TenantAuthManager.normalizeInternalAppId(appId)
             val tenantId = TenantAuthManager.resolveBindingForAppId(cleanAppId).firebaseAuthTenantId
             val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "ca_image.jpg" }
-            val storagePath = "apps/$cleanAppId/current_affairs/$folderSegment/${System.currentTimeMillis()}_$safeName"
+            val uniqueSuffix = UUID.randomUUID().toString().replace("-", "").take(8)
+            val storagePath = "apps/$cleanAppId/current_affairs/$folderSegment/${System.currentTimeMillis()}_${uniqueSuffix}_$safeName"
             val appContext = SampleData.getAppContext() ?: firestore.app.applicationContext
             val mimeType = appContext.contentResolver.getType(imageUri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
 
@@ -416,7 +418,8 @@ object FirebaseSyncManager {
             val safeFile = validation.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "module.pdf" }
             val safeMonth = month.trim().replace(Regex("[^A-Za-z0-9_-]"), "_")
             val safeYear = year.trim().replace(Regex("[^0-9]"), "").ifBlank { "2026" }
-            val uniqueKey = "${safeYear}_${safeMonth}_${System.currentTimeMillis()}_$safeFile"
+            val uniqueSuffix = UUID.randomUUID().toString().replace("-", "").take(8)
+            val uniqueKey = "${safeYear}_${safeMonth}_${System.currentTimeMillis()}_${uniqueSuffix}_$safeFile"
             val storagePath = "apps/$cleanAppId/current_affairs/$folderSegment/$uniqueKey"
 
             // Persist durable local copy first so SAF permissions never expire during upload/viewing
@@ -520,7 +523,8 @@ object FirebaseSyncManager {
         masterSyncScope.launch {
             val cleanAppId = TenantAuthManager.normalizeInternalAppId(appId)
             val safeFile = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "pdf_card_artwork.jpg" }
-            val storagePath = "apps/$cleanAppId/pdf_card_artwork/${System.currentTimeMillis()}_$safeFile"
+            val uniqueSuffix = UUID.randomUUID().toString().replace("-", "").take(8)
+            val storagePath = "apps/$cleanAppId/pdf_card_artwork/${System.currentTimeMillis()}_${uniqueSuffix}_$safeFile"
             try {
                 if (!PdfCardDesignAuthGuard.isAuthorizedAdmin(context)) {
                     throw SecurityException("Only the authorized Single-Admin account can upload PDF card artwork.")
@@ -1004,22 +1008,71 @@ object FirebaseSyncManager {
 
     fun mergeQuestionsIntoSampleDataFast(remoteQuestions: List<Question>): Pair<Int, Int> {
         if (remoteQuestions.isEmpty()) return 0 to 0
-        val existingById = SampleData.questionsState.associateBy { "${it.appId}|${it.id}" }
+        val existingIndexByKey = HashMap<String, Int>(SampleData.questionsState.size)
+        SampleData.questionsState.forEachIndexed { idx, q ->
+            existingIndexByKey["${q.appId}|${q.id}"] = idx
+        }
         var added = 0
         var updated = 0
         val toAdd = mutableListOf<Question>()
+        val changedForRoom = mutableListOf<Question>()
         for (q in remoteQuestions) {
             val key = "${q.appId}|${q.id}"
-            if (existingById.containsKey(key)) {
-                updated++
+            val existingIdx = existingIndexByKey[key]
+            if (existingIdx != null) {
+                val existing = SampleData.questionsState[existingIdx]
+                val merged = q.copy(
+                    imageUrl = SampleData.preservePermanentCloudUrlNullable(q.imageUrl, existing.imageUrl)
+                )
+                if (existing != merged) {
+                    SampleData.questionsState[existingIdx] = merged
+                    changedForRoom.add(merged)
+                    updated++
+                }
             } else {
                 added++
                 toAdd.add(q)
+                changedForRoom.add(q)
             }
         }
         if (toAdd.isNotEmpty()) {
             SampleData.questionsState.addAll(toAdd)
+        }
+        if (toAdd.isNotEmpty() || updated > 0) {
             SampleData.invalidateQuestionIndex()
+            val ctx = SampleData.getAppContext()
+            if (ctx != null && changedForRoom.isNotEmpty()) {
+                masterSyncScope.launch {
+                    try {
+                        val dao = com.example.db.AppDatabase.getDatabase(ctx).questionDao()
+                        val entities = changedForRoom.map { q ->
+                            com.example.db.QuestionEntity(
+                                id = q.id,
+                                appId = q.appId,
+                                subjectId = q.subjectId,
+                                unitId = q.unitId,
+                                topicId = q.topicId,
+                                subtopic = q.subtopic,
+                                questionText = q.questionText,
+                                options = q.options,
+                                correctOption = q.correctOption,
+                                explanation = q.explanation,
+                                setName = q.setName,
+                                difficulty = q.difficulty,
+                                language = q.language,
+                                imageUrl = q.imageUrl,
+                                year = q.year,
+                                exam = q.exam,
+                                marks = q.marks,
+                                negativeMarks = q.negativeMarks
+                            )
+                        }
+                        dao.insertQuestions(entities)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Room question cache persist notice: ${e.message}")
+                    }
+                }
+            }
         }
         return added to updated
     }
@@ -1412,6 +1465,13 @@ object FirebaseSyncManager {
                     if (docs.isNotEmpty()) {
                         SampleData.syncPdfDocumentsFromRemote(docs)
                     }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.removePdfDocumentFromLocalState(change.document.id)
+                            }
+                    }
                 }
             registerAdminListener("admin_pdfs_$cleanAppId", pdfReg)
         } catch (t: Throwable) {
@@ -1432,6 +1492,13 @@ object FirebaseSyncManager {
                             }
                         } catch (_: Exception) {}
                     }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.removePosterLocalOnly(change.document.id)
+                            }
+                    }
                 }
             registerAdminListener("admin_posters_$cleanAppId", postersReg)
         } catch (t: Throwable) {
@@ -1448,13 +1515,16 @@ object FirebaseSyncManager {
                     snapshot.documents.forEach { doc ->
                         try {
                             doc.toObject(CardImageConfigModel::class.java)?.copy(id = doc.id)?.let { cfg ->
-                                if (SampleData.cardImagesState.any { it.id == cfg.id }) {
-                                    SampleData.updateCardImage(cfg)
-                                } else {
-                                    SampleData.addCardImage(cfg)
-                                }
+                                SampleData.upsertCardImageLocalOnly(cfg)
                             }
                         } catch (_: Exception) {}
+                    }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.deleteCardImage(change.document.id)
+                            }
                     }
                 }
             registerAdminListener("admin_card_images_$cleanAppId", cardImagesReg)
@@ -1472,18 +1542,98 @@ object FirebaseSyncManager {
                     snapshot.documents.forEach { doc ->
                         try {
                             doc.toObject(AppWallpaperModel::class.java)?.copy(id = doc.id)?.let { wp ->
-                                if (SampleData.appWallpapersState.any { it.id == wp.id }) {
-                                    SampleData.updateAppWallpaper(wp)
-                                } else {
-                                    SampleData.appWallpapersState.add(wp)
-                                }
+                                SampleData.upsertAppWallpaperLocalOnly(wp)
                             }
                         } catch (_: Exception) {}
+                    }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.removeAppWallpaperLocalOnly(change.document.id)
+                            }
                     }
                 }
             registerAdminListener("admin_wallpapers_$cleanAppId", wallpapersReg)
         } catch (t: Throwable) {
             Log.w(TAG, "Wallpapers realtime listener notice: ${t.message}")
+        }
+
+        // 12. Real-time External Articles & Current Affairs Articles listener (apps/{cleanAppId}/current_affairs_articles)
+        try {
+            val articlesReg = firestore.collection("apps")
+                .document(cleanAppId)
+                .collection("current_affairs_articles")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    snapshot.documents.forEach { doc ->
+                        try {
+                            doc.toObject(CurrentAffair::class.java)?.copy(id = doc.id, appId = cleanAppId)?.let { article ->
+                                SampleData.upsertCurrentAffairLocalOnly(article)
+                            }
+                        } catch (_: Exception) {}
+                    }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.deleteCurrentAffairLocalOnly(change.document.id)
+                            }
+                    }
+                }
+            registerAdminListener("admin_ca_articles_$cleanAppId", articlesReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Current affairs articles realtime listener notice: ${t.message}")
+        }
+
+        // 13. Real-time Monthly Current Affairs listener (apps/{cleanAppId}/monthly_current_affairs)
+        try {
+            val monthlyCaReg = firestore.collection("apps")
+                .document(cleanAppId)
+                .collection("monthly_current_affairs")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    snapshot.documents.forEach { doc ->
+                        try {
+                            doc.toObject(MonthlyCurrentAffairsModel::class.java)?.copy(id = doc.id, appId = cleanAppId)?.let { edition ->
+                                SampleData.upsertMonthlyCurrentAffairsLocalOnly(edition)
+                            }
+                        } catch (_: Exception) {}
+                    }
+                    if (!snapshot.metadata.isFromCache) {
+                        snapshot.documentChanges
+                            .filter { it.type == DocumentChange.Type.REMOVED }
+                            .forEach { change ->
+                                SampleData.deleteMonthlyCurrentAffairsLocalOnly(change.document.id)
+                            }
+                    }
+                }
+            registerAdminListener("admin_monthly_ca_$cleanAppId", monthlyCaReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Monthly current affairs realtime listener notice: ${t.message}")
+        }
+
+        // 14. Real-time MCQs listener (apps/{cleanAppId}/questions) — non-destructive merge + Room cache persistence
+        try {
+            val questionsReg = firestore.collection("apps")
+                .document(cleanAppId)
+                .collection("questions")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val remoteQuestions = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            doc.toObject(Question::class.java)?.copy(id = doc.id, appId = cleanAppId)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    if (remoteQuestions.isNotEmpty()) {
+                        mergeQuestionsIntoSampleDataFast(remoteQuestions)
+                    }
+                }
+            registerAdminListener("admin_questions_$cleanAppId", questionsReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Questions realtime listener notice: ${t.message}")
         }
     }
 

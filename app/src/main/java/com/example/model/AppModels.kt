@@ -409,7 +409,7 @@ data class MonthlyCurrentAffairsModel(
     val isArchived: Boolean = false,
     val startDate: String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date()),
     val startTime: String = "00:00",
-    val endDate: String = "2030-12-31",
+    val endDate: String = "9999-12-31",
     val endTime: String = "23:59",
     val cardImageUrl: String = "",
     val pdfUrl: String = "",
@@ -430,12 +430,13 @@ data class MonthlyCurrentAffairsModel(
         currentTimeStr: String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
     ): PromotionStatus {
         if (!isActive || isArchived) return PromotionStatus.INACTIVE
-        if (currentDateStr < startDate || (currentDateStr == startDate && currentTimeStr < startTime)) {
+        val cleanStartDate = startDate.trim()
+        if (cleanStartDate.isNotBlank() &&
+            (currentDateStr < cleanStartDate || (currentDateStr == cleanStartDate && currentTimeStr < startTime))
+        ) {
             return PromotionStatus.SCHEDULED
         }
-        if (currentDateStr > endDate || (currentDateStr == endDate && currentTimeStr > endTime)) {
-            return PromotionStatus.EXPIRED
-        }
+        // Admin-uploaded content never expires automatically; it stays ACTIVE until an admin disables, archives, edits, or deletes it.
         return PromotionStatus.ACTIVE
     }
 }
@@ -573,9 +574,9 @@ data class PromotionalPosterModel(
     val targetPages: List<String> = listOf("Home Screen", "Subscription Screen"),
     val targetPlans: List<String> = listOf("All Plans"),
     val targetUserTypes: List<String> = listOf("All Users"),
-    val startDate: String = "2026-09-01",
+    val startDate: String = "",
     val startTime: String = "00:00",
-    val endDate: String = "2026-12-31",
+    val endDate: String = "9999-12-31",
     val endTime: String = "23:59",
     val priorityOrder: Int = 1,
     val isActive: Boolean = true,
@@ -611,12 +612,13 @@ data class PromotionalPosterModel(
         currentTimeStr: String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
     ): PromotionStatus {
         if (!isActive) return PromotionStatus.INACTIVE
-        if (currentDateStr < startDate || (currentDateStr == startDate && currentTimeStr < startTime)) {
+        val cleanStartDate = startDate.trim()
+        if (cleanStartDate.isNotBlank() &&
+            (currentDateStr < cleanStartDate || (currentDateStr == cleanStartDate && currentTimeStr < startTime))
+        ) {
             return PromotionStatus.SCHEDULED
         }
-        if (currentDateStr > endDate || (currentDateStr == endDate && currentTimeStr > endTime)) {
-            return PromotionStatus.EXPIRED
-        }
+        // Admin-uploaded posters and banners remain permanently ACTIVE until an admin explicitly disables, edits, or deletes them.
         return PromotionStatus.ACTIVE
     }
 }
