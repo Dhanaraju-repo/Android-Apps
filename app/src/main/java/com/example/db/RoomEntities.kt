@@ -313,6 +313,18 @@ data class CurrentAffairsEntity(
     val translationErrors: Map<String, String> = emptyMap(),
     @ColumnInfo(defaultValue = "'{}'")
     val translationRejectionNotes: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "0")
+    val translationHidden: Boolean = false,
+    @ColumnInfo(defaultValue = "'[]'")
+    val hiddenAppIdsForTranslation: List<String> = emptyList(),
+    @ColumnInfo(defaultValue = "'[]'")
+    val articleImages: List<String> = emptyList(),
+    @ColumnInfo(defaultValue = "''")
+    val sourceContentHash: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val fetchedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "'{}'")
+    val publishedTranslationsAt: Map<String, Long> = emptyMap(),
     val lastUpdated: Long = System.currentTimeMillis()
 )
 
@@ -347,7 +359,7 @@ fun CurrentAffairsEntity.toDomain(): com.example.model.CurrentAffair {
         year = year.ifBlank { "2026" },
         category = category,
         title = title,
-        content = if (isExternal) "" else content.ifBlank { description },
+        content = if (isExternal) content else content.ifBlank { description },
         keyPoints = if (isExternal) emptyList() else keyPoints,
         sourceUrl = sourceUrl,
         imageUrl = imageUrl,
@@ -369,7 +381,13 @@ fun CurrentAffairsEntity.toDomain(): com.example.model.CurrentAffair {
         approvedLanguages = approvedLanguages.ifEmpty { mapOf("en" to true) },
         translationStatuses = translationStatuses,
         translationErrors = translationErrors,
-        translationRejectionNotes = translationRejectionNotes
+        translationRejectionNotes = translationRejectionNotes,
+        translationHidden = translationHidden,
+        hiddenAppIdsForTranslation = hiddenAppIdsForTranslation,
+        articleImages = articleImages,
+        sourceContentHash = sourceContentHash,
+        fetchedAt = fetchedAt,
+        publishedTranslationsAt = publishedTranslationsAt
     )
 }
 
@@ -381,7 +399,7 @@ fun com.example.model.CurrentAffair.toEntity(): CurrentAffairsEntity {
         mappedAppIds = mappedAppIds,
         title = title,
         description = (if (isExternal) summary else content).take(120),
-        content = if (isExternal) "" else content,
+        content = content,
         date = publishedDate.ifBlank { month },
         month = month,
         year = year,
@@ -407,6 +425,12 @@ fun com.example.model.CurrentAffair.toEntity(): CurrentAffairsEntity {
         translationStatuses = translationStatuses as Map<String, String>? ?: emptyMap(),
         translationErrors = translationErrors as Map<String, String>? ?: emptyMap(),
         translationRejectionNotes = translationRejectionNotes as Map<String, String>? ?: emptyMap(),
+        translationHidden = translationHidden,
+        hiddenAppIdsForTranslation = (hiddenAppIdsForTranslation as List<String>?) ?: emptyList(),
+        articleImages = (articleImages as List<String>?) ?: emptyList(),
+        sourceContentHash = (sourceContentHash as String?).orEmpty(),
+        fetchedAt = fetchedAt,
+        publishedTranslationsAt = (publishedTranslationsAt as Map<String, Long>?) ?: emptyMap(),
         lastUpdated = updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
     )
 }

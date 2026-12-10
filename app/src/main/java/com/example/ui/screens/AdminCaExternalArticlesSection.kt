@@ -111,6 +111,7 @@ fun AdminCaExternalArticlesSection() {
     var bulkUrduStatusMessage by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTarget by remember { mutableStateOf<CurrentAffair?>(null) }
     var reviewingArticle by remember { mutableStateOf<CurrentAffair?>(null) }
+    var fullReviewArticle by remember { mutableStateOf<CurrentAffair?>(null) }
 
     val readerLanguages = remember(activeAppId) {
         MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = false)
@@ -681,14 +682,22 @@ fun AdminCaExternalArticlesSection() {
                                 publishedDate = publishedDate,
                                 status = status,
                                 summary = summary,
+                                content = existingArticle?.content.orEmpty(),
                                 thumbnailUrl = thumbnailUrl,
                                 localizedTitles = existingArticle?.localizedTitles.orEmpty(),
                                 localizedSummaries = existingArticle?.localizedSummaries.orEmpty(),
+                                localizedContents = existingArticle?.localizedContents.orEmpty(),
                                 approvedLanguages = existingArticle?.approvedLanguages?.takeIf { it.isNotEmpty() }
                                     ?: mapOf("en" to true),
                                 translationStatuses = existingArticle?.translationStatuses.orEmpty(),
                                 translationErrors = existingArticle?.translationErrors.orEmpty(),
-                                translationRejectionNotes = existingArticle?.translationRejectionNotes.orEmpty()
+                                translationRejectionNotes = existingArticle?.translationRejectionNotes.orEmpty(),
+                                articleImages = existingArticle?.articleImages.orEmpty(),
+                                translationHidden = existingArticle?.translationHidden ?: false,
+                                hiddenAppIdsForTranslation = existingArticle?.hiddenAppIdsForTranslation.orEmpty(),
+                                sourceContentHash = existingArticle?.sourceContentHash.orEmpty(),
+                                fetchedAt = existingArticle?.fetchedAt ?: 0L,
+                                publishedTranslationsAt = existingArticle?.publishedTranslationsAt.orEmpty()
                             )
                             val check = ExternalArticleUtils.validateExternalArticle(candidate)
                             if (!check.isValid) {
@@ -1198,6 +1207,31 @@ fun AdminCaExternalArticlesSection() {
                                 }
 
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (!art.translationHidden) "Translations Shown to Students" else "Translations Hidden (English Only)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (!art.translationHidden) Color(0xFF059669) else Color(0xFFDC2626)
+                                    )
+                                    Switch(
+                                        checked = !art.translationHidden,
+                                        onCheckedChange = { show ->
+                                            scope.launch {
+                                                com.example.util.UrlArticleContentEngine.setCurrentAffairTranslationVisibility(
+                                                    article = art,
+                                                    translationHidden = !show
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("admin_ext_vis_switch_${art.id}")
+                                    )
+                                }
+
+                                Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -1211,6 +1245,18 @@ fun AdminCaExternalArticlesSection() {
                                         Icon(Icons.Default.RateReview, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Review", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { fullReviewArticle = art },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .testTag("admin_ext_full_review_${art.id}")
+                                    ) {
+                                        Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("3-Lang Full", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
 
                                     TextButton(onClick = {
@@ -1326,6 +1372,14 @@ fun AdminCaExternalArticlesSection() {
             }
         )
     }
+
+    fullReviewArticle?.let { targetArticle ->
+        AdminUrlArticleTranslationDialog(
+            initialTarget = UrlReviewTarget.ExternalCa(targetArticle),
+            onDismiss = { fullReviewArticle = null },
+            onUpdated = { fullReviewArticle = null }
+        )
+    }
 }
 
 @Composable
@@ -1403,7 +1457,7 @@ private fun ExternalArticleTranslationReviewDialog(
             }
         }
         val updated = article.copy(
-            content = "",
+            content = article.content,
             navigationTarget = "EXTERNAL_READER",
             localizedTitles = nextTitles,
             localizedSummaries = nextSummaries,

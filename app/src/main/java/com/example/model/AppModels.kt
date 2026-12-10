@@ -367,13 +367,30 @@ data class CurrentAffair(
     val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
     val translationStatuses: Map<String, String> = emptyMap(), // langCode -> "PENDING" | "APPROVED" | "REJECTED" | "FAILED"
     val translationErrors: Map<String, String> = emptyMap(), // langCode -> failure message
-    val translationRejectionNotes: Map<String, String> = emptyMap() // langCode -> rejection note
+    val translationRejectionNotes: Map<String, String> = emptyMap(), // langCode -> rejection note
+    val translationHidden: Boolean = false,
+    val hiddenAppIdsForTranslation: List<String> = emptyList(),
+    val articleImages: List<String> = emptyList(),
+    val sourceContentHash: String = "",
+    val fetchedAt: Long = 0L,
+    val publishedTranslationsAt: Map<String, Long> = emptyMap()
 ) {
     val isExternalArticle: Boolean
         get() = articleType.equals("EXTERNAL", ignoreCase = true)
 
     private fun normLang(languageCode: String): String =
         normalizeTranslationLanguageCode(languageCode)
+
+    fun isTranslationVisibleToStudent(appIdOverride: String = appId): Boolean {
+        if (translationHidden) return false
+        val hiddenApps = (hiddenAppIdsForTranslation as List<String>?)
+            ?.map { it.trim().lowercase(java.util.Locale.ROOT) }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        if (hiddenApps.isEmpty()) return true
+        val targetApp = appIdOverride.trim().lowercase(java.util.Locale.ROOT)
+        return "*" !in hiddenApps && (targetApp.isBlank() || targetApp !in hiddenApps)
+    }
 
     fun resolvedTranslationError(languageCode: String): String {
         val norm = normLang(languageCode)
@@ -459,10 +476,37 @@ data class CurrentAffair(
     ): String {
         val norm = normLang(requestedLanguageCode)
         if (norm == "en") return "en"
-        if (enforceVisibility && !com.example.util.MultilingualExamManager.isLanguageVisibleForStudent(appIdOverride, norm)) {
+        if (enforceVisibility && (
+                !isTranslationVisibleToStudent(appIdOverride) ||
+                    !com.example.util.MultilingualExamManager.isLanguageVisibleForStudent(appIdOverride, norm)
+                )
+        ) {
             return "en"
         }
         return if (isTranslationApproved(norm) && hasLocalizedText(norm)) norm else "en"
+    }
+
+    fun resolveApprovedVisibleLanguages(
+        candidateLanguageCodes: List<String>,
+        appIdOverride: String = appId,
+        enforceVisibility: Boolean = true
+    ): List<String> {
+        val result = mutableListOf("en")
+        if (enforceVisibility && !isTranslationVisibleToStudent(appIdOverride)) {
+            return result
+        }
+        candidateLanguageCodes
+            .map { normLang(it) }
+            .filter { it.isNotBlank() && it != "en" }
+            .distinct()
+            .forEach { code ->
+                val visOk = !enforceVisibility ||
+                    com.example.util.MultilingualExamManager.isLanguageVisibleForStudent(appIdOverride, code)
+                if (visOk && isTranslationApproved(code) && hasLocalizedText(code)) {
+                    result.add(code)
+                }
+            }
+        return result
     }
 
     fun resolveLocalizedTitle(languageCode: String, enforceApproval: Boolean = true): String {
@@ -1029,7 +1073,26 @@ data class WebUrlContentModel(
     val updatedAt: Long = System.currentTimeMillis(),
     val tenantId: String = "",
     val validationStatus: String = "VALID",
-    val publicationStatus: String = if (isPublished) "PUBLISHED" else "DRAFT"
+    val publicationStatus: String = if (isPublished) "PUBLISHED" else "DRAFT",
+    val summary: String = "",
+    val content: String = "",
+    val articleImages: List<String> = emptyList(),
+    val authorName: String = "",
+    val publishedDate: String = "",
+    val sourceWebsiteName: String = "",
+    val localizedTitles: Map<String, String> = emptyMap(),
+    val localizedSummaries: Map<String, String> = emptyMap(),
+    val localizedContents: Map<String, String> = emptyMap(),
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+    val translationStatuses: Map<String, String> = emptyMap(),
+    val translationErrors: Map<String, String> = emptyMap(),
+    val translationRejectionNotes: Map<String, String> = emptyMap(),
+    val translationHidden: Boolean = false,
+    val hiddenAppIdsForTranslation: List<String> = emptyList(),
+    val sourceContentHash: String = "",
+    val fetchedAt: Long = 0L,
+    val hiddenFromAppIds: List<String> = emptyList(),
+    val publishedTranslationsAt: Map<String, Long> = emptyMap()
 ) {
     val isSubjectLevel: Boolean get() = unitId.isBlank() && topicId.isBlank()
     val isUnitLevel: Boolean get() = unitId.isNotBlank() && topicId.isBlank()
@@ -1040,6 +1103,182 @@ data class WebUrlContentModel(
             isUnitLevel -> ContentLevel.UNIT
             else -> ContentLevel.SUBJECT
         }
+
+    private fun normLang(languageCode: String): String =
+        normalizeTranslationLanguageCode(languageCode)
+
+    fun isVisibleInApp(targetAppId: String): Boolean {
+        if (!isPublished) return false
+        val cleanTarget = targetAppId.trim().lowercase(java.util.Locale.ROOT)
+        val hidden = (hiddenFromAppIds as List<String>?)?.map { it.trim().lowercase(java.util.Locale.ROOT) }.orEmpty()
+        return cleanTarget.isBlank() || cleanTarget !in hidden
+    }
+
+    fun isTranslationVisibleToStudent(appIdOverride: String = appId): Boolean {
+        if (translationHidden) return false
+        val hiddenApps = (hiddenAppIdsForTranslation as List<String>?)
+            ?.map { it.trim().lowercase(java.util.Locale.ROOT) }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        if (hiddenApps.isEmpty()) return true
+        val targetApp = appIdOverride.trim().lowercase(java.util.Locale.ROOT)
+        return "*" !in hiddenApps && (targetApp.isBlank() || targetApp !in hiddenApps)
+    }
+
+    fun resolvedTranslationError(languageCode: String): String {
+        val norm = normLang(languageCode)
+        val errors = translationErrors as Map<String, String>?
+        return errors?.get(norm)?.trim().orEmpty()
+    }
+
+    fun resolvedRejectionNote(languageCode: String): String {
+        val norm = normLang(languageCode)
+        val notes = translationRejectionNotes as Map<String, String>?
+        return notes?.get(norm)?.trim().orEmpty()
+    }
+
+    fun resolvedTranslationStatus(languageCode: String): TranslationWorkflowStatus {
+        val norm = normLang(languageCode)
+        if (norm == "en") {
+            return if ((approvedLanguages as Map<String, Boolean>?)?.get("en") == false) {
+                TranslationWorkflowStatus.PENDING
+            } else {
+                TranslationWorkflowStatus.APPROVED
+            }
+        }
+        val statuses = translationStatuses as Map<String, String>?
+        val raw = statuses?.get(norm)?.trim()?.uppercase(java.util.Locale.ROOT)
+        return when (raw) {
+            TranslationWorkflowStatus.FAILED.code -> TranslationWorkflowStatus.FAILED
+            TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
+            TranslationWorkflowStatus.APPROVED.code -> {
+                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+                    TranslationWorkflowStatus.APPROVED
+                } else {
+                    TranslationWorkflowStatus.PENDING
+                }
+            }
+            TranslationWorkflowStatus.PENDING.code -> {
+                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+                    TranslationWorkflowStatus.APPROVED
+                } else {
+                    TranslationWorkflowStatus.PENDING
+                }
+            }
+            else -> when {
+                (approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm) ->
+                    TranslationWorkflowStatus.APPROVED
+                resolvedTranslationError(norm).isNotBlank() ->
+                    TranslationWorkflowStatus.FAILED
+                resolvedRejectionNote(norm).isNotBlank() ->
+                    TranslationWorkflowStatus.REJECTED
+                else -> TranslationWorkflowStatus.PENDING
+            }
+        }
+    }
+
+    fun isTranslationApproved(languageCode: String): Boolean {
+        val norm = normLang(languageCode)
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        if (norm == "en") return approvals?.get("en") ?: true
+        if (resolvedTranslationStatus(norm) == TranslationWorkflowStatus.REJECTED ||
+            resolvedTranslationStatus(norm) == TranslationWorkflowStatus.FAILED
+        ) {
+            return false
+        }
+        return approvals?.get(norm) == true && hasLocalizedText(norm)
+    }
+
+    fun hasLocalizedText(languageCode: String): Boolean {
+        val norm = normLang(languageCode)
+        if (norm == "en") {
+            return title.isNotBlank() || summary.orEmpty().isNotBlank() || content.orEmpty().isNotBlank()
+        }
+        val titles = localizedTitles as Map<String, String>?
+        val summaries = localizedSummaries as Map<String, String>?
+        val contents = localizedContents as Map<String, String>?
+        return !titles?.get(norm).isNullOrBlank() ||
+            !summaries?.get(norm).isNullOrBlank() ||
+            !contents?.get(norm).isNullOrBlank()
+    }
+
+    fun resolveStudentLanguageCode(
+        requestedLanguageCode: String,
+        appIdOverride: String = appId,
+        enforceVisibility: Boolean = true
+    ): String {
+        val norm = normLang(requestedLanguageCode)
+        if (norm == "en") return "en"
+        if (enforceVisibility && (
+                !isTranslationVisibleToStudent(appIdOverride) ||
+                    !com.example.util.MultilingualExamManager.isLanguageVisibleForStudent(appIdOverride, norm)
+                )
+        ) {
+            return "en"
+        }
+        return if (isTranslationApproved(norm) && hasLocalizedText(norm)) norm else "en"
+    }
+
+    fun resolveApprovedVisibleLanguages(
+        candidateLanguageCodes: List<String>,
+        appIdOverride: String = appId,
+        enforceVisibility: Boolean = true
+    ): List<String> {
+        val result = mutableListOf("en")
+        if (enforceVisibility && !isTranslationVisibleToStudent(appIdOverride)) {
+            return result
+        }
+        candidateLanguageCodes
+            .map { normLang(it) }
+            .filter { it.isNotBlank() && it != "en" }
+            .distinct()
+            .forEach { code ->
+                val visOk = !enforceVisibility ||
+                    com.example.util.MultilingualExamManager.isLanguageVisibleForStudent(appIdOverride, code)
+                if (visOk && isTranslationApproved(code) && hasLocalizedText(code)) {
+                    result.add(code)
+                }
+            }
+        return result
+    }
+
+    fun resolveLocalizedTitle(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normLang(languageCode)
+        val titles = localizedTitles as Map<String, String>?
+        if (norm == "en") return titles?.get("en")?.takeIf { it.isNotBlank() } ?: title
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return titles?.get("en")?.takeIf { it.isNotBlank() } ?: title
+        }
+        return titles?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: titles?.get("en")?.takeIf { it.isNotBlank() }
+            ?: title
+    }
+
+    fun resolveLocalizedSummary(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normLang(languageCode)
+        val baseSummary = (summary as String?).orEmpty()
+        val summaries = localizedSummaries as Map<String, String>?
+        if (norm == "en") return summaries?.get("en")?.takeIf { it.isNotBlank() } ?: baseSummary
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return summaries?.get("en")?.takeIf { it.isNotBlank() } ?: baseSummary
+        }
+        return summaries?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: summaries?.get("en")?.takeIf { it.isNotBlank() }
+            ?: baseSummary
+    }
+
+    fun resolveLocalizedContent(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normLang(languageCode)
+        val baseContent = (content as String?).orEmpty()
+        val contents = localizedContents as Map<String, String>?
+        if (norm == "en") return contents?.get("en")?.takeIf { it.isNotBlank() } ?: baseContent
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return contents?.get("en")?.takeIf { it.isNotBlank() } ?: baseContent
+        }
+        return contents?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: contents?.get("en")?.takeIf { it.isNotBlank() }
+            ?: baseContent
+    }
 }
 
 data class ContentSourceMigrationReport(

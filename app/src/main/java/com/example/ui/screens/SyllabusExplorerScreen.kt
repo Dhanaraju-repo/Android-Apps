@@ -56,6 +56,7 @@ fun SyllabusExplorerScreen(
     onNavigateToHome: (() -> Unit)? = null,
     onSelectUnit: (Subject, UnitModel) -> Unit = { _, _ -> },
     onNavigateToPdfViewer: (pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackTopic: TopicModel?) -> Unit = { _, _, _, _, _, _ -> },
+    onNavigateToWebUrl: ((com.example.model.WebUrlContentModel, String) -> Unit)? = null,
     onPracticeDirectMcqs: (subject: Subject, unitId: String, title: String, questions: List<com.example.model.Question>) -> Unit = { _, _, _, _ -> },
     onNavigateToSubscription: () -> Unit = {}
 ) {
@@ -357,16 +358,20 @@ fun SyllabusExplorerScreen(
                                         )
                                     }
                                     is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
-                                        val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
-                                            context,
-                                            target.urlContent.url
-                                        )
-                                        if (!opened) {
-                                            android.widget.Toast.makeText(
+                                        if (onNavigateToWebUrl != null) {
+                                            onNavigateToWebUrl(target.urlContent, "UNIT ARTICLE")
+                                        } else {
+                                            val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
                                                 context,
-                                                "Unable to open external link: ${target.urlContent.url}",
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
+                                                target.urlContent.url
+                                            )
+                                            if (!opened) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Unable to open external link: ${target.urlContent.url}",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         }
                                     }
                                     is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
@@ -508,6 +513,7 @@ fun UnitTopicsScreen(
     onNavigateToHome: (() -> Unit)? = null,
     onSelectTopic: (Subject, UnitModel, TopicModel) -> Unit = { _, _, _ -> },
     onNavigateToPdfViewer: (pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackTopic: TopicModel?) -> Unit = { _, _, _, _, _, _ -> },
+    onNavigateToWebUrl: ((com.example.model.WebUrlContentModel, String) -> Unit)? = null,
     onPracticeDirectMcqs: (subject: Subject, unitId: String, title: String, questions: List<com.example.model.Question>) -> Unit = { _, _, _, _ -> },
     onNavigateToSubscription: () -> Unit = {}
 ) {
@@ -803,16 +809,20 @@ fun UnitTopicsScreen(
                                         )
                                     }
                                     is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
-                                        val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
-                                            context,
-                                            target.urlContent.url
-                                        )
-                                        if (!opened) {
-                                            android.widget.Toast.makeText(
+                                        if (onNavigateToWebUrl != null) {
+                                            onNavigateToWebUrl(target.urlContent, "TOPIC ARTICLE")
+                                        } else {
+                                            val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
                                                 context,
-                                                "Unable to open external link: ${target.urlContent.url}",
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
+                                                target.urlContent.url
+                                            )
+                                            if (!opened) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Unable to open external link: ${target.urlContent.url}",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         }
                                     }
                                     is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {

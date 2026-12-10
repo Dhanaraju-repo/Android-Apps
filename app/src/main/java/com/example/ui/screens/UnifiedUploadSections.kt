@@ -1110,7 +1110,9 @@ fun UnifiedWebsiteUrlContentSection(
     onTestOpenUrl: (String) -> Unit,
     onEditExistingUrl: (WebUrlContentModel) -> Unit,
     onTogglePublishUrl: (WebUrlContentModel) -> Unit,
-    onRemoveUrl: (WebUrlContentModel) -> Unit
+    onRemoveUrl: (WebUrlContentModel) -> Unit,
+    onReviewExistingUrl: ((WebUrlContentModel) -> Unit)? = null,
+    onToggleTranslationVisibilityUrl: ((WebUrlContentModel, Boolean) -> Unit)? = null
 ) {
     val liveValidation = remember(urlInput) {
         if (urlInput.isBlank()) null else ContentStatisticsEngine.validateWebsiteUrl(urlInput)
@@ -1270,7 +1272,11 @@ fun UnifiedWebsiteUrlContentSection(
                         onOpen = { onTestOpenUrl(item.normalizedUrl.ifBlank { item.url }) },
                         onEditReplace = { onEditExistingUrl(item) },
                         onTogglePublish = { onTogglePublishUrl(item) },
-                        onDelete = { onRemoveUrl(item) }
+                        onDelete = { onRemoveUrl(item) },
+                        onReviewTranslations = onReviewExistingUrl?.let { cb -> { cb(item) } },
+                        onToggleTranslationVisibility = onToggleTranslationVisibilityUrl?.let { cb ->
+                            { show -> cb(item, show) }
+                        }
                     )
                 }
             }
@@ -1284,7 +1290,9 @@ fun UnifiedWebUrlItemCard(
     onOpen: () -> Unit,
     onEditReplace: () -> Unit,
     onTogglePublish: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onReviewTranslations: (() -> Unit)? = null,
+    onToggleTranslationVisibility: ((Boolean) -> Unit)? = null
 ) {
     val formattedDate = remember(urlDoc.updatedAt) {
         ContentStatisticsEngine.formatTimestamp(urlDoc.updatedAt.coerceAtLeast(urlDoc.uploadedAt))
@@ -1294,6 +1302,13 @@ fun UnifiedWebUrlItemCard(
         urlDoc.isSubjectLevel -> Triple("SUBJECT URL", Color(0xFFDCFCE7), Color(0xFF15803D))
         urlDoc.isUnitLevel -> Triple("UNIT URL", Color(0xFFFEF3C7), Color(0xFFB45309))
         else -> Triple("TOPIC URL", Color(0xFFE0F2FE), Color(0xFF0369A1))
+    }
+
+    val readerLangs = remember(urlDoc.appId) {
+        com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
+            urlDoc.appId.ifBlank { com.example.data.SampleData.currentActiveAppId.value },
+            respectStudentVisibility = false
+        )
     }
 
     Surface(
@@ -1330,12 +1345,15 @@ fun UnifiedWebUrlItemCard(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
-                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFEFF6FF)) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if ((urlDoc.content as String?).orEmpty().isNotBlank()) Color(0xFFE0F2FE) else Color(0xFFFEF3C7)
+                    ) {
                         Text(
-                            text = urlDoc.validationStatus.ifBlank { "VALID" },
+                            text = if ((urlDoc.content as String?).orEmpty().isNotBlank()) "ARTICLE FETCHED" else "LINK ONLY",
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1D4ED8),
+                            color = if ((urlDoc.content as String?).orEmpty().isNotBlank()) Color(0xFF0369A1) else Color(0xFFB45309),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -1358,10 +1376,49 @@ fun UnifiedWebUrlItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Host: ${urlDoc.sourceHost} • Last updated: $formattedDate",
+                    text = "Host: ${urlDoc.sourceHost} • Updated: $formattedDate",
                     fontSize = 10.5.sp,
                     color = Color(0xFF64748B)
                 )
+            }
+
+            if (readerLangs.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    readerLangs.forEach { lang ->
+                        val st = urlDoc.resolvedTranslationStatus(lang.code)
+                        val isApproved = st == com.example.model.TranslationWorkflowStatus.APPROVED
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (isApproved) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                text = "${lang.code.uppercase()}: ${st.label}",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isApproved) Color(0xFF15803D) else Color(0xFFB45309),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    if (onToggleTranslationVisibility != null) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = { onToggleTranslationVisibility(urlDoc.translationHidden) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("web_url_vis_btn_${urlDoc.id}")
+                        ) {
+                            Text(
+                                text = if (!urlDoc.translationHidden) "Translations: Shown" else "Translations: Hidden",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!urlDoc.translationHidden) Color(0xFF059669) else Color(0xFFDC2626)
+                            )
+                        }
+                    }
+                }
             }
 
             Row(
@@ -1369,28 +1426,42 @@ fun UnifiedWebUrlItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onOpen,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.height(32.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp)
-                ) {
-                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Open URL", fontSize = 11.sp)
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onOpen,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(34.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Open", fontSize = 11.sp)
+                    }
+                    if (onReviewTranslations != null) {
+                        OutlinedButton(
+                            onClick = onReviewTranslations,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.height(34.dp).testTag("web_url_review_btn_${urlDoc.id}"),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("3-Lang Review", fontSize = 11.sp)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         onClick = onEditReplace,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.height(32.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
+                        modifier = Modifier.height(34.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit / Replace", fontSize = 11.sp)
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Edit", fontSize = 11.sp)
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.DeleteOutline, contentDescription = "Remove URL", tint = Color(0xFFDC2626))
                     }
                 }

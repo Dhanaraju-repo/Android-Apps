@@ -38,12 +38,14 @@ import com.example.ui.components.LightStatusBarIcons
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.ExternalArticleUtils
 import com.example.util.MultilingualExamManager
+import com.example.util.UrlArticleContentEngine
+import kotlinx.coroutines.launch
 
 /**
  * Clean native External Article Reader with 3-Language Switcher (English [default],
- * State Mother Tongue, and Urdu RTL) and strict Admin translation approval gate.
- * Unnecessary in-app WebView panel has been removed; external source links open cleanly
- * in the user's device browser.
+ * State Mother Tongue, and Configurable 3rd Language [default Urdu RTL]) and strict Admin
+ * translation approval + visibility gates. Renders extracted formatted article content directly
+ * inside the app without requiring external WebView panels or browser redirects.
  */
 @Composable
 fun ExternalArticleReaderScreen(
@@ -53,13 +55,23 @@ fun ExternalArticleReaderScreen(
 ) {
     LightStatusBarIcons()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val activeAppId by SampleData.currentActiveAppId
     val visibilityConfig by MultilingualExamManager.visibilityConfig.collectAsState()
-    val targetUrl = remember(article.id, article.externalUrl, article.sourceUrl) {
-        article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }.trim()
+
+    val storeArticle by remember(article.id) {
+        derivedStateOf {
+            SampleData.currentAffairsState.find { it.id == article.id }
+        }
     }
-    val sourceLabel = remember(article.sourceWebsiteName, targetUrl) {
-        article.sourceWebsiteName.trim().ifBlank {
+    var localFetchedOverride by remember(article.id) { mutableStateOf<CurrentAffair?>(null) }
+    val liveArticle = storeArticle ?: localFetchedOverride ?: article
+
+    val targetUrl = remember(liveArticle.id, liveArticle.externalUrl, liveArticle.sourceUrl) {
+        liveArticle.externalUrl.ifBlank { liveArticle.sourceUrl.orEmpty() }.trim()
+    }
+    val sourceLabel = remember(liveArticle.sourceWebsiteName, targetUrl) {
+        liveArticle.sourceWebsiteName.trim().ifBlank {
             ExternalArticleUtils.extractDisplayHost(targetUrl).ifBlank { "External Source" }
         }
     }
@@ -67,32 +79,73 @@ fun ExternalArticleReaderScreen(
         ExternalArticleUtils.extractDisplayHost(targetUrl)
     }
 
-    val readerLanguages = remember(activeAppId, visibilityConfig) {
-        MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = true)
+    var isFetchingBody by remember(liveArticle.id) { mutableStateOf(false) }
+    var fetchBodyError by remember(liveArticle.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(liveArticle.id, targetUrl) {
+        if (liveArticle.content.isBlank() && ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
+            isFetchingBody = true
+            fetchBodyError = null
+            val res = UrlArticleContentEngine.fetchOriginalArticleIfNeeded(
+                context = context,
+                rawUrl = targetUrl,
+                existingContent = liveArticle.content,
+                existingTitle = liveArticle.title,
+                existingSummary = liveArticle.summary,
+                existingImages = liveArticle.articleImages,
+                existingHash = liveArticle.sourceContentHash
+            )
+            isFetchingBody = false
+            res.onSuccess { snap ->
+                if (snap.markdownContent.isNotBlank() || snap.summary.isNotBlank() || snap.imageUrls.isNotEmpty()) {
+                    val updated = liveArticle.copy(
+                        summary = liveArticle.summary.ifBlank { snap.summary },
+                        content = liveArticle.content.ifBlank { snap.markdownContent },
+                        imageUrl = liveArticle.imageUrl ?: snap.imageUrls.firstOrNull(),
+                        articleImages = (liveArticle.articleImages + snap.imageUrls).distinct(),
+                        sourceWebsiteName = liveArticle.sourceWebsiteName.ifBlank { snap.sourceWebsiteName },
+                        sourceContentHash = snap.contentHash.ifBlank { liveArticle.sourceContentHash },
+                        fetchedAt = snap.fetchedAt
+                    )
+                    localFetchedOverride = updated
+                    if (SampleData.currentAffairsState.any { it.id == updated.id }) {
+                        SampleData.upsertCurrentAffairLocalOnly(updated)
+                    }
+                }
+            }.onFailure { err ->
+                fetchBodyError = err.message
+            }
+        }
     }
-    var selectedLangCode by remember(article.id) { mutableStateOf("en") }
-    LaunchedEffect(readerLanguages) {
-        if (readerLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
+
+    val effectiveAppId = activeAppId.ifBlank { liveArticle.appId.ifBlank { "APPSC_GROUP_2" } }
+    val readerLanguages = remember(effectiveAppId, visibilityConfig) {
+        MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
+    }
+    val availableLangCodes = remember(liveArticle, readerLanguages, effectiveAppId, visibilityConfig) {
+        liveArticle.resolveApprovedVisibleLanguages(readerLanguages.map { it.code }, effectiveAppId)
+    }
+    val availableLanguages = remember(readerLanguages, availableLangCodes) {
+        readerLanguages.filter { lang -> availableLangCodes.any { it.equals(lang.code, ignoreCase = true) } }
+    }
+    var selectedLangCode by remember(liveArticle.id) { mutableStateOf("en") }
+    LaunchedEffect(availableLanguages) {
+        if (availableLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
             selectedLangCode = "en"
         }
     }
 
-    val effectiveLangCode = remember(article, selectedLangCode, activeAppId, visibilityConfig) {
-        article.resolveStudentLanguageCode(selectedLangCode, appIdOverride = activeAppId)
+    val effectiveLangCode = remember(liveArticle, selectedLangCode, effectiveAppId, visibilityConfig) {
+        liveArticle.resolveStudentLanguageCode(selectedLangCode, appIdOverride = effectiveAppId)
     }
-    val isPendingApproval = remember(article, selectedLangCode, effectiveLangCode, activeAppId, visibilityConfig) {
-        selectedLangCode != "en" &&
-            MultilingualExamManager.isLanguageVisibleForStudent(activeAppId, selectedLangCode) &&
-            !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
+    val displayTitle = remember(liveArticle, effectiveLangCode) {
+        liveArticle.resolveLocalizedTitle(effectiveLangCode)
     }
-    val displayTitle = remember(article, effectiveLangCode) {
-        article.resolveLocalizedTitle(effectiveLangCode)
+    val displaySummary = remember(liveArticle, effectiveLangCode) {
+        liveArticle.resolveLocalizedSummary(effectiveLangCode)
     }
-    val displaySummary = remember(article, effectiveLangCode) {
-        article.resolveLocalizedSummary(effectiveLangCode)
-    }
-    val requestedLangSpec = remember(selectedLangCode) {
-        SupportedLanguageCatalog.findByCode(selectedLangCode)
+    val displayContent = remember(liveArticle, effectiveLangCode) {
+        liveArticle.resolveLocalizedContent(effectiveLangCode)
     }
     val effectiveLangSpec = remember(effectiveLangCode) {
         SupportedLanguageCatalog.findByCode(effectiveLangCode)
@@ -120,7 +173,7 @@ fun ExternalArticleReaderScreen(
         topBar = {
             CaFullScreenTopBar(
                 title = displayTitle,
-                eyebrow = "$sourceLabel • EXTERNAL ARTICLE",
+                eyebrow = "$sourceLabel • ARTICLE",
                 onBack = onBack,
                 onHome = onHome,
                 testTagPrefix = "ca_external_reader",
@@ -148,7 +201,7 @@ fun ExternalArticleReaderScreen(
                 .navigationBarsPadding()
                 .testTag("ca_external_reader_container")
         ) {
-            // Source Attribution & Compact 3-Language Switcher Bar (EN | Mother Tongue | اردو)
+            // Source Attribution & Approved-Only Language Switcher Bar (hidden when translations are hidden or unavailable)
             Surface(
                 color = Color(0xFFEEF2FF),
                 border = BorderStroke(0.5.dp, Color(0xFFC7D2FE)),
@@ -183,8 +236,8 @@ fun ExternalArticleReaderScreen(
                             Text(
                                 text = listOfNotNull(
                                     displayHost.takeIf { it.isNotBlank() },
-                                    article.category.takeIf { it.isNotBlank() },
-                                    "${article.month} ${article.year}".trim().takeIf { it.isNotBlank() }
+                                    liveArticle.category.takeIf { it.isNotBlank() },
+                                    "${liveArticle.month} ${liveArticle.year}".trim().takeIf { it.isNotBlank() }
                                 ).joinToString(" • "),
                                 fontSize = 10.5.sp,
                                 color = Color(0xFF4338CA),
@@ -194,25 +247,27 @@ fun ExternalArticleReaderScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Language",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF312E81)
-                        )
-                        InstantLanguageSwitcher(
-                            supportedLanguages = readerLanguages,
-                            selectedLanguageCode = selectedLangCode,
-                            accentColor = Color(0xFF3730A3),
-                            compact = true,
-                            onLanguageSelected = { selectedLangCode = it },
-                            modifier = Modifier.testTag("ca_external_language_switcher")
-                        )
+                    if (availableLanguages.size > 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Language",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF312E81)
+                            )
+                            InstantLanguageSwitcher(
+                                supportedLanguages = availableLanguages,
+                                selectedLanguageCode = effectiveLangCode,
+                                accentColor = Color(0xFF3730A3),
+                                compact = true,
+                                onLanguageSelected = { selectedLangCode = it },
+                                modifier = Modifier.testTag("ca_external_language_switcher")
+                            )
+                        }
                     }
                 }
             }
@@ -231,164 +286,196 @@ fun ExternalArticleReaderScreen(
                         .widthIn(max = 840.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                if (isPendingApproval) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFFFFBEB),
-                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ca_external_translation_pending_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VerifiedUser,
-                                contentDescription = null,
-                                tint = Color(0xFFB45309),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "${requestedLangSpec.nativeLabel} translation is pending Admin review & approval. Showing verified English article.",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF92400E),
-                                lineHeight = 16.sp
-                            )
-                        }
+                    val heroImage = liveArticle.imageUrl?.takeIf { it.isNotBlank() }
+                        ?: liveArticle.articleImages.firstOrNull { it.isNotBlank() }
+                    if (!heroImage.isNullOrBlank()) {
+                        AppFhdImage(
+                            imageUrl = heroImage,
+                            contentDescription = displayTitle,
+                            contentScale = ContentScale.Fit,
+                            preserveAspectRatio = true,
+                            cacheBustKey = "ext_art_${liveArticle.id}_${heroImage.hashCode()}",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 160.dp, max = 240.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFF8FAFC))
+                        )
                     }
-                }
 
-                if (!article.imageUrl.isNullOrBlank()) {
-                    AppFhdImage(
-                        imageUrl = article.imageUrl,
-                        contentDescription = displayTitle,
-                        contentScale = ContentScale.Fit,
-                        preserveAspectRatio = true,
-                        cacheBustKey = "ext_art_${article.id}_${article.imageUrl.hashCode()}",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFFF8FAFC))
-                    )
-                }
-
-                val isRtl = effectiveLangSpec.isRtl
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                ) {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
-                        border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ca_external_article_card")
+                    val isRtl = effectiveLangSpec.isRtl
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                     ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
+                            border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ca_external_article_card")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (effectiveLangCode == "en") Color(0xFFE0E7FF) else Color(0xFFDCFCE7)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = if (effectiveLangCode == "en") {
-                                            "ENGLISH • PUBLISHED"
-                                        } else {
-                                            "${effectiveLangSpec.nativeLabel} • VERIFIED"
-                                        },
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (effectiveLangCode == "en") Color(0xFF3730A3) else Color(0xFF166534),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (effectiveLangCode == "en") Color(0xFFE0E7FF) else Color(0xFFDCFCE7)
+                                    ) {
+                                        Text(
+                                            text = if (effectiveLangCode == "en") {
+                                                "ENGLISH • PUBLISHED"
+                                            } else {
+                                                "${effectiveLangSpec.nativeLabel} • VERIFIED"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (effectiveLangCode == "en") Color(0xFF3730A3) else Color(0xFF166534),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    if (liveArticle.publishedDate.isNotBlank()) {
+                                        Text(
+                                            text = liveArticle.publishedDate,
+                                            fontSize = 11.5.sp,
+                                            color = CaPalette.InkMuted
+                                        )
+                                    }
                                 }
-                                if (article.publishedDate.isNotBlank()) {
-                                    Text(
-                                        text = article.publishedDate,
-                                        fontSize = 11.5.sp,
-                                        color = CaPalette.InkMuted
-                                    )
-                                }
-                            }
 
-                            Text(
-                                text = displayTitle,
-                                style = applyLanguageTypography(
-                                    base = LocalTextStyle.current.copy(
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = CaPalette.InkPrimary,
-                                        lineHeight = 26.sp,
-                                        textAlign = TextAlign.Start
-                                    ),
-                                    languageCode = effectiveLangCode
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("ca_external_article_title")
-                            )
-
-                            if (displaySummary.isNotBlank()) {
-                                HorizontalDivider(color = Color(0xFFE2E8F0))
                                 Text(
-                                    text = displaySummary,
+                                    text = displayTitle,
                                     style = applyLanguageTypography(
                                         base = LocalTextStyle.current.copy(
-                                            fontSize = 14.5.sp,
-                                            color = CaPalette.InkSecondary,
-                                            lineHeight = 22.sp,
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = CaPalette.InkPrimary,
+                                            lineHeight = 27.sp,
                                             textAlign = TextAlign.Start
                                         ),
                                         languageCode = effectiveLangCode
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("ca_external_article_summary")
+                                        .testTag("ca_external_article_title")
                                 )
+
+                                if (displaySummary.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = CaPalette.WarmSurface,
+                                        border = BorderStroke(0.8.dp, CaPalette.SubtleGoldBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = displaySummary,
+                                            style = applyLanguageTypography(
+                                                base = LocalTextStyle.current.copy(
+                                                    fontSize = 14.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = CaPalette.InkSecondary,
+                                                    lineHeight = 22.sp,
+                                                    textAlign = TextAlign.Start
+                                                ),
+                                                languageCode = effectiveLangCode
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp)
+                                                .testTag("ca_external_article_summary")
+                                        )
+                                    }
+                                }
+
+                                if (isFetchingBody && displayContent.isBlank()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Loading full article inside app...", fontSize = 12.5.sp, color = CaPalette.InkMuted)
+                                    }
+                                } else if (displayContent.isNotBlank()) {
+                                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                                    Box(modifier = Modifier.fillMaxWidth().testTag("ca_external_article_body")) {
+                                        RichFormattedText(
+                                            rawText = displayContent,
+                                            baseColor = CaPalette.InkPrimary,
+                                            languageCode = effectiveLangCode
+                                        )
+                                    }
+                                } else if (!fetchBodyError.isNullOrBlank()) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                isFetchingBody = true
+                                                fetchBodyError = null
+                                                val res = UrlArticleContentEngine.fetchOriginalArticleIfNeeded(
+                                                    context = context,
+                                                    rawUrl = targetUrl,
+                                                    forceRefresh = true
+                                                )
+                                                isFetchingBody = false
+                                                res.onSuccess { snap ->
+                                                    if (snap.markdownContent.isNotBlank()) {
+                                                        localFetchedOverride = liveArticle.copy(
+                                                            content = snap.markdownContent,
+                                                            summary = liveArticle.summary.ifBlank { snap.summary },
+                                                            articleImages = (liveArticle.articleImages + snap.imageUrls).distinct(),
+                                                            sourceContentHash = snap.contentHash,
+                                                            fetchedAt = snap.fetchedAt
+                                                        )
+                                                    }
+                                                }.onFailure { err -> fetchBodyError = err.message }
+                                            }
+                                        }
+                                    ) {
+                                        Text("Retry Loading Full Article", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
-                }
 
-                if (ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
-                    Button(
-                        onClick = { openInExternalBrowser() },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CaPalette.Emerald),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .testTag("ca_external_open_browser_cta")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Read Full Source Article in Browser",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
+                        OutlinedButton(
+                            onClick = { openInExternalBrowser() },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("ca_external_open_browser_cta")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "View Original Source ($sourceLabel)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CaPalette.InkSecondary
+                            )
+                        }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }
     }
 }
+

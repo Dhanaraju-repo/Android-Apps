@@ -1,0 +1,1228 @@
+package com.example.util
+
+import android.content.Context
+import com.example.data.SampleData
+import com.example.model.CurrentAffair
+import com.example.model.TranslationWorkflowStatus
+import com.example.model.WebUrlContentModel
+import com.example.model.normalizeTranslationLanguageCode
+import com.google.gson.Gson
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.nio.charset.Charset
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+data class ExtractedUrlArticleSnapshot(
+    val normalizedUrl: String,
+    val sourceUrl: String,
+    val title: String,
+    val summary: String,
+    val markdownContent: String,
+    val imageUrls: List<String>,
+    val authorName: String = "",
+    val sourceWebsiteName: String = "",
+    val publishedDate: String = "",
+    val contentHash: String = "",
+    val fetchedAt: Long = System.currentTimeMillis()
+)
+
+data class CachedTranslatedArticleSegment(
+    val cacheKey: String,
+    val languageCode: String,
+    val title: String,
+    val summary: String,
+    val content: String,
+    val statusCode: String,
+    val errorMessage: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class UrlArticlePrepareResult(
+    val preparedLanguages: List<String>,
+    val failedLanguages: Map<String, String>,
+    val reusedFromCacheCount: Int,
+    val fetchError: String? = null
+)
+
+/**
+ * Fetches, cleans, extracts, caches, translates, verifies, approves, and controls
+ * student visibility for both Subject/Unit/Topic URL articles and Current Affairs URL articles.
+ */
+object UrlArticleContentEngine {
+
+    private const val PREFS_NAME = "url_article_translation_cache_v1"
+    private const val KEY_FETCH_PREFIX = "fetch_"
+    private const val KEY_TRANS_PREFIX = "trans_"
+    private const val MAX_HTML_BYTES = 1_500_000
+    private val gson = Gson()
+
+    private val memoryFetchCache = ConcurrentHashMap<String, ExtractedUrlArticleSnapshot>()
+    private val memoryTranslationCache = ConcurrentHashMap<String, CachedTranslatedArticleSegment>()
+
+    /**
+     * Test hook for deterministic Robolectric HTML fetch tests without live network calls.
+     */
+    @Volatile
+    internal var htmlFetcherOverride: (suspend (String) -> Result<String>)? = null
+
+    fun clearCachesForTesting(context: Context? = null) {
+        memoryFetchCache.clear()
+        memoryTranslationCache.clear()
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
+    }
+
+    fun computeContentHash(title: String, summary: String, content: String): String {
+        val raw = "${title.trim()}\n${summary.trim()}\n${content.trim()}"
+        if (raw.isBlank()) return ""
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    suspend fun fetchHtmlSafely(
+        rawUrl: String,
+        timeoutMs: Int = 9000
+    ): Result<String> {
+        val trimmed = rawUrl.trim()
+        if (!ExternalArticleUtils.isValidHttpUrl(trimmed)) {
+            return Result.failure(IllegalArgumentException("Invalid article URL: $trimmed"))
+        }
+        val override = htmlFetcherOverride
+        if (override != null) {
+            return runCatching { override.invoke(trimmed).getOrThrow() }
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                var currentUrl = trimmed
+                var redirects = 0
+                var conn: HttpURLConnection? = null
+                try {
+                    while (redirects <= 4) {
+                        val connection = (URL(currentUrl).openConnection() as? HttpURLConnection)
+                            ?: error("Unable to open HTTP connection.")
+                        conn = connection
+                        connection.instanceFollowRedirects = false
+                        connection.requestMethod = "GET"
+                        connection.connectTimeout = timeoutMs
+                        connection.readTimeout = timeoutMs
+                        connection.setRequestProperty(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36"
+                        )
+                        connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8")
+                        val status = connection.responseCode
+                        if (status in 300..399) {
+                            val location = connection.getHeaderField("Location")?.trim().orEmpty()
+                            connection.disconnect()
+                            if (location.isBlank()) error("Empty redirect location")
+                            currentUrl = URI(currentUrl).resolve(location).toString()
+                            if (!ExternalArticleUtils.isValidHttpUrl(currentUrl)) {
+                                error("Redirected to non-HTTP URL")
+                            }
+                            redirects++
+                            continue
+                        }
+                        if (status !in 200..299) {
+                            error("HTTP $status while loading article")
+                        }
+                        val contentType = connection.contentType.orEmpty().lowercase(Locale.US)
+                        if (contentType.isNotBlank() &&
+                            !contentType.contains("html") &&
+                            !contentType.contains("text/") &&
+                            !contentType.contains("xml")
+                        ) {
+                            error("URL points to non-article content ($contentType)")
+                        }
+                        val charsetName = Regex("charset=([A-Za-z0-9_\\-]+)", RegexOption.IGNORE_CASE)
+                            .find(contentType)?.groupValues?.getOrNull(1)
+                        val charset = runCatching {
+                            if (!charsetName.isNullOrBlank()) Charset.forName(charsetName) else Charsets.UTF_8
+                        }.getOrDefault(Charsets.UTF_8)
+
+                        val out = ByteArrayOutputStream()
+                        BufferedInputStream(connection.inputStream).use { input ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (total < MAX_HTML_BYTES) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                val allowed = minOf(read, MAX_HTML_BYTES - total)
+                                out.write(buffer, 0, allowed)
+                                total += allowed
+                            }
+                        }
+                        return@runCatching out.toString(charset.name())
+                    }
+                    error("Too many redirects while loading article")
+                } finally {
+                    try {
+                        conn?.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Extracts clean title, summary, formatted Markdown body (headings, paragraphs, quotes,
+     * lists, inline bold, inline images), image gallery URLs, and author/site metadata from HTML.
+     */
+    fun extractArticleFromHtml(rawHtml: String, sourceUrl: String): ExtractedUrlArticleSnapshot {
+        val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(sourceUrl)
+            .ifBlank { sourceUrl.trim().lowercase(Locale.US) }
+        val host = ExternalArticleUtils.extractDisplayHost(sourceUrl)
+
+        val ogTitle = extractMetaContent(rawHtml, "og:title")
+        val docTitle = Regex("<title[^>]*>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE)
+            .find(rawHtml)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
+        val firstH1 = Regex("<h1[^>]*>([\\s\\S]*?)</h1>", RegexOption.IGNORE_CASE)
+            .find(rawHtml)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
+        val resolvedTitle = listOf(ogTitle, firstH1, docTitle)
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+            .take(240)
+
+        val summary = listOf(
+            extractMetaContent(rawHtml, "og:description"),
+            extractMetaContent(rawHtml, "description")
+        ).firstOrNull { it.isNotBlank() }.orEmpty().take(500)
+
+        val author = listOf(
+            extractMetaContent(rawHtml, "author"),
+            extractMetaContent(rawHtml, "article:author")
+        ).firstOrNull { it.isNotBlank() }.orEmpty()
+
+        val siteName = extractMetaContent(rawHtml, "og:site_name")
+            .ifBlank { host }
+        val publishedDate = extractMetaContent(rawHtml, "article:published_time")
+            .take(10)
+
+        val ogImage = resolveHttpUrl(sourceUrl, extractMetaContent(rawHtml, "og:image"))
+        val collectedImages = linkedSetOf<String>().apply {
+            if (ogImage.isNotBlank()) add(ogImage)
+        }
+
+        val cleanedHtml = rawHtml
+            .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<noscript[\\s\\S]*?</noscript>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<svg[\\s\\S]*?</svg>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<nav[\\s\\S]*?</nav>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<footer[\\s\\S]*?</footer>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<header[\\s\\S]*?</header>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<aside[\\s\\S]*?</aside>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<form[\\s\\S]*?</form>", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("<!--[\\s\\S]*?-->"), " ")
+
+        val scopeHtml = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
+            .find(cleanedHtml)?.groupValues?.getOrNull(1)
+            ?: Regex("<main[^>]*>([\\s\\S]*?)</main>", RegexOption.IGNORE_CASE)
+                .find(cleanedHtml)?.groupValues?.getOrNull(1)
+            ?: Regex("<body[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
+                .find(cleanedHtml)?.groupValues?.getOrNull(1)
+            ?: cleanedHtml
+
+        val markdownLines = mutableListOf<String>()
+        val blockPattern = Regex(
+            "<(h[1-4]|p|li|blockquote)[^>]*>([\\s\\S]*?)</\\1>|<img\\b([^>]*)/?>",
+            RegexOption.IGNORE_CASE
+        )
+        blockPattern.findAll(scopeHtml).forEach { match ->
+            val tag = match.groupValues[1].lowercase(Locale.US)
+            if (tag.isBlank()) {
+                val attrs = match.groupValues[3]
+                val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+                    .find(attrs)?.groupValues?.getOrNull(1).orEmpty()
+                val resolvedImg = resolveHttpUrl(sourceUrl, rawSrc)
+                if (resolvedImg.isNotBlank() && !isNoiseImageUrl(resolvedImg)) {
+                    collectedImages.add(resolvedImg)
+                    val alt = Regex("alt=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE)
+                        .find(attrs)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
+                    markdownLines.add("![${alt.ifBlank { "Article figure" }}]($resolvedImg)")
+                }
+            } else {
+                val innerRaw = match.groupValues[2]
+                // Extract any nested inline images cleanly
+                Regex("<img\\b([^>]*)/?>", RegexOption.IGNORE_CASE).findAll(innerRaw).forEach { imgM ->
+                    val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+                        .find(imgM.groupValues[1])?.groupValues?.getOrNull(1).orEmpty()
+                    val resolvedImg = resolveHttpUrl(sourceUrl, rawSrc)
+                    if (resolvedImg.isNotBlank() && !isNoiseImageUrl(resolvedImg)) {
+                        collectedImages.add(resolvedImg)
+                    }
+                }
+                val boldNormalized = innerRaw
+                    .replace(Regex("<(?:strong|b)[^>]*>([\\s\\S]*?)</(?:strong|b)>", RegexOption.IGNORE_CASE), "**$1**")
+                val text = cleanInlineText(boldNormalized)
+                if (text.length >= 2) {
+                    val formatted = when (tag) {
+                        "h1", "h2" -> if (text.equals(resolvedTitle, ignoreCase = true) && markdownLines.isEmpty()) "" else "## $text"
+                        "h3", "h4" -> "### $text"
+                        "blockquote" -> "> $text"
+                        "li" -> "- $text"
+                        else -> text
+                    }
+                    if (formatted.isNotBlank()) {
+                        markdownLines.add(formatted)
+                    }
+                }
+            }
+        }
+
+        val finalMarkdown = markdownLines
+            .joinToString("\n")
+            .trim()
+            .ifBlank {
+                cleanInlineText(scopeHtml)
+                    .split(Regex("(?<=\\.)\\s{2,}|\\n+"))
+                    .filter { it.trim().length > 12 }
+                    .joinToString("\n")
+            }
+            .ifBlank { summary }
+
+        val finalSummary = summary.ifBlank {
+            finalMarkdown.lines()
+                .firstOrNull { line ->
+                    val t = line.trim()
+                    t.length > 20 && !t.startsWith("#") && !t.startsWith("![")
+                }?.take(280).orEmpty()
+        }
+
+        val hash = computeContentHash(resolvedTitle, finalSummary, finalMarkdown)
+        return ExtractedUrlArticleSnapshot(
+            normalizedUrl = normUrl,
+            sourceUrl = sourceUrl.trim(),
+            title = resolvedTitle,
+            summary = finalSummary,
+            markdownContent = finalMarkdown,
+            imageUrls = collectedImages.toList().take(12),
+            authorName = author,
+            sourceWebsiteName = siteName,
+            publishedDate = publishedDate,
+            contentHash = hash,
+            fetchedAt = System.currentTimeMillis()
+        )
+    }
+
+    private fun extractMetaContent(html: String, nameOrProp: String): String {
+        val pattern = Regex(
+            "<meta\\b[^>]*(?:property|name)=[\"']${Regex.escape(nameOrProp)}[\"'][^>]*content=[\"']([^\"']*)[\"'][^>]*>|" +
+                "<meta\\b[^>]*content=[\"']([^\"']*)[\"'][^>]*(?:property|name)=[\"']${Regex.escape(nameOrProp)}[\"'][^>]*>",
+            RegexOption.IGNORE_CASE
+        )
+        val m = pattern.find(html) ?: return ""
+        val raw = m.groupValues[1].ifBlank { m.groupValues[2] }
+        return decodeHtmlEntities(raw).trim()
+    }
+
+    private fun cleanInlineText(raw: String): String {
+        val noTags = raw
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), " ")
+        return decodeHtmlEntities(noTags)
+            .replace(Regex("[ \\t\\r\\n]+"), " ")
+            .trim()
+    }
+
+    private fun decodeHtmlEntities(input: String): String {
+        var out = input
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&ndash;", "-")
+            .replace("&mdash;", "—")
+            .replace("&lsquo;", "'")
+            .replace("&rsquo;", "'")
+            .replace("&ldquo;", "\"")
+            .replace("&rdquo;", "\"")
+        out = Regex("&#(\\d+);").replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull()
+            if (code != null && code in 32..65535) code.toChar().toString() else ""
+        }
+        out = Regex("&#x([0-9A-Fa-f]+);").replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull(16)
+            if (code != null && code in 32..65535) code.toChar().toString() else ""
+        }
+        return out
+    }
+
+    private fun resolveHttpUrl(baseUrl: String, candidate: String): String {
+        val trimmed = candidate.trim()
+        if (trimmed.isBlank() || trimmed.startsWith("data:", ignoreCase = true)) return ""
+        val resolved = runCatching {
+            if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                trimmed
+            } else {
+                URI(baseUrl.trim()).resolve(trimmed).toString()
+            }
+        }.getOrDefault("")
+        return if (ExternalArticleUtils.isValidHttpUrl(resolved)) resolved else ""
+    }
+
+    private fun isNoiseImageUrl(url: String): Boolean {
+        val lower = url.lowercase(Locale.US)
+        return lower.contains("favicon") ||
+            lower.contains("pixel") ||
+            lower.contains("1x1") ||
+            lower.contains("doubleclick") ||
+            lower.contains("gravatar.com/avatar")
+    }
+
+    // =========================================================================
+    // PERSISTENT URL FETCH & TRANSLATION CACHE
+    // =========================================================================
+
+    fun getCachedFetchedArticle(context: Context?, url: String): ExtractedUrlArticleSnapshot? {
+        val key = ExternalArticleUtils.normalizeExternalArticleUrl(url)
+            .ifBlank { url.trim().lowercase(Locale.US) }
+        if (key.isBlank()) return null
+        memoryFetchCache[key]?.let { return it }
+        val json = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?.getString("$KEY_FETCH_PREFIX$key", null)
+            ?: return null
+        return runCatching {
+            gson.fromJson(json, ExtractedUrlArticleSnapshot::class.java)?.also {
+                memoryFetchCache[key] = it
+            }
+        }.getOrNull()
+    }
+
+    private fun cacheFetchedArticle(context: Context?, snapshot: ExtractedUrlArticleSnapshot) {
+        if (snapshot.normalizedUrl.isBlank()) return
+        memoryFetchCache[snapshot.normalizedUrl] = snapshot
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putString("$KEY_FETCH_PREFIX${snapshot.normalizedUrl}", gson.toJson(snapshot))
+            ?.apply()
+    }
+
+    private fun buildTranslationCacheKey(contentHash: String, normalizedUrl: String, langCode: String): String {
+        val basis = contentHash.ifBlank { normalizedUrl }
+        return "${basis}_${normalizeTranslationLanguageCode(langCode)}"
+    }
+
+    private fun getCachedTranslation(
+        context: Context?,
+        contentHash: String,
+        normalizedUrl: String,
+        langCode: String
+    ): CachedTranslatedArticleSegment? {
+        val key = buildTranslationCacheKey(contentHash, normalizedUrl, langCode)
+        memoryTranslationCache[key]?.let { return it }
+        val json = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?.getString("$KEY_TRANS_PREFIX$key", null)
+            ?: return null
+        return runCatching {
+            gson.fromJson(json, CachedTranslatedArticleSegment::class.java)?.also {
+                memoryTranslationCache[key] = it
+            }
+        }.getOrNull()
+    }
+
+    private fun putCachedTranslation(
+        context: Context?,
+        segment: CachedTranslatedArticleSegment
+    ) {
+        if (segment.cacheKey.isBlank()) return
+        memoryTranslationCache[segment.cacheKey] = segment
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putString("$KEY_TRANS_PREFIX${segment.cacheKey}", gson.toJson(segment))
+            ?.apply()
+    }
+
+    suspend fun fetchOriginalArticleIfNeeded(
+        context: Context?,
+        rawUrl: String,
+        existingContent: String = "",
+        existingTitle: String = "",
+        existingSummary: String = "",
+        existingImages: List<String> = emptyList(),
+        existingHash: String = "",
+        forceRefresh: Boolean = false
+    ): Result<ExtractedUrlArticleSnapshot> {
+        val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
+        if (!forceRefresh && existingContent.isNotBlank()) {
+            val hash = existingHash.ifBlank { computeContentHash(existingTitle, existingSummary, existingContent) }
+            val snap = ExtractedUrlArticleSnapshot(
+                normalizedUrl = normUrl.ifBlank { rawUrl.trim() },
+                sourceUrl = rawUrl.trim(),
+                title = existingTitle,
+                summary = existingSummary,
+                markdownContent = existingContent,
+                imageUrls = existingImages,
+                contentHash = hash
+            )
+            return Result.success(snap)
+        }
+        if (!forceRefresh) {
+            getCachedFetchedArticle(context, rawUrl)?.let { cached ->
+                if (cached.markdownContent.isNotBlank()) {
+                    return Result.success(cached)
+                }
+            }
+        }
+        val htmlRes = fetchHtmlSafely(rawUrl)
+        if (htmlRes.isFailure) {
+            return Result.failure(htmlRes.exceptionOrNull() ?: IllegalStateException("Failed to load URL"))
+        }
+        val extracted = extractArticleFromHtml(htmlRes.getOrThrow(), rawUrl)
+        cacheFetchedArticle(context, extracted)
+        return Result.success(extracted)
+    }
+
+    // =========================================================================
+    // 3-LANGUAGE FETCH + AUTO-PREPARE PIPELINE (CURRENT AFFAIRS & SYLLABUS URLS)
+    // =========================================================================
+
+    suspend fun fetchAndPrepareTranslationsForCurrentAffair(
+        context: Context?,
+        article: CurrentAffair,
+        targetLanguageCodes: List<String>,
+        forceRefresh: Boolean = false
+    ): Pair<CurrentAffair, UrlArticlePrepareResult> {
+        val rawUrl = article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }
+        var fetchErr: String? = null
+        val snap = if (article.isExternalArticle && ExternalArticleUtils.isValidHttpUrl(rawUrl)) {
+            val res = fetchOriginalArticleIfNeeded(
+                context = context,
+                rawUrl = rawUrl,
+                existingContent = article.content,
+                existingTitle = article.title,
+                existingSummary = article.summary,
+                existingImages = (article.articleImages as List<String>?).orEmpty(),
+                existingHash = (article.sourceContentHash as String?).orEmpty(),
+                forceRefresh = forceRefresh
+            )
+            if (res.isFailure) {
+                fetchErr = res.exceptionOrNull()?.message
+                null
+            } else {
+                res.getOrNull()
+            }
+        } else {
+            null
+        }
+
+        val effectiveTitle = article.title.ifBlank { snap?.title.orEmpty() }
+        val effectiveSummary = article.summary.ifBlank { snap?.summary.orEmpty() }
+        val effectiveContent = when {
+            snap != null && (forceRefresh || article.content.isBlank()) && snap.markdownContent.isNotBlank() -> snap.markdownContent
+            article.content.isNotBlank() -> article.content
+            else -> snap?.markdownContent.orEmpty()
+        }
+        val newHash = computeContentHash(effectiveTitle, effectiveSummary, effectiveContent)
+        val sourceChanged = !article.sourceContentHash.isNullOrBlank() &&
+            newHash.isNotBlank() &&
+            article.sourceContentHash != newHash
+
+        val titles = (article.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (article.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (article.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (article.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (article.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (article.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (article.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+
+        titles["en"] = effectiveTitle
+        if (effectiveSummary.isNotBlank()) summaries["en"] = effectiveSummary
+        if (effectiveContent.isNotBlank()) contents["en"] = effectiveContent
+        approvals["en"] = true
+        statuses["en"] = TranslationWorkflowStatus.APPROVED.code
+
+        val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
+        val nonEnglishTargets = targetLanguageCodes
+            .map { normalizeTranslationLanguageCode(it) }
+            .filter { it.isNotBlank() && it != "en" }
+            .distinct()
+
+        val prepared = mutableListOf<String>()
+        val failed = mutableMapOf<String, String>()
+        var cacheHits = 0
+
+        for (lang in nonEnglishTargets) {
+            val alreadyValidSameHash = !forceRefresh && !sourceChanged &&
+                article.hasLocalizedText(lang) &&
+                (!effectiveContent.isNotBlank() || !contents[lang].isNullOrBlank()) &&
+                article.resolvedTranslationStatus(lang) != TranslationWorkflowStatus.FAILED
+            if (alreadyValidSameHash) {
+                prepared.add(lang)
+                cacheHits++
+                continue
+            }
+
+            val cachedSeg = if (!forceRefresh) getCachedTranslation(context, newHash, normUrl, lang) else null
+            if (cachedSeg != null && cachedSeg.statusCode != TranslationWorkflowStatus.FAILED.code &&
+                (effectiveContent.isBlank() || cachedSeg.content.isNotBlank())
+            ) {
+                if (cachedSeg.title.isNotBlank()) titles[lang] = cachedSeg.title
+                if (cachedSeg.summary.isNotBlank()) summaries[lang] = cachedSeg.summary
+                if (cachedSeg.content.isNotBlank()) contents[lang] = cachedSeg.content
+                statuses[lang] = TranslationWorkflowStatus.PENDING.code
+                approvals[lang] = false
+                errors.remove(lang)
+                prepared.add(lang)
+                cacheHits++
+                continue
+            }
+
+            val outcome = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
+                title = effectiveTitle,
+                summary = effectiveSummary,
+                content = effectiveContent,
+                targetLanguageCode = lang
+            )
+            if (outcome.isSuccess) {
+                if (outcome.title.isNotBlank()) titles[lang] = outcome.title
+                if (outcome.summary.isNotBlank()) summaries[lang] = outcome.summary
+                if (outcome.content.isNotBlank()) contents[lang] = outcome.content
+                statuses[lang] = TranslationWorkflowStatus.PENDING.code
+                approvals[lang] = false
+                errors.remove(lang)
+                rejections.remove(lang)
+                prepared.add(lang)
+                putCachedTranslation(
+                    context,
+                    CachedTranslatedArticleSegment(
+                        cacheKey = buildTranslationCacheKey(newHash, normUrl, lang),
+                        languageCode = lang,
+                        title = outcome.title,
+                        summary = outcome.summary,
+                        content = outcome.content,
+                        statusCode = TranslationWorkflowStatus.PENDING.code
+                    )
+                )
+            } else {
+                val msg = outcome.errorMessage.ifBlank { "Translation failed for $lang" }
+                statuses[lang] = TranslationWorkflowStatus.FAILED.code
+                approvals[lang] = false
+                errors[lang] = msg
+                failed[lang] = msg
+            }
+        }
+
+        val mergedImages = ((article.articleImages as List<String>?).orEmpty() + snap?.imageUrls.orEmpty())
+            .filter { ExternalArticleUtils.isValidHttpUrl(it) }
+            .distinct()
+        val updated = article.copy(
+            title = effectiveTitle,
+            summary = effectiveSummary,
+            content = effectiveContent,
+            imageUrl = article.imageUrl?.takeIf { it.isNotBlank() } ?: mergedImages.firstOrNull(),
+            articleImages = mergedImages,
+            localizedTitles = titles,
+            localizedSummaries = summaries,
+            localizedContents = contents,
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationErrors = errors,
+            translationRejectionNotes = rejections,
+            sourceContentHash = newHash,
+            fetchedAt = snap?.fetchedAt ?: article.fetchedAt,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistCurrentAffair(updated)
+        return updated to UrlArticlePrepareResult(
+            preparedLanguages = prepared,
+            failedLanguages = failed,
+            reusedFromCacheCount = cacheHits,
+            fetchError = fetchErr
+        )
+    }
+
+    suspend fun fetchAndPrepareTranslationsForWebUrl(
+        context: Context?,
+        urlModel: WebUrlContentModel,
+        targetLanguageCodes: List<String>,
+        isUniversalCa: Boolean = false,
+        forceRefresh: Boolean = false
+    ): Pair<WebUrlContentModel, UrlArticlePrepareResult> {
+        val rawUrl = urlModel.normalizedUrl.ifBlank { urlModel.url }
+        var fetchErr: String? = null
+        val snapRes = fetchOriginalArticleIfNeeded(
+            context = context,
+            rawUrl = rawUrl,
+            existingContent = (urlModel.content as String?).orEmpty(),
+            existingTitle = urlModel.title,
+            existingSummary = (urlModel.summary as String?).orEmpty(),
+            existingImages = (urlModel.articleImages as List<String>?).orEmpty(),
+            existingHash = (urlModel.sourceContentHash as String?).orEmpty(),
+            forceRefresh = forceRefresh
+        )
+        val snap = if (snapRes.isSuccess) snapRes.getOrNull() else {
+            fetchErr = snapRes.exceptionOrNull()?.message
+            null
+        }
+
+        val effectiveTitle = urlModel.title.ifBlank { snap?.title.orEmpty() }
+        val effectiveSummary = (urlModel.summary as String?).orEmpty().ifBlank { snap?.summary.orEmpty() }
+        val baseContent = (urlModel.content as String?).orEmpty()
+        val effectiveContent = when {
+            snap != null && (forceRefresh || baseContent.isBlank()) && snap.markdownContent.isNotBlank() -> snap.markdownContent
+            baseContent.isNotBlank() -> baseContent
+            else -> snap?.markdownContent.orEmpty()
+        }
+        val newHash = computeContentHash(effectiveTitle, effectiveSummary, effectiveContent)
+        val oldHash = (urlModel.sourceContentHash as String?).orEmpty()
+        val sourceChanged = oldHash.isNotBlank() && newHash.isNotBlank() && oldHash != newHash
+
+        val titles = (urlModel.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (urlModel.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (urlModel.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (urlModel.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (urlModel.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (urlModel.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (urlModel.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+
+        titles["en"] = effectiveTitle
+        if (effectiveSummary.isNotBlank()) summaries["en"] = effectiveSummary
+        if (effectiveContent.isNotBlank()) contents["en"] = effectiveContent
+        approvals["en"] = true
+        statuses["en"] = TranslationWorkflowStatus.APPROVED.code
+
+        val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
+        val nonEnglishTargets = targetLanguageCodes
+            .map { normalizeTranslationLanguageCode(it) }
+            .filter { it.isNotBlank() && it != "en" }
+            .distinct()
+
+        val prepared = mutableListOf<String>()
+        val failed = mutableMapOf<String, String>()
+        var cacheHits = 0
+
+        for (lang in nonEnglishTargets) {
+            val alreadyValidSameHash = !forceRefresh && !sourceChanged &&
+                urlModel.hasLocalizedText(lang) &&
+                (!effectiveContent.isNotBlank() || !contents[lang].isNullOrBlank()) &&
+                urlModel.resolvedTranslationStatus(lang) != TranslationWorkflowStatus.FAILED
+            if (alreadyValidSameHash) {
+                prepared.add(lang)
+                cacheHits++
+                continue
+            }
+
+            val cachedSeg = if (!forceRefresh) getCachedTranslation(context, newHash, normUrl, lang) else null
+            if (cachedSeg != null && cachedSeg.statusCode != TranslationWorkflowStatus.FAILED.code &&
+                (effectiveContent.isBlank() || cachedSeg.content.isNotBlank())
+            ) {
+                if (cachedSeg.title.isNotBlank()) titles[lang] = cachedSeg.title
+                if (cachedSeg.summary.isNotBlank()) summaries[lang] = cachedSeg.summary
+                if (cachedSeg.content.isNotBlank()) contents[lang] = cachedSeg.content
+                statuses[lang] = TranslationWorkflowStatus.PENDING.code
+                approvals[lang] = false
+                errors.remove(lang)
+                prepared.add(lang)
+                cacheHits++
+                continue
+            }
+
+            val outcome = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
+                title = effectiveTitle,
+                summary = effectiveSummary,
+                content = effectiveContent,
+                targetLanguageCode = lang
+            )
+            if (outcome.isSuccess) {
+                if (outcome.title.isNotBlank()) titles[lang] = outcome.title
+                if (outcome.summary.isNotBlank()) summaries[lang] = outcome.summary
+                if (outcome.content.isNotBlank()) contents[lang] = outcome.content
+                statuses[lang] = TranslationWorkflowStatus.PENDING.code
+                approvals[lang] = false
+                errors.remove(lang)
+                rejections.remove(lang)
+                prepared.add(lang)
+                putCachedTranslation(
+                    context,
+                    CachedTranslatedArticleSegment(
+                        cacheKey = buildTranslationCacheKey(newHash, normUrl, lang),
+                        languageCode = lang,
+                        title = outcome.title,
+                        summary = outcome.summary,
+                        content = outcome.content,
+                        statusCode = TranslationWorkflowStatus.PENDING.code
+                    )
+                )
+            } else {
+                val msg = outcome.errorMessage.ifBlank { "Translation failed for $lang" }
+                statuses[lang] = TranslationWorkflowStatus.FAILED.code
+                approvals[lang] = false
+                errors[lang] = msg
+                failed[lang] = msg
+            }
+        }
+
+        val mergedImages = ((urlModel.articleImages as List<String>?).orEmpty() + snap?.imageUrls.orEmpty())
+            .filter { ExternalArticleUtils.isValidHttpUrl(it) }
+            .distinct()
+        val updated = urlModel.copy(
+            title = effectiveTitle,
+            summary = effectiveSummary,
+            content = effectiveContent,
+            articleImages = mergedImages,
+            authorName = urlModel.authorName.ifBlank { snap?.authorName.orEmpty() },
+            publishedDate = urlModel.publishedDate.ifBlank { snap?.publishedDate.orEmpty() },
+            sourceWebsiteName = urlModel.sourceWebsiteName.ifBlank { snap?.sourceWebsiteName ?: urlModel.sourceHost },
+            localizedTitles = titles,
+            localizedSummaries = summaries,
+            localizedContents = contents,
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationErrors = errors,
+            translationRejectionNotes = rejections,
+            sourceContentHash = newHash,
+            fetchedAt = snap?.fetchedAt ?: urlModel.fetchedAt,
+            updatedAt = System.currentTimeMillis()
+        )
+        val persisted = persistWebUrl(context, updated, isUniversalCa)
+        return persisted to UrlArticlePrepareResult(
+            preparedLanguages = prepared,
+            failedLanguages = failed,
+            reusedFromCacheCount = cacheHits,
+            fetchError = fetchErr
+        )
+    }
+
+    // =========================================================================
+    // ADMIN VERIFY / EDIT / APPROVE / REJECT / VISIBILITY CONTROLS
+    // =========================================================================
+
+    fun saveManualTranslationEditForCurrentAffair(
+        article: CurrentAffair,
+        languageCode: String,
+        title: String,
+        summary: String,
+        content: String
+    ): CurrentAffair {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val titles = (article.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (article.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (article.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (article.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (article.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (article.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (article.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+
+        titles[norm] = title.trim()
+        summaries[norm] = summary.trim()
+        contents[norm] = content.trim()
+        if (norm == "en") {
+            approvals["en"] = true
+            statuses["en"] = TranslationWorkflowStatus.APPROVED.code
+        } else {
+            // Edited non-English translations require explicit Admin approval before publishing to students.
+            approvals[norm] = false
+            statuses[norm] = TranslationWorkflowStatus.PENDING.code
+            errors.remove(norm)
+            rejections.remove(norm)
+        }
+        val updated = article.copy(
+            title = if (norm == "en" && title.isNotBlank()) title.trim() else article.title,
+            summary = if (norm == "en") summary.trim() else article.summary,
+            content = if (norm == "en") content.trim() else article.content,
+            localizedTitles = titles,
+            localizedSummaries = summaries,
+            localizedContents = contents,
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationErrors = errors,
+            translationRejectionNotes = rejections,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistCurrentAffair(updated)
+        return updated
+    }
+
+    fun verifyAndApproveCurrentAffairTranslation(
+        article: CurrentAffair,
+        languageCode: String,
+        editedTitle: String? = null,
+        editedSummary: String? = null,
+        editedContent: String? = null
+    ): Pair<CurrentAffair, TranslationValidationResult> {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val titles = (article.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (article.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (article.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (article.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (article.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (article.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (article.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val publishedMap = (article.publishedTranslationsAt as Map<String, Long>?)?.toMutableMap() ?: mutableMapOf()
+
+        val finalTitle = (editedTitle ?: article.resolveLocalizedTitle(norm, enforceApproval = false)).trim()
+        val finalSummary = (editedSummary ?: article.resolveLocalizedSummary(norm, enforceApproval = false)).trim()
+        val finalContent = (editedContent ?: article.resolveLocalizedContent(norm, enforceApproval = false)).trim()
+
+        if (norm != "en") {
+            val check = validateArticleTranslationAccuracy(
+                targetLanguageCode = norm,
+                translatedTitle = finalTitle,
+                translatedSummary = finalSummary,
+                translatedContent = finalContent,
+                englishTitle = article.resolveLocalizedTitle("en"),
+                englishSummary = article.resolveLocalizedSummary("en"),
+                englishContent = article.resolveLocalizedContent("en")
+            )
+            if (!check.isValid) {
+                titles[norm] = finalTitle
+                summaries[norm] = finalSummary
+                contents[norm] = finalContent
+                approvals[norm] = false
+                statuses[norm] = TranslationWorkflowStatus.FAILED.code
+                errors[norm] = check.errorMessage
+                val failedDoc = article.copy(
+                    localizedTitles = titles,
+                    localizedSummaries = summaries,
+                    localizedContents = contents,
+                    approvedLanguages = approvals,
+                    translationStatuses = statuses,
+                    translationErrors = errors,
+                    updatedAt = System.currentTimeMillis()
+                )
+                persistCurrentAffair(failedDoc)
+                return failedDoc to check
+            }
+        }
+
+        titles[norm] = finalTitle
+        summaries[norm] = finalSummary
+        contents[norm] = finalContent
+        approvals[norm] = true
+        statuses[norm] = TranslationWorkflowStatus.APPROVED.code
+        errors.remove(norm)
+        rejections.remove(norm)
+        publishedMap[norm] = System.currentTimeMillis()
+
+        val updated = article.copy(
+            title = if (norm == "en" && finalTitle.isNotBlank()) finalTitle else article.title,
+            summary = if (norm == "en") finalSummary else article.summary,
+            content = if (norm == "en") finalContent else article.content,
+            localizedTitles = titles,
+            localizedSummaries = summaries,
+            localizedContents = contents,
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationErrors = errors,
+            translationRejectionNotes = rejections,
+            publishedTranslationsAt = publishedMap,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistCurrentAffair(updated)
+        return updated to TranslationValidationResult(true)
+    }
+
+    fun rejectCurrentAffairTranslation(
+        article: CurrentAffair,
+        languageCode: String,
+        rejectionNote: String
+    ): CurrentAffair {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return article
+        val approvals = (article.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (article.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (article.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (article.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+
+        approvals[norm] = false
+        statuses[norm] = TranslationWorkflowStatus.REJECTED.code
+        rejections[norm] = rejectionNote.trim().ifBlank { "Rejected during Admin review" }
+        errors.remove(norm)
+        val updated = article.copy(
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationRejectionNotes = rejections,
+            translationErrors = errors,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistCurrentAffair(updated)
+        return updated
+    }
+
+    fun setCurrentAffairTranslationVisibility(
+        article: CurrentAffair,
+        translationHidden: Boolean,
+        hiddenAppIds: List<String> = (article.hiddenAppIdsForTranslation as List<String>?).orEmpty()
+    ): CurrentAffair {
+        val updated = article.copy(
+            translationHidden = translationHidden,
+            hiddenAppIdsForTranslation = hiddenAppIds.map { it.trim().lowercase(Locale.US) }.filter { it.isNotBlank() }.distinct(),
+            updatedAt = System.currentTimeMillis()
+        )
+        persistCurrentAffair(updated)
+        return updated
+    }
+
+    fun saveManualTranslationEditForWebUrl(
+        context: Context?,
+        urlModel: WebUrlContentModel,
+        languageCode: String,
+        title: String,
+        summary: String,
+        content: String,
+        isUniversalCa: Boolean = false
+    ): WebUrlContentModel {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val titles = (urlModel.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (urlModel.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (urlModel.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (urlModel.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (urlModel.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (urlModel.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (urlModel.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+
+        titles[norm] = title.trim()
+        summaries[norm] = summary.trim()
+        contents[norm] = content.trim()
+        if (norm == "en") {
+            approvals["en"] = true
+            statuses["en"] = TranslationWorkflowStatus.APPROVED.code
+        } else {
+            approvals[norm] = false
+            statuses[norm] = TranslationWorkflowStatus.PENDING.code
+            errors.remove(norm)
+            rejections.remove(norm)
+        }
+        val updated = urlModel.copy(
+            title = if (norm == "en" && title.isNotBlank()) title.trim() else urlModel.title,
+            summary = if (norm == "en") summary.trim() else urlModel.summary,
+            content = if (norm == "en") content.trim() else urlModel.content,
+            localizedTitles = titles,
+            localizedSummaries = summaries,
+            localizedContents = contents,
+            approvedLanguages = approvals,
+            translationStatuses = statuses,
+            translationErrors = errors,
+            translationRejectionNotes = rejections,
+            updatedAt = System.currentTimeMillis()
+        )
+        return persistWebUrl(context, updated, isUniversalCa)
+    }
+
+    fun verifyAndApproveWebUrlTranslation(
+        context: Context?,
+        urlModel: WebUrlContentModel,
+        languageCode: String,
+        editedTitle: String? = null,
+        editedSummary: String? = null,
+        editedContent: String? = null,
+        isUniversalCa: Boolean = false
+    ): Pair<WebUrlContentModel, TranslationValidationResult> {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val titles = (urlModel.localizedTitles as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val summaries = (urlModel.localizedSummaries as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val contents = (urlModel.localizedContents as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val approvals = (urlModel.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (urlModel.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (urlModel.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (urlModel.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val publishedMap = (urlModel.publishedTranslationsAt as Map<String, Long>?)?.toMutableMap() ?: mutableMapOf()
+
+        val finalTitle = (editedTitle ?: urlModel.resolveLocalizedTitle(norm, enforceApproval = false)).trim()
+        val finalSummary = (editedSummary ?: urlModel.resolveLocalizedSummary(norm, enforceApproval = false)).trim()
+        val finalContent = (editedContent ?: urlModel.resolveLocalizedContent(norm, enforceApproval = false)).trim()
+
+        if (norm != "en") {
+            val check = validateArticleTranslationAccuracy(
+                targetLanguageCode = norm,
+                translatedTitle = finalTitle,
+                translatedSummary = finalSummary,
+                translatedContent = finalContent,
+                englishTitle = urlModel.resolveLocalizedTitle("en"),
+                englishSummary = urlModel.resolveLocalizedSummary("en"),
+                englishContent = urlModel.resolveLocalizedContent("en")
+            )
+            if (!check.isValid) {
+                titles[norm] = finalTitle
+                summaries[norm] = finalSummary
+                contents[norm] = finalContent
+                approvals[norm] = false
+                statuses[norm] = TranslationWorkflowStatus.FAILED.code
+                errors[norm] = check.errorMessage
+                val failed = persistWebUrl(
+                    context,
+                    urlModel.copy(
+                        localizedTitles = titles,
+                        localizedSummaries = summaries,
+                        localizedContents = contents,
+                        approvedLanguages = approvals,
+                        translationStatuses = statuses,
+                        translationErrors = errors,
+                        updatedAt = System.currentTimeMillis()
+                    ),
+                    isUniversalCa
+                )
+                return failed to check
+            }
+        }
+
+        titles[norm] = finalTitle
+        summaries[norm] = finalSummary
+        contents[norm] = finalContent
+        approvals[norm] = true
+        statuses[norm] = TranslationWorkflowStatus.APPROVED.code
+        errors.remove(norm)
+        rejections.remove(norm)
+        publishedMap[norm] = System.currentTimeMillis()
+
+        val saved = persistWebUrl(
+            context,
+            urlModel.copy(
+                title = if (norm == "en" && finalTitle.isNotBlank()) finalTitle else urlModel.title,
+                summary = if (norm == "en") finalSummary else urlModel.summary,
+                content = if (norm == "en") finalContent else urlModel.content,
+                localizedTitles = titles,
+                localizedSummaries = summaries,
+                localizedContents = contents,
+                approvedLanguages = approvals,
+                translationStatuses = statuses,
+                translationErrors = errors,
+                translationRejectionNotes = rejections,
+                publishedTranslationsAt = publishedMap,
+                updatedAt = System.currentTimeMillis()
+            ),
+            isUniversalCa
+        )
+        return saved to TranslationValidationResult(true)
+    }
+
+    fun rejectWebUrlTranslation(
+        context: Context?,
+        urlModel: WebUrlContentModel,
+        languageCode: String,
+        rejectionNote: String,
+        isUniversalCa: Boolean = false
+    ): WebUrlContentModel {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return urlModel
+        val approvals = (urlModel.approvedLanguages as Map<String, Boolean>?)?.toMutableMap() ?: mutableMapOf("en" to true)
+        val statuses = (urlModel.translationStatuses as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val rejections = (urlModel.translationRejectionNotes as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        val errors = (urlModel.translationErrors as Map<String, String>?)?.toMutableMap() ?: mutableMapOf()
+        approvals[norm] = false
+        statuses[norm] = TranslationWorkflowStatus.REJECTED.code
+        rejections[norm] = rejectionNote.trim().ifBlank { "Rejected during Admin review" }
+        errors.remove(norm)
+        return persistWebUrl(
+            context,
+            urlModel.copy(
+                approvedLanguages = approvals,
+                translationStatuses = statuses,
+                translationRejectionNotes = rejections,
+                translationErrors = errors,
+                updatedAt = System.currentTimeMillis()
+            ),
+            isUniversalCa
+        )
+    }
+
+    fun setWebUrlTranslationVisibility(
+        context: Context?,
+        urlModel: WebUrlContentModel,
+        translationHidden: Boolean,
+        hiddenAppIds: List<String> = (urlModel.hiddenAppIdsForTranslation as List<String>?).orEmpty(),
+        isUniversalCa: Boolean = false
+    ): WebUrlContentModel {
+        return persistWebUrl(
+            context,
+            urlModel.copy(
+                translationHidden = translationHidden,
+                hiddenAppIdsForTranslation = hiddenAppIds.map { it.trim().lowercase(Locale.US) }.filter { it.isNotBlank() }.distinct(),
+                updatedAt = System.currentTimeMillis()
+            ),
+            isUniversalCa
+        )
+    }
+
+    fun validateArticleTranslationAccuracy(
+        targetLanguageCode: String,
+        translatedTitle: String,
+        translatedSummary: String,
+        translatedContent: String,
+        englishTitle: String,
+        englishSummary: String,
+        englishContent: String
+    ): TranslationValidationResult {
+        val norm = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (norm == "en") return TranslationValidationResult(true)
+        if (translatedTitle.isBlank() && translatedSummary.isBlank() && translatedContent.isBlank()) {
+            return TranslationValidationResult(false, "Translation content is empty.")
+        }
+        if (translatedTitle.isNotBlank()) {
+            val titleCheck = EducationalTranslationEngine.validateTranslationOutput(
+                targetLanguageCode = norm,
+                translatedText = translatedTitle,
+                sourceText = englishTitle
+            )
+            if (!titleCheck.isValid) {
+                return TranslationValidationResult(false, "Title: ${titleCheck.errorMessage}")
+            }
+        }
+        if (translatedSummary.isNotBlank()) {
+            val sumCheck = EducationalTranslationEngine.validateTranslationOutput(
+                targetLanguageCode = norm,
+                translatedText = translatedSummary,
+                sourceText = englishSummary
+            )
+            if (!sumCheck.isValid) {
+                return TranslationValidationResult(false, "Summary: ${sumCheck.errorMessage}")
+            }
+        }
+        if (translatedContent.isNotBlank()) {
+            val cleanBody = translatedContent.lines()
+                .filterNot { it.trim().startsWith("![") }
+                .joinToString("\n")
+                .trim()
+            val cleanSource = englishContent.lines()
+                .filterNot { it.trim().startsWith("![") }
+                .joinToString("\n")
+                .trim()
+            if (cleanBody.isNotBlank()) {
+                val bodyCheck = EducationalTranslationEngine.validateTranslationOutput(
+                    targetLanguageCode = norm,
+                    translatedText = cleanBody,
+                    sourceText = cleanSource
+                )
+                if (!bodyCheck.isValid) {
+                    return TranslationValidationResult(false, "Body: ${bodyCheck.errorMessage}")
+                }
+            }
+        }
+        return TranslationValidationResult(true)
+    }
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun persistCurrentAffair(updated: CurrentAffair) {
+        SampleData.upsertCurrentAffairLocalOnly(updated)
+        syncScope.launch {
+            runCatching {
+                FirebaseSyncManager.syncCurrentAffairsArticleToFirestoreAndAwait(updated)
+            }
+        }
+    }
+
+    private fun persistWebUrl(
+        context: Context?,
+        updated: WebUrlContentModel,
+        isUniversalCa: Boolean
+    ): WebUrlContentModel {
+        return if (isUniversalCa) {
+            UniversalCurrentAffairsManager.upsertCurrentAffairsWebsiteUrl(context, updated, syncToCloud = true)
+        } else {
+            SampleData.updateWebUrlContentInPlace(updated, syncToCloud = true)
+        }
+    }
+}

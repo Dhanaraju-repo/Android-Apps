@@ -111,6 +111,7 @@ fun HomeScreen(
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToAppSelection: () -> Unit = {},
     onNavigateToPdfViewer: ((pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackSubject: Subject?) -> Unit)? = null,
+    onNavigateToWebUrl: ((com.example.model.WebUrlContentModel, String) -> Unit)? = null,
     onPracticeDirectMcqs: ((subject: Subject, unitId: String, title: String, questions: List<Question>) -> Unit)? = null,
     reopenDrawerTrigger: Boolean = false,
     onDrawerReopened: () -> Unit = {},
@@ -757,6 +758,7 @@ fun HomeScreen(
                                         onNavigateToSubject = onNavigateToSubject,
                                         onNavigateToSubscription = onNavigateToSubscription,
                                         onNavigateToPdfViewer = onNavigateToPdfViewer,
+                                        onNavigateToWebUrl = onNavigateToWebUrl,
                                         onPracticeDirectMcqs = onPracticeDirectMcqs
                                     )
                                 }
@@ -781,6 +783,7 @@ fun HomeScreen(
                                                     onNavigateToSubject = onNavigateToSubject,
                                                     onNavigateToSubscription = onNavigateToSubscription,
                                                     onNavigateToPdfViewer = onNavigateToPdfViewer,
+                                                    onNavigateToWebUrl = onNavigateToWebUrl,
                                                     onPracticeDirectMcqs = onPracticeDirectMcqs,
                                                     modifier = Modifier.weight(1f)
                                                 )
@@ -891,6 +894,7 @@ private fun HomeSubjectCardItem(
     onNavigateToSubject: (Subject) -> Unit,
     onNavigateToSubscription: () -> Unit,
     onNavigateToPdfViewer: ((pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackSubject: Subject?) -> Unit)? = null,
+    onNavigateToWebUrl: ((com.example.model.WebUrlContentModel, String) -> Unit)? = null,
     onPracticeDirectMcqs: ((subject: Subject, unitId: String, title: String, questions: List<com.example.model.Question>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -941,10 +945,14 @@ private fun HomeSubjectCardItem(
                     }
                 }
                 is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
-                    com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
-                        context,
-                        navTarget.urlContent.normalizedUrl.ifBlank { navTarget.urlContent.url }
-                    )
+                    if (onNavigateToWebUrl != null) {
+                        onNavigateToWebUrl(navTarget.urlContent, "SUBJECT ARTICLE")
+                    } else {
+                        com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                            context,
+                            navTarget.urlContent.normalizedUrl.ifBlank { navTarget.urlContent.url }
+                        )
+                    }
                 }
                 is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
                     val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)

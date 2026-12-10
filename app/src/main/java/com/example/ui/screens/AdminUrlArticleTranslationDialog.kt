@@ -1,0 +1,709 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.SampleData
+import com.example.model.CurrentAffair
+import com.example.model.SupportedLanguage
+import com.example.model.SupportedLanguageCatalog
+import com.example.model.TranslationWorkflowStatus
+import com.example.model.WebUrlContentModel
+import com.example.ui.components.AppFhdImage
+import com.example.util.MultilingualExamManager
+import com.example.util.UrlArticleContentEngine
+import kotlinx.coroutines.launch
+
+sealed class UrlReviewTarget {
+    data class WebUrl(val model: WebUrlContentModel, val isUniversalCa: Boolean) : UrlReviewTarget()
+    data class ExternalCa(val article: CurrentAffair) : UrlReviewTarget()
+}
+
+@Composable
+fun AdminUrlArticleTranslationDialog(
+    initialTarget: UrlReviewTarget,
+    onDismiss: () -> Unit,
+    onUpdated: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var target by remember(initialTarget) { mutableStateOf(initialTarget) }
+
+    val targetAppId = remember(target) {
+        when (val t = target) {
+            is UrlReviewTarget.WebUrl -> {
+                if (t.model.appId.equals("ALL", ignoreCase = true) || t.model.appId.isBlank()) {
+                    SampleData.currentActiveAppId.value
+                } else {
+                    t.model.appId
+                }
+            }
+            is UrlReviewTarget.ExternalCa -> t.article.appId.ifBlank { SampleData.currentActiveAppId.value }
+        }
+    }
+
+    val languages = remember(targetAppId) {
+        MultilingualExamManager.getReaderLanguagesForExam(targetAppId, respectStudentVisibility = false)
+            .ifEmpty {
+                listOf(
+                    SupportedLanguageCatalog.findByCode("en"),
+                    SupportedLanguageCatalog.findByCode("te"),
+                    SupportedLanguageCatalog.findByCode("ur")
+                )
+            }
+    }
+
+    var dialogMode by remember { mutableIntStateOf(0) } // 0 = Preview, 1 = Edit & Verify, 2 = Visibility
+    var activeLangCode by remember(languages) {
+        mutableStateOf(languages.getOrNull(1)?.code ?: "en")
+    }
+    var isFetching by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+    var errorBanner by remember { mutableStateOf<String?>(null) }
+    var rejectionNoteInput by remember { mutableStateOf("") }
+
+    fun readFieldsForLang(t: UrlReviewTarget, code: String): Triple<String, String, String> = when (t) {
+        is UrlReviewTarget.WebUrl -> Triple(
+            t.model.resolveLocalizedTitle(code, enforceApproval = false),
+            t.model.resolveLocalizedSummary(code, enforceApproval = false),
+            t.model.resolveLocalizedContent(code, enforceApproval = false)
+        )
+        is UrlReviewTarget.ExternalCa -> Triple(
+            t.article.resolveLocalizedTitle(code, enforceApproval = false),
+            t.article.resolveLocalizedSummary(code, enforceApproval = false),
+            t.article.resolveLocalizedContent(code, enforceApproval = false)
+        )
+    }
+
+    fun readStatusForLang(t: UrlReviewTarget, code: String): TranslationWorkflowStatus = when (t) {
+        is UrlReviewTarget.WebUrl -> t.model.resolvedTranslationStatus(code)
+        is UrlReviewTarget.ExternalCa -> t.article.resolvedTranslationStatus(code)
+    }
+
+    val (initTitle, initSummary, initBody) = remember(target, activeLangCode) {
+        readFieldsForLang(target, activeLangCode)
+    }
+    var editTitle by remember(target, activeLangCode) { mutableStateOf(initTitle) }
+    var editSummary by remember(target, activeLangCode) { mutableStateOf(initSummary) }
+    var editContent by remember(target, activeLangCode) { mutableStateOf(initBody) }
+
+    val heroImages = remember(target) {
+        when (val t = target) {
+            is UrlReviewTarget.WebUrl -> (t.model.articleImages as List<String>?).orEmpty()
+            is UrlReviewTarget.ExternalCa -> buildList {
+                t.article.imageUrl?.takeIf { it.isNotBlank() }?.let { add(it) }
+                addAll((t.article.articleImages as List<String>?).orEmpty())
+            }.distinct()
+        }
+    }
+
+    val translationHidden = when (val t = target) {
+        is UrlReviewTarget.WebUrl -> t.model.translationHidden
+        is UrlReviewTarget.ExternalCa -> t.article.translationHidden
+    }
+    val hiddenApps = when (val t = target) {
+        is UrlReviewTarget.WebUrl -> (t.model.hiddenAppIdsForTranslation as List<String>?).orEmpty()
+        is UrlReviewTarget.ExternalCa -> (t.article.hiddenAppIdsForTranslation as List<String>?).orEmpty()
+    }
+    val sourceUrl = when (val t = target) {
+        is UrlReviewTarget.WebUrl -> t.model.normalizedUrl.ifBlank { t.model.url }
+        is UrlReviewTarget.ExternalCa -> t.article.externalUrl.ifBlank { t.article.sourceUrl.orEmpty() }
+    }
+
+    Dialog(
+        onDismissRequest = { if (!isFetching) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color.White,
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .widthIn(max = 780.dp)
+                .fillMaxHeight(0.92f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "URL Article 3-Language Review",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = sourceUrl,
+                            fontSize = 11.sp,
+                            color = Color(0xFF93C5FD),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, enabled = !isFetching) {
+                        Icon(Icons.Default.Close, contentDescription = "Close review dialog", tint = Color.White)
+                    }
+                }
+
+                // Fetch & Translate Action + Status Bar
+                Surface(
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                enabled = !isFetching,
+                                onClick = {
+                                    isFetching = true
+                                    errorBanner = null
+                                    statusBanner = null
+                                    scope.launch {
+                                        val codes = languages.map { it.code }
+                                        when (val t = target) {
+                                            is UrlReviewTarget.WebUrl -> {
+                                                val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForWebUrl(
+                                                    context = context,
+                                                    urlModel = t.model,
+                                                    targetLanguageCodes = codes,
+                                                    isUniversalCa = t.isUniversalCa,
+                                                    forceRefresh = false
+                                                )
+                                                target = t.copy(model = updated)
+                                                statusBanner = "Prepared ${res.preparedLanguages.size} translation(s) (cache hits: ${res.reusedFromCacheCount})."
+                                                if (res.fetchError != null || res.failedLanguages.isNotEmpty()) {
+                                                    errorBanner = listOfNotNull(res.fetchError, res.failedLanguages.values.firstOrNull()).joinToString(" • ")
+                                                }
+                                            }
+                                            is UrlReviewTarget.ExternalCa -> {
+                                                val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForCurrentAffair(
+                                                    context = context,
+                                                    article = t.article,
+                                                    targetLanguageCodes = codes,
+                                                    forceRefresh = false
+                                                )
+                                                target = t.copy(article = updated)
+                                                statusBanner = "Prepared ${res.preparedLanguages.size} translation(s) (cache hits: ${res.reusedFromCacheCount})."
+                                                if (res.fetchError != null || res.failedLanguages.isNotEmpty()) {
+                                                    errorBanner = listOfNotNull(res.fetchError, res.failedLanguages.values.firstOrNull()).joinToString(" • ")
+                                                }
+                                            }
+                                        }
+                                        isFetching = false
+                                        onUpdated()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("url_dialog_fetch_translate_btn")
+                            ) {
+                                if (isFetching) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Fetching & Translating...", fontSize = 12.sp)
+                                } else {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Fetch & Translate (3 Langs)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        // Language pills showing Approval state
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(languages, key = { it.code }) { lang ->
+                                val st = readStatusForLang(target, lang.code)
+                                val selected = activeLangCode == lang.code
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { activeLangCode = lang.code },
+                                    label = {
+                                        Text(
+                                            text = "${lang.nativeLabel} • ${st.label}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = when (st) {
+                                            TranslationWorkflowStatus.APPROVED -> Color(0xFFDCFCE7)
+                                            TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFFEE2E2)
+                                            TranslationWorkflowStatus.PENDING -> Color(0xFFFEF3C7)
+                                        }
+                                    ),
+                                    modifier = Modifier.testTag("url_dialog_lang_${lang.code}")
+                                )
+                            }
+                        }
+
+                        // Mode Tabs: Preview | Edit & Verify | Visibility
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Preview Formatted", "Edit & Approve", "Visibility Controls").forEachIndexed { idx, label ->
+                                val sel = dialogMode == idx
+                                Surface(
+                                    onClick = { dialogMode = idx },
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (sel) Color(0xFF0F172A) else Color.White,
+                                    border = BorderStroke(1.dp, if (sel) Color(0xFF0F172A) else Color(0xFFCBD5E1)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("url_dialog_mode_$idx")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (sel) Color.White else Color(0xFF334155),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        statusBanner?.let {
+                            Text(it, fontSize = 11.5.sp, color = Color(0xFF047857), fontWeight = FontWeight.SemiBold)
+                        }
+                        errorBanner?.let {
+                            Text(it, fontSize = 11.5.sp, color = Color(0xFFB91C1C), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                // Body
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val activeLangMeta = SupportedLanguageCatalog.findByCode(activeLangCode)
+                    val activeStatus = readStatusForLang(target, activeLangCode)
+
+                    when (dialogMode) {
+                        0 -> {
+                            // Preview Formatted Original / Translated Article
+                            val isRtl = activeLangMeta.isRtl || activeLangCode == "ur"
+                            val (pTitle, pSummary, pContent) = readFieldsForLang(target, activeLangCode)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "${activeLangMeta.englishName} (${activeLangMeta.nativeLabel}) • ${activeStatus.label}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (activeStatus == TranslationWorkflowStatus.APPROVED) Color(0xFF059669) else Color(0xFFD97706)
+                                        )
+                                        heroImages.firstOrNull()?.let { imgUrl ->
+                                            AppFhdImage(
+                                                imageUrl = imgUrl,
+                                                contentDescription = pTitle,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(170.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                            )
+                                        }
+                                        Text(
+                                            text = pTitle.ifBlank { "(No title in ${activeLangMeta.englishName})" },
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0F172A),
+                                            lineHeight = 25.sp
+                                        )
+                                        if (pSummary.isNotBlank()) {
+                                            Text(
+                                                text = pSummary,
+                                                fontSize = 13.5.sp,
+                                                color = Color(0xFF334155),
+                                                lineHeight = 20.sp
+                                            )
+                                        }
+                                        HorizontalDivider(color = Color(0xFFE2E8F0))
+                                        if (pContent.isNotBlank()) {
+                                            RichFormattedText(
+                                                rawText = pContent,
+                                                baseColor = Color(0xFF1E293B),
+                                                languageCode = activeLangCode
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Article body not fetched yet. Tap 'Fetch & Translate (3 Langs)' above to load original formatted content.",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            // Edit, Verify Accuracy, Approve/Publish, Reject
+                            val isRtl = activeLangMeta.isRtl || activeLangCode == "ur"
+                            Text(
+                                text = "Editing: ${activeLangMeta.englishName} (${activeLangMeta.nativeLabel}) • Current: ${activeStatus.label}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF0F172A)
+                            )
+                            CompositionLocalProvider(
+                                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = editTitle,
+                                        onValueChange = { editTitle = it },
+                                        label = { Text("${activeLangMeta.englishName} Title") },
+                                        modifier = Modifier.fillMaxWidth().testTag("url_dialog_edit_title")
+                                    )
+                                    OutlinedTextField(
+                                        value = editSummary,
+                                        onValueChange = { editSummary = it },
+                                        label = { Text("${activeLangMeta.englishName} Summary") },
+                                        minLines = 2,
+                                        maxLines = 4,
+                                        modifier = Modifier.fillMaxWidth().testTag("url_dialog_edit_summary")
+                                    )
+                                    OutlinedTextField(
+                                        value = editContent,
+                                        onValueChange = { editContent = it },
+                                        label = { Text("${activeLangMeta.englishName} Formatted Body (## Heading, > Quote, - Bullet)") },
+                                        minLines = 6,
+                                        maxLines = 14,
+                                        modifier = Modifier.fillMaxWidth().testTag("url_dialog_edit_body")
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val nextTarget = when (val t = target) {
+                                            is UrlReviewTarget.WebUrl -> t.copy(
+                                                model = UrlArticleContentEngine.saveManualTranslationEditForWebUrl(
+                                                    context = context,
+                                                    urlModel = t.model,
+                                                    languageCode = activeLangCode,
+                                                    title = editTitle,
+                                                    summary = editSummary,
+                                                    content = editContent,
+                                                    isUniversalCa = t.isUniversalCa
+                                                )
+                                            )
+                                            is UrlReviewTarget.ExternalCa -> t.copy(
+                                                article = UrlArticleContentEngine.saveManualTranslationEditForCurrentAffair(
+                                                    article = t.article,
+                                                    languageCode = activeLangCode,
+                                                    title = editTitle,
+                                                    summary = editSummary,
+                                                    content = editContent
+                                                )
+                                            )
+                                        }
+                                        target = nextTarget
+                                        statusBanner = if (activeLangCode == "en") {
+                                            "Saved English content."
+                                        } else {
+                                            "Saved edits as PENDING review. Approve & Publish when verified."
+                                        }
+                                        onUpdated()
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("url_dialog_save_edit_btn")
+                                ) {
+                                    Text("Save Edit", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val (enTitle, enSummary, enBody) = readFieldsForLang(target, "en")
+                                        val check = UrlArticleContentEngine.validateArticleTranslationAccuracy(
+                                            targetLanguageCode = activeLangCode,
+                                            translatedTitle = editTitle,
+                                            translatedSummary = editSummary,
+                                            translatedContent = editContent,
+                                            englishTitle = enTitle,
+                                            englishSummary = enSummary,
+                                            englishContent = enBody
+                                        )
+                                        if (check.isValid) {
+                                            errorBanner = null
+                                            statusBanner = "Accuracy & script check passed for ${activeLangMeta.englishName}."
+                                        } else {
+                                            statusBanner = null
+                                            errorBanner = check.errorMessage
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("url_dialog_verify_btn")
+                                ) {
+                                    Text("Verify Script", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val resultPair: Pair<UrlReviewTarget, com.example.util.TranslationValidationResult> =
+                                        when (val t = target) {
+                                            is UrlReviewTarget.WebUrl -> {
+                                                val (saved, check) = UrlArticleContentEngine.verifyAndApproveWebUrlTranslation(
+                                                    context = context,
+                                                    urlModel = t.model,
+                                                    languageCode = activeLangCode,
+                                                    editedTitle = editTitle,
+                                                    editedSummary = editSummary,
+                                                    editedContent = editContent,
+                                                    isUniversalCa = t.isUniversalCa
+                                                )
+                                                t.copy(model = saved) to check
+                                            }
+                                            is UrlReviewTarget.ExternalCa -> {
+                                                val (saved, check) = UrlArticleContentEngine.verifyAndApproveCurrentAffairTranslation(
+                                                    article = t.article,
+                                                    languageCode = activeLangCode,
+                                                    editedTitle = editTitle,
+                                                    editedSummary = editSummary,
+                                                    editedContent = editContent
+                                                )
+                                                t.copy(article = saved) to check
+                                            }
+                                        }
+                                    target = resultPair.first
+                                    if (resultPair.second.isValid) {
+                                        errorBanner = null
+                                        statusBanner = "${activeLangMeta.englishName} translation APPROVED & PUBLISHED to students."
+                                        Toast.makeText(context, statusBanner, Toast.LENGTH_SHORT).show()
+                                        onUpdated()
+                                    } else {
+                                        statusBanner = null
+                                        errorBanner = resultPair.second.errorMessage
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("url_dialog_approve_btn")
+                            ) {
+                                Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Verify, Approve & Publish ${activeLangMeta.englishName}", fontWeight = FontWeight.Bold)
+                            }
+
+                            if (activeLangCode != "en") {
+                                OutlinedTextField(
+                                    value = rejectionNoteInput,
+                                    onValueChange = { rejectionNoteInput = it },
+                                    label = { Text("Rejection note (optional reason for unpublishing/rejecting)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("url_dialog_reject_note")
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        target = when (val t = target) {
+                                            is UrlReviewTarget.WebUrl -> t.copy(
+                                                model = UrlArticleContentEngine.rejectWebUrlTranslation(
+                                                    context = context,
+                                                    urlModel = t.model,
+                                                    languageCode = activeLangCode,
+                                                    rejectionNote = rejectionNoteInput,
+                                                    isUniversalCa = t.isUniversalCa
+                                                )
+                                            )
+                                            is UrlReviewTarget.ExternalCa -> t.copy(
+                                                article = UrlArticleContentEngine.rejectCurrentAffairTranslation(
+                                                    article = t.article,
+                                                    languageCode = activeLangCode,
+                                                    rejectionNote = rejectionNoteInput
+                                                )
+                                            )
+                                        }
+                                        statusBanner = "${activeLangMeta.englishName} translation marked REJECTED (hidden from students)."
+                                        errorBanner = null
+                                        onUpdated()
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("url_dialog_reject_btn")
+                                ) {
+                                    Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Reject Translation (Hide from Students)", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        2 -> {
+                            // Independent Visibility Controls (This Article + Multi-App Overrides)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Show Translations for This Article", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                            Text(
+                                                text = if (!translationHidden) {
+                                                    "Approved translations can be selected inside this article."
+                                                } else {
+                                                    "All translations HIDDEN for this article (original English only)."
+                                                },
+                                                fontSize = 11.5.sp,
+                                                color = if (!translationHidden) Color(0xFF059669) else Color(0xFFDC2626)
+                                            )
+                                        }
+                                        Switch(
+                                            checked = !translationHidden,
+                                            onCheckedChange = { show ->
+                                                target = when (val t = target) {
+                                                    is UrlReviewTarget.WebUrl -> t.copy(
+                                                        model = UrlArticleContentEngine.setWebUrlTranslationVisibility(
+                                                            context = context,
+                                                            urlModel = t.model,
+                                                            translationHidden = !show,
+                                                            hiddenAppIds = hiddenApps,
+                                                            isUniversalCa = t.isUniversalCa
+                                                        )
+                                                    )
+                                                    is UrlReviewTarget.ExternalCa -> t.copy(
+                                                        article = UrlArticleContentEngine.setCurrentAffairTranslationVisibility(
+                                                            article = t.article,
+                                                            translationHidden = !show,
+                                                            hiddenAppIds = hiddenApps
+                                                        )
+                                                    )
+                                                }
+                                                onUpdated()
+                                            },
+                                            modifier = Modifier.testTag("url_dialog_article_vis_switch")
+                                        )
+                                    }
+
+                                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                                    Text(
+                                        text = "Per-App Translation Visibility Override for This Article",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF334155)
+                                    )
+                                    Text(
+                                        text = "Uncheck any app to hide translations on that specific Exam App while keeping other apps unaffected.",
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                    SampleData.appsListState.forEach { app ->
+                                        val isHiddenHere = app.id.lowercase() in hiddenApps.map { it.lowercase() }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    val nextHidden = if (isHiddenHere) {
+                                                        hiddenApps.filterNot { it.equals(app.id, ignoreCase = true) }
+                                                    } else {
+                                                        (hiddenApps + app.id.lowercase()).distinct()
+                                                    }
+                                                    target = when (val t = target) {
+                                                        is UrlReviewTarget.WebUrl -> t.copy(
+                                                            model = UrlArticleContentEngine.setWebUrlTranslationVisibility(
+                                                                context = context,
+                                                                urlModel = t.model,
+                                                                translationHidden = translationHidden,
+                                                                hiddenAppIds = nextHidden,
+                                                                isUniversalCa = t.isUniversalCa
+                                                            )
+                                                        )
+                                                        is UrlReviewTarget.ExternalCa -> t.copy(
+                                                            article = UrlArticleContentEngine.setCurrentAffairTranslationVisibility(
+                                                                article = t.article,
+                                                                translationHidden = translationHidden,
+                                                                hiddenAppIds = nextHidden
+                                                            )
+                                                        )
+                                                    }
+                                                    onUpdated()
+                                                }
+                                        ) {
+                                            Checkbox(
+                                                checked = !isHiddenHere,
+                                                onCheckedChange = null
+                                            )
+                                            Text(
+                                                text = "${app.name} (${app.id})",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

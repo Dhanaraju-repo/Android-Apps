@@ -530,7 +530,7 @@ service cloud.firestore {
               ('sourceWebsiteName' in request.resource.data) &&
               request.resource.data.sourceWebsiteName is string &&
               request.resource.data.sourceWebsiteName.size() > 0 &&
-              (!('content' in request.resource.data) || request.resource.data.content == '')
+              (!('content' in request.resource.data) || (request.resource.data.content is string && request.resource.data.content.size() <= 150000))
             )
           );
         allow delete: if isAdminForApp(appId);
@@ -1129,6 +1129,20 @@ service cloud.firestore {
 
     match /migration_audits/{auditId} {
       allow read, write: if isAuthorizedAdmin();
+    }
+
+    match /global_admin_configs/{docId} {
+      allow read: if true;
+      allow write: if isAuthorizedAdmin();
+    }
+
+    match /universal_ca_web_urls/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthorizedAdmin() &&
+        ('url' in request.resource.data) &&
+        request.resource.data.url is string &&
+        request.resource.data.url.matches('^https?://.+');
+      allow delete: if isAuthorizedAdmin();
     }
   }
 }

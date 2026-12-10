@@ -300,6 +300,15 @@ sealed class AppScreen {
     ) : AppScreen() {
         override val routeKey: String = "pdf_viewer_${pdfRouteIdentity(pdfUrl, pdfTitle, subjectId, unitId, topicId)}"
     }
+
+    data class WebUrlReader(
+        val urlDocId: String,
+        val isUniversalCa: Boolean = false,
+        val fallbackUrlDoc: com.example.model.WebUrlContentModel? = null,
+        val levelLabel: String = "ARTICLE"
+    ) : AppScreen() {
+        override val routeKey: String = "web_url_reader_${urlDocId}_$isUniversalCa"
+    }
 }
 
 class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataListener {
@@ -922,6 +931,16 @@ fun AppNavigationHost() {
                                     )
                                 )
                             },
+                            onNavigateToWebUrl = { urlDoc, label ->
+                                navigateTo(
+                                    AppScreen.WebUrlReader(
+                                        urlDocId = urlDoc.id,
+                                        isUniversalCa = false,
+                                        fallbackUrlDoc = urlDoc,
+                                        levelLabel = label
+                                    )
+                                )
+                            },
                             onPracticeDirectMcqs = { subject, directUnitId, title, directQuestions ->
                                 navigateTo(
                                     AppScreen.PracticeArena(
@@ -967,6 +986,16 @@ fun AppNavigationHost() {
                                     topicId = topId,
                                     fallbackSubject = screen.fallbackSubject,
                                     fallbackTopic = fallbackTop
+                                )
+                            )
+                        },
+                        onNavigateToWebUrl = { urlDoc, label ->
+                            navigateTo(
+                                AppScreen.WebUrlReader(
+                                    urlDocId = urlDoc.id,
+                                    isUniversalCa = false,
+                                    fallbackUrlDoc = urlDoc,
+                                    levelLabel = label
                                 )
                             )
                         },
@@ -1022,6 +1051,16 @@ fun AppNavigationHost() {
                                     fallbackSubject = screen.fallbackSubject,
                                     fallbackUnit = screen.fallbackUnit,
                                     fallbackTopic = fallbackTop
+                                )
+                            )
+                        },
+                        onNavigateToWebUrl = { urlDoc, label ->
+                            navigateTo(
+                                AppScreen.WebUrlReader(
+                                    urlDocId = urlDoc.id,
+                                    isUniversalCa = false,
+                                    fallbackUrlDoc = urlDoc,
+                                    levelLabel = label
                                 )
                             )
                         },
@@ -1908,6 +1947,17 @@ fun AppNavigationHost() {
                                 )
                             )
                         }
+                    )
+                }
+
+                is AppScreen.WebUrlReader -> {
+                    WebUrlArticleReaderScreen(
+                        urlDocId = screen.urlDocId,
+                        isUniversalCa = screen.isUniversalCa,
+                        fallbackUrlDoc = screen.fallbackUrlDoc,
+                        levelLabel = screen.levelLabel,
+                        onBack = { goBack() },
+                        onHome = { navigateToHome() }
                     )
                 }
             }

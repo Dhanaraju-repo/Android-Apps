@@ -767,12 +767,19 @@ test("Current Affairs External Articles enforce Single Admin UID, tenant isolati
     })
   );
 
-  // Storing copied third-party body content on EXTERNAL articles is rejected
-  await assertFails(
-    singleAdminDb.collection("apps").doc(APPSC_APP_ID).collection("current_affairs_articles").doc("ext_copied_body").set({
+  // Bounded extracted article content on EXTERNAL articles succeeds; oversized >150KB content is rejected
+  await assertSucceeds(
+    singleAdminDb.collection("apps").doc(APPSC_APP_ID).collection("current_affairs_articles").doc("ext_formatted_body").set({
       ...validExternal,
-      id: "ext_copied_body",
-      content: "Copied third party article body text.",
+      id: "ext_formatted_body",
+      content: "## Overview\nFormatted in-app article body text.",
+    })
+  );
+  await assertFails(
+    singleAdminDb.collection("apps").doc(APPSC_APP_ID).collection("current_affairs_articles").doc("ext_oversized_body").set({
+      ...validExternal,
+      id: "ext_oversized_body",
+      content: "x".repeat(150050),
     })
   );
 

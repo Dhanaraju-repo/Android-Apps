@@ -1644,6 +1644,58 @@ object FirebaseSyncManager {
         } catch (t: Throwable) {
             Log.w(TAG, "Questions realtime listener notice: ${t.message}")
         }
+
+        // 15. Real-time Syllabus Website URLs listener (apps/{cleanAppId}/web_url_contents)
+        try {
+            val webUrlsReg = firestore.collection("apps")
+                .document(cleanAppId)
+                .collection("web_url_contents")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val parsedUrls = snapshot.documents.mapNotNull { doc ->
+                        parseWebUrlContentDoc(doc, defaultAppId = cleanAppId)
+                    }
+                    SampleData.syncWebUrlContentsFromRemote(cleanAppId, parsedUrls)
+                }
+            registerAdminListener("admin_web_urls_$cleanAppId", webUrlsReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Web URLs realtime listener notice: ${t.message}")
+        }
+
+        // 16. Real-time Centralized Current Affairs Website URLs listener (universal_ca_web_urls)
+        try {
+            val caWebUrlsReg = firestore.collection("universal_ca_web_urls")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val parsedUrls = snapshot.documents.mapNotNull { doc ->
+                        parseWebUrlContentDoc(doc, defaultAppId = "ALL")
+                    }
+                    UniversalCurrentAffairsManager.syncUniversalCaWebUrlsFromRemote(appContext, parsedUrls)
+                }
+            registerAdminListener("admin_universal_ca_web_urls", caWebUrlsReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Universal CA Web URLs realtime listener notice: ${t.message}")
+        }
+
+        // 17. Real-time Global Translation Visibility config listener
+        try {
+            val visReg = firestore.collection("global_admin_configs")
+                .document("translation_visibility")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                    val json = snapshot.getString("configJson") ?: return@addSnapshotListener
+                    try {
+                        val cfg = gson.fromJson(json, TranslationVisibilityConfig::class.java)
+                        if (cfg != null) {
+                            MultilingualExamManager.applyRemoteTranslationVisibilityConfig(appContext, cfg)
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            registerAdminListener("global_translation_visibility", visReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Translation visibility realtime listener notice: ${t.message}")
+        }
     }
 
     /**
@@ -2324,6 +2376,128 @@ object FirebaseSyncManager {
         }
     }
 
+    private fun webUrlContentToFirestoreMap(
+        urlDoc: WebUrlContentModel,
+        appIdOverride: String? = null
+    ): Map<String, Any> {
+        val cleanAppId = (appIdOverride ?: urlDoc.appId).ifBlank { "ALL" }
+        val tenantId = if (cleanAppId.equals("ALL", ignoreCase = true)) {
+            ""
+        } else {
+            TenantAuthManager.resolveBindingForAppId(cleanAppId).firebaseAuthTenantId
+        }
+        return mapOf(
+            "id" to urlDoc.id,
+            "appId" to cleanAppId,
+            "tenantId" to tenantId,
+            "subjectId" to urlDoc.subjectId,
+            "unitId" to urlDoc.unitId,
+            "topicId" to urlDoc.topicId,
+            "title" to urlDoc.title,
+            "url" to urlDoc.url,
+            "normalizedUrl" to urlDoc.normalizedUrl,
+            "sourceHost" to urlDoc.sourceHost,
+            "isHttps" to urlDoc.isHttps,
+            "isPublished" to urlDoc.isPublished,
+            "validationStatus" to urlDoc.validationStatus,
+            "publicationStatus" to urlDoc.publicationStatus,
+            "uploadedAt" to urlDoc.uploadedAt,
+            "updatedAt" to urlDoc.updatedAt,
+            "summary" to (urlDoc.summary as String?).orEmpty(),
+            "content" to (urlDoc.content as String?).orEmpty(),
+            "articleImages" to (urlDoc.articleImages as List<String>?).orEmpty(),
+            "authorName" to (urlDoc.authorName as String?).orEmpty(),
+            "publishedDate" to (urlDoc.publishedDate as String?).orEmpty(),
+            "sourceWebsiteName" to (urlDoc.sourceWebsiteName as String?).orEmpty(),
+            "localizedTitles" to (urlDoc.localizedTitles as Map<String, String>?).orEmpty(),
+            "localizedSummaries" to (urlDoc.localizedSummaries as Map<String, String>?).orEmpty(),
+            "localizedContents" to (urlDoc.localizedContents as Map<String, String>?).orEmpty(),
+            "approvedLanguages" to ((urlDoc.approvedLanguages as Map<String, Boolean>?) ?: mapOf("en" to true)),
+            "translationStatuses" to (urlDoc.translationStatuses as Map<String, String>?).orEmpty(),
+            "translationErrors" to (urlDoc.translationErrors as Map<String, String>?).orEmpty(),
+            "translationRejectionNotes" to (urlDoc.translationRejectionNotes as Map<String, String>?).orEmpty(),
+            "translationHidden" to urlDoc.translationHidden,
+            "hiddenAppIdsForTranslation" to (urlDoc.hiddenAppIdsForTranslation as List<String>?).orEmpty(),
+            "sourceContentHash" to (urlDoc.sourceContentHash as String?).orEmpty(),
+            "fetchedAt" to urlDoc.fetchedAt,
+            "hiddenFromAppIds" to (urlDoc.hiddenFromAppIds as List<String>?).orEmpty(),
+            "publishedTranslationsAt" to (urlDoc.publishedTranslationsAt as Map<String, Long>?).orEmpty()
+        )
+    }
+
+    private fun parseWebUrlContentDoc(
+        doc: com.google.firebase.firestore.DocumentSnapshot,
+        defaultAppId: String
+    ): WebUrlContentModel? {
+        return try {
+            val data = doc.data ?: return null
+            val urlStr = (data["url"] as? String).orEmpty()
+            if (urlStr.isBlank()) return null
+            @Suppress("UNCHECKED_CAST")
+            fun strMap(key: String): Map<String, String> =
+                (data[key] as? Map<*, *>)?.entries?.mapNotNull { (k, v) ->
+                    val ks = k?.toString()?.trim() ?: return@mapNotNull null
+                    val vs = v?.toString()?.trim() ?: return@mapNotNull null
+                    ks to vs
+                }?.toMap().orEmpty()
+            fun boolMap(key: String): Map<String, Boolean> =
+                (data[key] as? Map<*, *>)?.entries?.mapNotNull { (k, v) ->
+                    val ks = k?.toString()?.trim() ?: return@mapNotNull null
+                    val vb = (v as? Boolean) ?: v?.toString()?.toBooleanStrictOrNull() ?: return@mapNotNull null
+                    ks to vb
+                }?.toMap() ?: mapOf("en" to true)
+            fun longMap(key: String): Map<String, Long> =
+                (data[key] as? Map<*, *>)?.entries?.mapNotNull { (k, v) ->
+                    val ks = k?.toString()?.trim() ?: return@mapNotNull null
+                    val vl = (v as? Number)?.toLong() ?: return@mapNotNull null
+                    ks to vl
+                }?.toMap().orEmpty()
+            fun strList(key: String): List<String> =
+                (data[key] as? List<*>)?.mapNotNull { it?.toString()?.trim() }?.filter { it.isNotBlank() }.orEmpty()
+
+            val isPub = (data["isPublished"] as? Boolean) ?: true
+            WebUrlContentModel(
+                id = (data["id"] as? String)?.ifBlank { doc.id } ?: doc.id,
+                appId = (data["appId"] as? String)?.ifBlank { defaultAppId } ?: defaultAppId,
+                subjectId = (data["subjectId"] as? String).orEmpty(),
+                unitId = (data["unitId"] as? String).orEmpty(),
+                topicId = (data["topicId"] as? String).orEmpty(),
+                title = (data["title"] as? String).orEmpty(),
+                url = urlStr,
+                normalizedUrl = (data["normalizedUrl"] as? String).orEmpty().ifBlank { urlStr },
+                sourceHost = (data["sourceHost"] as? String).orEmpty(),
+                isHttps = (data["isHttps"] as? Boolean) ?: urlStr.startsWith("https://", ignoreCase = true),
+                isPublished = isPub,
+                uploadedAt = (data["uploadedAt"] as? Number)?.toLong() ?: 0L,
+                updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L,
+                tenantId = (data["tenantId"] as? String).orEmpty(),
+                validationStatus = (data["validationStatus"] as? String).orEmpty().ifBlank { "VALID" },
+                publicationStatus = (data["publicationStatus"] as? String).orEmpty().ifBlank { if (isPub) "PUBLISHED" else "DRAFT" },
+                summary = (data["summary"] as? String).orEmpty(),
+                content = (data["content"] as? String).orEmpty(),
+                articleImages = strList("articleImages"),
+                authorName = (data["authorName"] as? String).orEmpty(),
+                publishedDate = (data["publishedDate"] as? String).orEmpty(),
+                sourceWebsiteName = (data["sourceWebsiteName"] as? String).orEmpty(),
+                localizedTitles = strMap("localizedTitles"),
+                localizedSummaries = strMap("localizedSummaries"),
+                localizedContents = strMap("localizedContents"),
+                approvedLanguages = boolMap("approvedLanguages"),
+                translationStatuses = strMap("translationStatuses"),
+                translationErrors = strMap("translationErrors"),
+                translationRejectionNotes = strMap("translationRejectionNotes"),
+                translationHidden = (data["translationHidden"] as? Boolean) ?: false,
+                hiddenAppIdsForTranslation = strList("hiddenAppIdsForTranslation"),
+                sourceContentHash = (data["sourceContentHash"] as? String).orEmpty(),
+                fetchedAt = (data["fetchedAt"] as? Number)?.toLong() ?: 0L,
+                hiddenFromAppIds = strList("hiddenFromAppIds"),
+                publishedTranslationsAt = longMap("publishedTranslationsAt")
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun syncWebUrlContentToFirestore(urlDoc: WebUrlContentModel) {
         masterSyncScope.launch {
             syncWebUrlContentToFirestoreAndAwait(urlDoc)
@@ -2336,25 +2510,7 @@ object FirebaseSyncManager {
                 val cleanAppId = TenantAuthManager.normalizeInternalAppId(
                     urlDoc.appId.ifBlank { SampleData.currentActiveAppId.value }
                 )
-                val tenantId = TenantAuthManager.resolveBindingForAppId(cleanAppId).firebaseAuthTenantId
-                val payload = mapOf(
-                    "id" to urlDoc.id,
-                    "appId" to cleanAppId,
-                    "tenantId" to tenantId,
-                    "subjectId" to urlDoc.subjectId,
-                    "unitId" to urlDoc.unitId,
-                    "topicId" to urlDoc.topicId,
-                    "title" to urlDoc.title,
-                    "url" to urlDoc.url,
-                    "normalizedUrl" to urlDoc.normalizedUrl,
-                    "sourceHost" to urlDoc.sourceHost,
-                    "isHttps" to urlDoc.isHttps,
-                    "isPublished" to urlDoc.isPublished,
-                    "validationStatus" to urlDoc.validationStatus,
-                    "publicationStatus" to urlDoc.publicationStatus,
-                    "uploadedAt" to urlDoc.uploadedAt,
-                    "updatedAt" to urlDoc.updatedAt
-                )
+                val payload = webUrlContentToFirestoreMap(urlDoc, appIdOverride = cleanAppId)
                 firestore.collection("apps").document(cleanAppId)
                     .collection("web_url_contents").document(urlDoc.id)
                     .set(payload, SetOptions.merge())
@@ -2378,6 +2534,37 @@ object FirebaseSyncManager {
                     .await()
             } catch (e: Exception) {
                 Log.w(TAG, "deleteWebUrlContentFromFirestore notice: ${e.message}")
+            }
+        }
+    }
+
+    fun syncUniversalCaWebUrlToFirestore(urlDoc: WebUrlContentModel) {
+        masterSyncScope.launch {
+            syncUniversalCaWebUrlAndAwait(urlDoc)
+        }
+    }
+
+    suspend fun syncUniversalCaWebUrlAndAwait(urlDoc: WebUrlContentModel): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val payload = webUrlContentToFirestoreMap(urlDoc, appIdOverride = urlDoc.appId.ifBlank { "ALL" })
+                firestore.collection("universal_ca_web_urls")
+                    .document(urlDoc.id)
+                    .set(payload, SetOptions.merge())
+                    .await()
+                Unit
+            }
+        }
+
+    fun deleteUniversalCaWebUrlFromFirestore(urlId: String) {
+        masterSyncScope.launch {
+            try {
+                firestore.collection("universal_ca_web_urls")
+                    .document(urlId)
+                    .delete()
+                    .await()
+            } catch (e: Exception) {
+                Log.w(TAG, "deleteUniversalCaWebUrlFromFirestore notice: ${e.message}")
             }
         }
     }

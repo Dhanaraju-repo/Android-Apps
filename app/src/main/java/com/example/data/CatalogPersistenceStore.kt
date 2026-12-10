@@ -33,6 +33,7 @@ object CatalogPersistenceStore {
 
     private const val FILE_PDF_DOCUMENTS = "pdf_documents.json"
     private const val FILE_WEB_URL_CONTENTS = "web_url_contents.json"
+    private const val FILE_UNIVERSAL_CA_WEB_URLS = "universal_ca_web_urls.json"
     private const val FILE_APP_CONTENT_SOURCE_MODELS = "app_content_source_models.json"
     private const val FILE_POSTERS = "posters.json"
     private const val FILE_CARD_IMAGES = "card_images.json"
@@ -184,6 +185,15 @@ object CatalogPersistenceStore {
     fun loadWebUrlContents(context: Context): List<WebUrlContentModel> {
         val type = object : TypeToken<List<WebUrlContentModel>>() {}.type
         return readJson<List<WebUrlContentModel>>(context, FILE_WEB_URL_CONTENTS, type).orEmpty()
+    }
+
+    fun saveUniversalCaWebUrls(context: Context, items: List<WebUrlContentModel>) {
+        writeJsonAtomic(context, FILE_UNIVERSAL_CA_WEB_URLS, items)
+    }
+
+    fun loadUniversalCaWebUrls(context: Context): List<WebUrlContentModel> {
+        val type = object : TypeToken<List<WebUrlContentModel>>() {}.type
+        return readJson<List<WebUrlContentModel>>(context, FILE_UNIVERSAL_CA_WEB_URLS, type).orEmpty()
     }
 
     fun saveAppContentSourceModels(context: Context, models: Map<String, String>) {

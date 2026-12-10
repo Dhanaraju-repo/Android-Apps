@@ -164,6 +164,7 @@ fun UnifiedContentUploadTab(
     var websiteUrlInput by remember { mutableStateOf("") }
     var websiteUrlTitleInput by remember { mutableStateOf("") }
     var editingUrlId by remember { mutableStateOf("") }
+    var reviewingWebUrl by remember { mutableStateOf<WebUrlContentModel?>(null) }
     var pendingMigrationReport by remember { mutableStateOf<ContentSourceMigrationReport?>(null) }
 
     LaunchedEffect(selectedAppId, selectedSubjectId, selectedUnitId, selectedTopicId, selectedLevel) {
@@ -516,6 +517,17 @@ fun UnifiedContentUploadTab(
                                 websiteUrlTitleInput = ""
                                 editingUrlId = ""
                                 lastActionMessage = "Removed Website URL from ${destinationTarget.breadcrumb()}."
+                            }
+                        },
+                        onReviewExistingUrl = { existing -> reviewingWebUrl = existing },
+                        onToggleTranslationVisibilityUrl = { existing, show ->
+                            if (AdminSessionManager.checkPermissionOrNotify(context, "Update Translation Visibility")) {
+                                UrlArticleContentEngine.setWebUrlTranslationVisibility(
+                                    context = context,
+                                    urlModel = existing,
+                                    translationHidden = !show,
+                                    isUniversalCa = false
+                                )
                             }
                         }
                     )
@@ -956,6 +968,17 @@ fun UnifiedContentUploadTab(
                                             if (AdminSessionManager.checkPermissionOrNotify(context, "Remove Website URL")) {
                                                 UnifiedUploadCoordinator.removeWebsiteUrl(context, urlDoc, destinationTarget)
                                             }
+                                        },
+                                        onReviewTranslations = { reviewingWebUrl = urlDoc },
+                                        onToggleTranslationVisibility = { show ->
+                                            if (AdminSessionManager.checkPermissionOrNotify(context, "Update Translation Visibility")) {
+                                                UrlArticleContentEngine.setWebUrlTranslationVisibility(
+                                                    context = context,
+                                                    urlModel = urlDoc,
+                                                    translationHidden = !show,
+                                                    isUniversalCa = false
+                                                )
+                                            }
                                         }
                                     )
                                 }
@@ -1138,6 +1161,14 @@ fun UnifiedContentUploadTab(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    reviewingWebUrl?.let { target ->
+        AdminUrlArticleTranslationDialog(
+            initialTarget = UrlReviewTarget.WebUrl(target, isUniversalCa = false),
+            onDismiss = { reviewingWebUrl = null },
+            onUpdated = { reviewingWebUrl = null }
         )
     }
 }

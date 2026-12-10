@@ -106,6 +106,7 @@ fun UniversalCurrentAffairsAdminSection() {
     var pendingOverwriteCompilation by remember {
         mutableStateOf<UniversalCurrentAffairsManager.UniversalMonthlyCompilation?>(null)
     }
+    var reviewingCaUrl by remember { mutableStateOf<com.example.model.WebUrlContentModel?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -1387,9 +1388,27 @@ fun UniversalCurrentAffairsAdminSection() {
                                     caUrlTitle = urlItem.title
                                     caUrlInput = urlItem.normalizedUrl.ifBlank { urlItem.url }
                                 },
-                                onTogglePublish = {},
+                                onTogglePublish = {
+                                    UniversalCurrentAffairsManager.upsertCurrentAffairsWebsiteUrl(
+                                        context = context,
+                                        updated = urlItem.copy(
+                                            isPublished = !urlItem.isPublished,
+                                            publicationStatus = if (!urlItem.isPublished) "PUBLISHED" else "DRAFT"
+                                        ),
+                                        syncToCloud = true
+                                    )
+                                },
                                 onDelete = {
                                     UniversalCurrentAffairsManager.removeCurrentAffairsWebsiteUrl(urlItem.id)
+                                },
+                                onReviewTranslations = { reviewingCaUrl = urlItem },
+                                onToggleTranslationVisibility = { show ->
+                                    com.example.util.UrlArticleContentEngine.setWebUrlTranslationVisibility(
+                                        context = context,
+                                        urlModel = urlItem,
+                                        translationHidden = !show,
+                                        isUniversalCa = true
+                                    )
                                 }
                             )
                         }
@@ -1459,6 +1478,14 @@ fun UniversalCurrentAffairsAdminSection() {
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    reviewingCaUrl?.let { target ->
+        AdminUrlArticleTranslationDialog(
+            initialTarget = UrlReviewTarget.WebUrl(target, isUniversalCa = true),
+            onDismiss = { reviewingCaUrl = null },
+            onUpdated = { reviewingCaUrl = null }
         )
     }
 }

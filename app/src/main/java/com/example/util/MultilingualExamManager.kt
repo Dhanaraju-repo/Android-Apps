@@ -73,13 +73,18 @@ object MultilingualExamManager {
     private var initialized = false
 
     fun normalizeExamLanguages(exam: UnifiedExamConfig): UnifiedExamConfig {
-        val motherTongues = exam.supportedLanguages
-            .map { it.trim().lowercase(Locale.ROOT) }
+        val extras = exam.supportedLanguages
+            .map { normalizeTranslationLanguageCode(it) }
             .filter { it.isNotBlank() && it != "en" }
             .distinct()
-        val secondary = motherTongues.firstOrNull()
+        val secondary = extras.firstOrNull()
             ?: exam.defaultLanguage.trim().lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it != "en" }
-        val normalizedLanguages = if (secondary != null) listOf("en", secondary) else listOf("en")
+        val third = extras.drop(1).firstOrNull()
+        val normalizedLanguages = buildList {
+            add("en")
+            if (secondary != null) add(secondary)
+            if (third != null) add(third)
+        }.distinct()
         return exam.copy(
             supportedLanguages = normalizedLanguages,
             defaultLanguage = "en"
@@ -175,8 +180,8 @@ object MultilingualExamManager {
     }
 
     /**
-     * Returns the reader languages for MCQs and Articles:
-     * English (primary/default) + active exam/app mother tongue + Urdu ("ur").
+     * Returns up to 3 configured reader languages for MCQs and Articles:
+     * English (primary/default) + active exam/app mother tongue + configurable 3rd language (default Urdu "ur").
      * When [respectStudentVisibility] is true (student flows), hides any language restricted
      * by Admin Translation Visibility controls (Individual App / Selected Apps / All Apps).
      */
@@ -184,15 +189,24 @@ object MultilingualExamManager {
         examIdOrAppId: String = _activeExamId.value,
         respectStudentVisibility: Boolean = true
     ): List<SupportedLanguage> {
-        val secondary = normalizeTranslationLanguageCode(getSecondaryLanguageForExam(examIdOrAppId))
-            .takeIf { it.isNotBlank() && it != "en" }
+        val resolvedExamId = resolveUnifiedExamIdForApp(examIdOrAppId)
+        val exam = getExamById(examIdOrAppId) ?: getExamById(resolvedExamId)
+        val configuredExtras = exam?.supportedLanguages
+            ?.map { normalizeTranslationLanguageCode(it) }
+            ?.filter { it.isNotBlank() && it != "en" }
+            ?.distinct()
+            .orEmpty()
+        val secondary = configuredExtras.firstOrNull()
+            ?: normalizeTranslationLanguageCode(getSecondaryLanguageForExam(examIdOrAppId))
+                .takeIf { it.isNotBlank() && it != "en" }
+        val third = configuredExtras.drop(1).firstOrNull()
+            ?.takeIf { it != secondary && it != "en" }
+            ?: "ur".takeIf { secondary != "ur" }
         val codes = buildList {
             add("en")
-            if (secondary != null && secondary != "ur") {
-                add(secondary)
-            }
-            add("ur")
-        }.distinct().filter { code ->
+            if (secondary != null) add(secondary)
+            if (third != null) add(third)
+        }.distinct().take(3).filter { code ->
             !respectStudentVisibility || isLanguageVisibleForStudent(examIdOrAppId, code)
         }
         return codes.map { SupportedLanguageCatalog.findByCode(it) }
@@ -200,7 +214,7 @@ object MultilingualExamManager {
 
     /**
      * Switches the active unified exam and immediately aligns the active language
-     * to the user's persisted preference for that exam (English default, or mother tongue / Urdu).
+     * to the user's persisted preference for that exam (English default, or mother tongue / 3rd language).
      */
     fun setActiveExam(context: Context?, examId: String) {
         val isAdmin = context?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
@@ -210,11 +224,12 @@ object MultilingualExamManager {
         }
         val target = getExamById(examId) ?: return
         _activeExamId.value = target.examId
+        val readerCodes = getReaderLanguagesForExam(target.examId, respectStudentVisibility = false).map { it.code }
         val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val perExamLang = prefs?.getString("$KEY_SELECTED_LANG_PREFIX${target.examId}", null)
         val candidate = when {
-            perExamLang != null && (perExamLang in target.supportedLanguages || perExamLang == "ur") -> perExamLang
-            _selectedLanguageCode.value in target.supportedLanguages || _selectedLanguageCode.value == "ur" -> _selectedLanguageCode.value
+            perExamLang != null && (perExamLang in target.supportedLanguages || perExamLang in readerCodes || perExamLang == "ur") -> perExamLang
+            _selectedLanguageCode.value in target.supportedLanguages || _selectedLanguageCode.value in readerCodes || _selectedLanguageCode.value == "ur" -> _selectedLanguageCode.value
             else -> target.defaultLanguage.takeIf { it in target.supportedLanguages }
                 ?: target.supportedLanguages.firstOrNull()
                 ?: "en"
@@ -230,9 +245,10 @@ object MultilingualExamManager {
      * Instant in-memory + persisted language switch (0ms, no reload, no restart).
      */
     fun setSelectedLanguage(context: Context?, languageCode: String, examId: String = _activeExamId.value) {
-        val normalized = languageCode.trim().lowercase(Locale.ROOT)
+        val normalized = normalizeTranslationLanguageCode(languageCode)
         val exam = getExamById(examId) ?: getActiveExam()
-        if (normalized !in exam.supportedLanguages && normalized != "ur") return
+        val allowed = (exam.supportedLanguages + getReaderLanguagesForExam(exam.examId, respectStudentVisibility = false).map { it.code } + "ur").toSet()
+        if (normalized !in allowed) return
         _selectedLanguageCode.value = normalized
         context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
             ?.putString("$KEY_SELECTED_LANG_PREFIX${exam.examId}", normalized)

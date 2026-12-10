@@ -40,18 +40,20 @@ import java.util.*
 
 /**
  * Compact, mobile-first Unified Translation Studio shell:
- * 0 -> Translate & Verify (Default unified translation workspace for EN, Mother Tongue, Urdu)
- * 1 -> MCQs & JSON (Question catalog creation, validation & JSON import/export)
- * 2 -> Unified Exams (Exam config, mother tongue binding & visibility)
- * 3 -> Visibility (App-level language visibility controls for Individual, Selected, or All apps)
- * 4 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
- * 5 -> Migration & Audit (Safe legacy consolidation & rollback)
+ * 0 -> Translate & Verify (Default unified translation workspace for EN, Mother Tongue, 3rd Language)
+ * 1 -> URL Articles (3-language URL article fetch, preview, verify, approve & visibility controls)
+ * 2 -> MCQs & JSON (Question catalog creation, validation & JSON import/export)
+ * 3 -> Unified Exams (Exam config, 3-language binding & visibility)
+ * 4 -> Visibility (App-level language visibility controls for Individual, Selected, or All apps)
+ * 5 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
+ * 6 -> Migration & Audit (Safe legacy consolidation & rollback)
  */
 @Composable
 fun AdminMultilingualStudioTab() {
     var subTab by remember { mutableIntStateOf(0) }
     val subTabs = listOf(
         "Translate & Verify",
+        "URL Articles",
         "MCQs & JSON",
         "Exams",
         "Visibility",
@@ -144,12 +146,13 @@ fun AdminMultilingualStudioTab() {
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (subTab) {
-                0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 1 })
-                1 -> AdminMultilingualMcqPanel()
-                2 -> AdminUnifiedExamsPanel()
-                3 -> AdminTranslationVisibilityPanel()
-                4 -> AdminLocalizedAlertsPanel()
-                5 -> AdminMigrationAuditPanel()
+                0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 2 })
+                1 -> AdminUrlArticleTranslationSection()
+                2 -> AdminMultilingualMcqPanel()
+                3 -> AdminUnifiedExamsPanel()
+                4 -> AdminTranslationVisibilityPanel()
+                5 -> AdminLocalizedAlertsPanel()
+                6 -> AdminMigrationAuditPanel()
             }
         }
     }
@@ -174,8 +177,13 @@ private fun AdminTranslationVisibilityPanel() {
         }
     }
 
-    val motherLangCodeForSingle = remember(selectedIndividualAppId) {
-        MultilingualExamManager.getSecondaryLanguageForExam(selectedIndividualAppId)
+    val motherLangCodeForSingle = remember(selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
+        val sampleAppId = if (selectedScope == TranslationVisibilityScope.SELECTED_APPS) {
+            selectedMultiAppIds.firstOrNull().orEmpty().ifBlank { selectedIndividualAppId }
+        } else {
+            selectedIndividualAppId
+        }
+        MultilingualExamManager.getSecondaryLanguageForExam(sampleAppId)
     }
 
     val urduVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
@@ -190,11 +198,15 @@ private fun AdminTranslationVisibilityPanel() {
         }
     }
 
-    val motherVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, motherLangCodeForSingle) {
+    val motherVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, selectedMultiAppIds, motherLangCodeForSingle) {
         when (selectedScope) {
             TranslationVisibilityScope.ALL_APPS -> !visibilityCfg.hideAllTranslationsGlobally && (motherLangCodeForSingle !in visibilityCfg.globalHiddenLanguages)
             TranslationVisibilityScope.INDIVIDUAL_APP -> MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, motherLangCodeForSingle)
-            TranslationVisibilityScope.SELECTED_APPS -> true
+            TranslationVisibilityScope.SELECTED_APPS -> {
+                selectedMultiAppIds.firstOrNull()?.let {
+                    MultilingualExamManager.isLanguageVisibleForStudent(it, motherLangCodeForSingle)
+                } ?: true
+            }
         }
     }
 
@@ -312,7 +324,7 @@ private fun AdminTranslationVisibilityPanel() {
                         )
                     }
 
-                    if (selectedScope != TranslationVisibilityScope.SELECTED_APPS && motherLangCodeForSingle != "en" && motherLangCodeForSingle != "ur") {
+                    if (motherLangCodeForSingle != "en" && motherLangCodeForSingle != "ur") {
                         val motherMeta = SupportedLanguageCatalog.findByCode(motherLangCodeForSingle)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -330,13 +342,17 @@ private fun AdminTranslationVisibilityPanel() {
                             Switch(
                                 checked = motherVisibleForScope,
                                 onCheckedChange = { visible ->
-                                    MultilingualExamManager.setLanguageVisibility(
-                                        context = context,
-                                        scope = selectedScope,
-                                        appIds = activeTargetAppIds,
-                                        languageCode = motherLangCodeForSingle,
-                                        visible = visible
-                                    )
+                                    if (selectedScope == TranslationVisibilityScope.SELECTED_APPS && activeTargetAppIds.isEmpty()) {
+                                        Toast.makeText(context, "Select at least one app first.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        MultilingualExamManager.setLanguageVisibility(
+                                            context = context,
+                                            scope = selectedScope,
+                                            appIds = activeTargetAppIds,
+                                            languageCode = motherLangCodeForSingle,
+                                            visible = visible
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.testTag("visibility_toggle_mother")
                             )
@@ -580,11 +596,16 @@ private fun UnifiedExamEditorDialog(
     var examType by remember { mutableStateOf(initialExam?.examType ?: ExamType.STATE) }
     var motherLangCode by remember {
         mutableStateOf(
-            initialExam?.supportedLanguages?.firstOrNull { it != "en" } ?: "te"
+            initialExam?.supportedLanguages?.firstOrNull { it != "en" && it != "ur" } ?: "te"
+        )
+    }
+    var thirdLangCode by remember {
+        mutableStateOf(
+            initialExam?.supportedLanguages?.filter { it != "en" }?.drop(1)?.firstOrNull() ?: "ur"
         )
     }
     var selectedAccent by remember { mutableStateOf(initialExam?.accentColorHex ?: 0xFF2563EB) }
-    val nonEnglishLangs = remember { SupportedLanguageCatalog.allLanguages.filter { it.code != "en" && it.code != "ur" } }
+    val nonEnglishLangs = remember { SupportedLanguageCatalog.allLanguages.filter { it.code != "en" } }
     val palette = listOf(0xFF2563EB, 0xFF059669, 0xFF4F46E5, 0xFFD97706, 0xFFDC2626, 0xFF7C3AED, 0xFF0D9488)
 
     AlertDialog(
@@ -642,16 +663,34 @@ private fun UnifiedExamEditorDialog(
                     }
                 }
                 Text(
-                    text = "State Mother Tongue (English primary + Urdu supported automatically):",
+                    text = "Primary Regional Language (2nd Language):",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF334155)
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(nonEnglishLangs, key = { it.code }) { lang ->
+                    items(nonEnglishLangs.filter { it.code != "ur" }, key = { "l2_${it.code}" }) { lang ->
                         FilterChip(
                             selected = motherLangCode == lang.code,
-                            onClick = { motherLangCode = lang.code },
+                            onClick = {
+                                motherLangCode = lang.code
+                                if (thirdLangCode == lang.code) thirdLangCode = "ur"
+                            },
+                            label = { Text("${lang.nativeLabel} (${lang.englishName})", fontSize = 11.sp) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Configurable 3rd Reader Language (Default: Urdu):",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF334155)
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(nonEnglishLangs.filter { it.code != motherLangCode }, key = { "l3_${it.code}" }) { lang ->
+                        FilterChip(
+                            selected = thirdLangCode == lang.code,
+                            onClick = { thirdLangCode = lang.code },
                             label = { Text("${lang.nativeLabel} (${lang.englishName})", fontSize = 11.sp) }
                         )
                     }
@@ -682,6 +721,7 @@ private fun UnifiedExamEditorDialog(
                     val cleanId = examId.trim().ifBlank {
                         cleanName.uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9]+"), "_")
                     }
+                    val resolvedLangs = listOf("en", motherLangCode, thirdLangCode).distinct()
                     if (cleanName.isNotBlank() && cleanId.isNotBlank()) {
                         onSave(
                             (initialExam ?: UnifiedExamConfig(
@@ -690,7 +730,7 @@ private fun UnifiedExamEditorDialog(
                                 shortName = cleanName.take(14),
                                 category = category.trim().ifBlank { examType.displayName },
                                 examType = examType,
-                                supportedLanguages = listOf("en", motherLangCode),
+                                supportedLanguages = resolvedLangs,
                                 defaultLanguage = "en"
                             )).copy(
                                 name = cleanName,
@@ -698,7 +738,7 @@ private fun UnifiedExamEditorDialog(
                                 category = category.trim().ifBlank { examType.displayName },
                                 examType = examType,
                                 stateName = if (examType == ExamType.STATE) category.trim() else "",
-                                supportedLanguages = listOf("en", motherLangCode),
+                                supportedLanguages = resolvedLangs,
                                 defaultLanguage = "en",
                                 accentColorHex = selectedAccent,
                                 secondaryAccentHex = selectedAccent

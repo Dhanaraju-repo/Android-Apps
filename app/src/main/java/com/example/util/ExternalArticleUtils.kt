@@ -201,12 +201,21 @@ object ExternalArticleUtils {
         approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
         translationStatuses: Map<String, String> = emptyMap(),
         translationErrors: Map<String, String> = emptyMap(),
-        translationRejectionNotes: Map<String, String> = emptyMap()
+        translationRejectionNotes: Map<String, String> = emptyMap(),
+        content: String = "",
+        localizedContents: Map<String, String> = emptyMap(),
+        articleImages: List<String> = emptyList(),
+        translationHidden: Boolean = false,
+        hiddenAppIdsForTranslation: List<String> = emptyList(),
+        sourceContentHash: String = "",
+        fetchedAt: Long = 0L,
+        publishedTranslationsAt: Map<String, Long> = emptyMap()
     ): CurrentAffair {
         val cleanUrl = externalUrl.trim()
         val cleanAppId = appId.trim()
         val cleanTitle = title.trim()
         val cleanSummary = summary.trim()
+        val cleanContent = content.trim()
         val normalizedStatus = if (status.trim().equals("DRAFT", ignoreCase = true)) "DRAFT" else "PUBLISHED"
         val mergedTitles = localizedTitles.entries.associate { (k, v) ->
             com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
@@ -217,6 +226,11 @@ object ExternalArticleUtils {
             com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
         }.filterValues { it.isNotBlank() }.toMutableMap().apply {
             if (cleanSummary.isNotBlank()) put("en", cleanSummary)
+        }
+        val mergedContents = localizedContents.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap().apply {
+            if (cleanContent.isNotBlank()) put("en", cleanContent)
         }
         val mergedApprovals = approvedLanguages.entries.associate { (k, v) ->
             com.example.model.normalizeTranslationLanguageCode(k) to v
@@ -232,6 +246,10 @@ object ExternalArticleUtils {
         val mergedRejections = translationRejectionNotes.entries.associate { (k, v) ->
             com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
         }.filterValues { it.isNotBlank() }.toMutableMap()
+        val cleanImages = articleImages.map { it.trim() }.filter { isValidHttpUrl(it) }.distinct()
+        val resolvedThumbnail = thumbnailUrl.trim().takeIf { it.isNotBlank() } ?: cleanImages.firstOrNull()
+        val wordCount = cleanContent.split(Regex("\\s+")).count { it.isNotBlank() }
+        val estimatedMinutes = if (wordCount > 0) kotlin.math.max(1, (wordCount + 179) / 180) else 0
 
         return CurrentAffair(
             id = id,
@@ -241,12 +259,12 @@ object ExternalArticleUtils {
             year = year.trim(),
             category = category.trim(),
             title = cleanTitle,
-            content = "", // Strictly empty: never store third-party article body content
+            content = cleanContent,
             keyPoints = emptyList(),
             sourceUrl = cleanUrl,
-            imageUrl = thumbnailUrl.trim().takeIf { it.isNotBlank() },
+            imageUrl = resolvedThumbnail,
             publishedDate = publishedDate.trim().ifBlank { CurrentAffairsDepartmentEngine.currentDateStr() },
-            readTimeMinutes = 0,
+            readTimeMinutes = estimatedMinutes,
             status = normalizedStatus,
             isSharedMultiApp = false,
             summary = cleanSummary,
@@ -262,15 +280,22 @@ object ExternalArticleUtils {
             language = language.trim().ifBlank { "English" },
             localizedTitles = mergedTitles,
             localizedSummaries = mergedSummaries,
+            localizedContents = mergedContents,
             approvedLanguages = mergedApprovals,
             translationStatuses = mergedStatuses,
             translationErrors = mergedErrors,
-            translationRejectionNotes = mergedRejections
+            translationRejectionNotes = mergedRejections,
+            translationHidden = translationHidden,
+            hiddenAppIdsForTranslation = hiddenAppIdsForTranslation.map { it.trim().lowercase(Locale.US) }.filter { it.isNotBlank() }.distinct(),
+            articleImages = cleanImages,
+            sourceContentHash = sourceContentHash.trim(),
+            fetchedAt = fetchedAt,
+            publishedTranslationsAt = publishedTranslationsAt
         )
     }
 
     /**
-     * Validates all mandatory and optional fields of a manually entered External Article.
+     * Validates all mandatory and optional fields of a curated External Article.
      */
     fun validateExternalArticle(article: CurrentAffair): CurrentAffairsDepartmentEngine.ValidationResult {
         val errors = mutableListOf<String>()
@@ -300,8 +325,14 @@ object ExternalArticleUtils {
         if (statusNorm != "PUBLISHED" && statusNorm != "DRAFT") {
             errors.add("Status must be either PUBLISHED or DRAFT.")
         }
-        if (article.content.isNotBlank()) {
-            errors.add("Third-party article body content must not be copied or stored.")
+        if (article.content.contains("<script", ignoreCase = true)) {
+            errors.add("Unsafe script tags are not allowed in extracted article content.")
+        } else if (article.isExternalArticle &&
+            article.content.isNotBlank() &&
+            article.fetchedAt <= 0L &&
+            article.sourceContentHash.isBlank()
+        ) {
+            errors.add("Copied third-party content is not allowed unless fetched and attributed from the source URL.")
         }
         return CurrentAffairsDepartmentEngine.ValidationResult(
             isValid = errors.isEmpty(),

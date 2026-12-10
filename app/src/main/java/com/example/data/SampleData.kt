@@ -3148,8 +3148,10 @@ object SampleData {
             uploadedAt = if (urlDoc.uploadedAt > 0L) urlDoc.uploadedAt else now,
             publicationStatus = if (urlDoc.isPublished) "PUBLISHED" else "DRAFT"
         )
+        var persistedDoc = cleanDoc
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-            // Replace existing URL at the exact same Subject/Unit/Topic slot or ID
+            // Replace existing URL at the exact same Subject/Unit/Topic slot or ID, preserving
+            // extracted article content and translations when the underlying URL stays identical.
             val existingIdx = webUrlContentsState.indexOfFirst { existing ->
                 existing.id == cleanDoc.id || (
                     existing.appId.equals(cleanDoc.appId, ignoreCase = true) &&
@@ -3159,15 +3161,102 @@ object SampleData {
                     )
             }
             if (existingIdx != -1) {
-                webUrlContentsState[existingIdx] = cleanDoc.copy(id = webUrlContentsState[existingIdx].id)
+                val prev = webUrlContentsState[existingIdx]
+                val sameUrl = prev.normalizedUrl.equals(cleanDoc.normalizedUrl, ignoreCase = true)
+                val merged = if (sameUrl && cleanDoc.content.isBlank() && prev.content.isNotBlank()) {
+                    cleanDoc.copy(
+                        id = prev.id,
+                        summary = cleanDoc.summary.ifBlank { prev.summary },
+                        content = prev.content,
+                        articleImages = cleanDoc.articleImages.ifEmpty { prev.articleImages },
+                        authorName = cleanDoc.authorName.ifBlank { prev.authorName },
+                        publishedDate = cleanDoc.publishedDate.ifBlank { prev.publishedDate },
+                        sourceWebsiteName = cleanDoc.sourceWebsiteName.ifBlank { prev.sourceWebsiteName },
+                        localizedTitles = cleanDoc.localizedTitles.ifEmpty { prev.localizedTitles }
+                            .toMutableMap().apply { put("en", cleanDoc.title) },
+                        localizedSummaries = cleanDoc.localizedSummaries.ifEmpty { prev.localizedSummaries },
+                        localizedContents = cleanDoc.localizedContents.ifEmpty { prev.localizedContents },
+                        approvedLanguages = if (cleanDoc.approvedLanguages.size > 1) cleanDoc.approvedLanguages else prev.approvedLanguages,
+                        translationStatuses = cleanDoc.translationStatuses.ifEmpty { prev.translationStatuses },
+                        translationErrors = cleanDoc.translationErrors.ifEmpty { prev.translationErrors },
+                        translationRejectionNotes = cleanDoc.translationRejectionNotes.ifEmpty { prev.translationRejectionNotes },
+                        translationHidden = cleanDoc.translationHidden || prev.translationHidden,
+                        hiddenAppIdsForTranslation = cleanDoc.hiddenAppIdsForTranslation.ifEmpty { prev.hiddenAppIdsForTranslation },
+                        sourceContentHash = cleanDoc.sourceContentHash.ifBlank { prev.sourceContentHash },
+                        fetchedAt = if (cleanDoc.fetchedAt > 0L) cleanDoc.fetchedAt else prev.fetchedAt,
+                        hiddenFromAppIds = cleanDoc.hiddenFromAppIds.ifEmpty { prev.hiddenFromAppIds },
+                        publishedTranslationsAt = cleanDoc.publishedTranslationsAt.ifEmpty { prev.publishedTranslationsAt }
+                    )
+                } else {
+                    cleanDoc.copy(
+                        id = prev.id,
+                        localizedTitles = cleanDoc.localizedTitles.toMutableMap().apply {
+                            if (cleanDoc.title.isNotBlank()) put("en", cleanDoc.title)
+                        }
+                    )
+                }
+                persistedDoc = merged
+                webUrlContentsState[existingIdx] = merged
             } else {
-                webUrlContentsState.add(cleanDoc)
+                val withEn = cleanDoc.copy(
+                    localizedTitles = cleanDoc.localizedTitles.toMutableMap().apply {
+                        if (cleanDoc.title.isNotBlank()) put("en", cleanDoc.title)
+                    }
+                )
+                persistedDoc = withEn
+                webUrlContentsState.add(withEn)
             }
             subjectUpdateRevision.intValue += 1
         }
         persistWebUrlContentsToDisk()
-        com.example.util.FirebaseSyncManager.syncWebUrlContentToFirestore(cleanDoc)
-        return Result.success(cleanDoc)
+        com.example.util.FirebaseSyncManager.syncWebUrlContentToFirestore(persistedDoc)
+        return Result.success(persistedDoc)
+    }
+
+    fun updateWebUrlContentInPlace(
+        updated: WebUrlContentModel,
+        syncToCloud: Boolean = true
+    ): WebUrlContentModel {
+        val stamped = updated.copy(updatedAt = System.currentTimeMillis())
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val idx = webUrlContentsState.indexOfFirst { it.id == stamped.id }
+            if (idx != -1) {
+                webUrlContentsState[idx] = stamped
+            } else {
+                webUrlContentsState.add(0, stamped)
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistWebUrlContentsToDisk()
+        if (syncToCloud) {
+            com.example.util.FirebaseSyncManager.syncWebUrlContentToFirestore(stamped)
+        }
+        return stamped
+    }
+
+    fun syncWebUrlContentsFromRemote(
+        appId: String,
+        remoteUrls: List<WebUrlContentModel>
+    ) {
+        val normApp = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val existingById = webUrlContentsState.associateBy { it.id }.toMutableMap()
+            remoteUrls.forEach { remote ->
+                val prev = existingById[remote.id]
+                val winner = if (prev == null || remote.updatedAt >= prev.updatedAt) remote else prev
+                existingById[winner.id] = winner
+            }
+            val remoteIds = remoteUrls.mapTo(HashSet()) { it.id }
+            val merged = existingById.values.filter { item ->
+                val belongsToSyncedApp = com.example.util.TenantAuthManager.normalizeInternalAppId(item.appId)
+                    .equals(normApp, ignoreCase = true)
+                !belongsToSyncedApp || item.id in remoteIds || item.uploadedAt == 0L
+            }
+            webUrlContentsState.clear()
+            webUrlContentsState.addAll(merged)
+            subjectUpdateRevision.intValue += 1
+        }
+        persistWebUrlContentsToDisk()
     }
 
     fun deleteWebUrlContent(urlId: String) {
@@ -3766,6 +3855,7 @@ object SampleData {
                     .map { it.toDomainQuestion() }
                 val diskPdfs = CatalogPersistenceStore.loadPdfDocuments(ctx)
                 val diskWebUrls = CatalogPersistenceStore.loadWebUrlContents(ctx)
+                val diskUniversalCaWebUrls = CatalogPersistenceStore.loadUniversalCaWebUrls(ctx)
                 val diskSourceModels = CatalogPersistenceStore.loadAppContentSourceModels(ctx)
                 val diskPosters = CatalogPersistenceStore.loadPosters(ctx)
                 val diskCards = CatalogPersistenceStore.loadCardImages(ctx)
@@ -3836,6 +3926,12 @@ object SampleData {
                         if (diskWebUrls.isNotEmpty()) {
                             val ids = webUrlContentsState.mapTo(HashSet()) { it.id }
                             webUrlContentsState.addAll(diskWebUrls.filter { it.id !in ids })
+                        }
+                        if (diskUniversalCaWebUrls.isNotEmpty()) {
+                            val ids = com.example.util.UniversalCurrentAffairsManager.currentAffairsWebUrlsState
+                                .mapTo(HashSet()) { it.id }
+                            com.example.util.UniversalCurrentAffairsManager.currentAffairsWebUrlsState
+                                .addAll(diskUniversalCaWebUrls.filter { it.id !in ids })
                         }
                         if (diskSourceModels.isNotEmpty()) {
                             diskSourceModels.forEach { (appIdKey, modelRaw) ->

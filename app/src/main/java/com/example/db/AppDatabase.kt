@@ -34,7 +34,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CulturalCarouselEntity::class,
         DownloadedMaterialEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -103,6 +103,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN translationHidden INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN hiddenAppIdsForTranslation TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN articleImages TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN sourceContentHash TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN fetchedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN publishedTranslationsAt TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -115,7 +126,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
                     .build()
                 INSTANCE = instance
                 instance

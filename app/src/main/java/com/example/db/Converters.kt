@@ -130,4 +130,15 @@ class Converters {
         val type = object : TypeToken<Map<String, Boolean>>() {}.type
         return gson.fromJson(value, type) ?: emptyMap()
     }
+
+    @TypeConverter
+    fun fromLongMap(value: Map<String, Long>): String {
+        return gson.toJson(value)
+    }
+
+    @TypeConverter
+    fun toLongMap(value: String): Map<String, Long> {
+        val type = object : TypeToken<Map<String, Long>>() {}.type
+        return gson.fromJson(value, type) ?: emptyMap()
+    }
 }

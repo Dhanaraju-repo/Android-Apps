@@ -2204,19 +2204,67 @@ fun RichFormattedText(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val imageRegex = remember { Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)$") }
             lines.forEach { rawLine ->
                 val trimmed = rawLine.trim()
+                val imgMatch = imageRegex.matchEntire(trimmed)
                 when {
                     trimmed.isEmpty() -> Spacer(modifier = Modifier.height(2.dp))
+                    imgMatch != null -> {
+                        val altText = imgMatch.groupValues[1].trim()
+                        val imgUrl = imgMatch.groupValues[2].trim()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AppFhdImage(
+                                imageUrl = imgUrl,
+                                contentDescription = altText.ifBlank { "Article image" },
+                                contentScale = ContentScale.Fit,
+                                preserveAspectRatio = true,
+                                cacheBustKey = "rich_img_${imgUrl.hashCode()}",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 120.dp, max = 240.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFF8FAFC))
+                            )
+                            if (altText.isNotBlank() && !altText.equals("Article figure", ignoreCase = true)) {
+                                Text(
+                                    text = altText,
+                                    fontSize = 11.sp,
+                                    fontStyle = FontStyle.Italic,
+                                    color = CaPalette.InkMuted
+                                )
+                            }
+                        }
+                    }
                     trimmed.startsWith("## ") -> {
                         Text(
                             text = trimmed.removePrefix("## ").trim(),
                             style = applyLanguageTypography(
                                 base = LocalTextStyle.current.copy(
-                                    fontSize = 16.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = CaPalette.EmeraldDeep,
-                                    lineHeight = 22.sp
+                                    lineHeight = 23.sp
+                                ),
+                                languageCode = languageCode
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    trimmed.startsWith("### ") -> {
+                        Text(
+                            text = trimmed.removePrefix("### ").trim(),
+                            style = applyLanguageTypography(
+                                base = LocalTextStyle.current.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CaPalette.InkPrimary,
+                                    lineHeight = 21.sp
                                 ),
                                 languageCode = languageCode
                             ),
@@ -2279,7 +2327,7 @@ fun RichFormattedText(
                             text = parseInlineBold(rawLine),
                             style = applyLanguageTypography(
                                 base = LocalTextStyle.current.copy(
-                                    fontSize = 14.sp,
+                                    fontSize = 14.5.sp,
                                     color = baseColor,
                                     lineHeight = 22.sp
                                 ),

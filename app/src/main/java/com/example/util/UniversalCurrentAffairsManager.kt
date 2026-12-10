@@ -2795,7 +2795,8 @@ object UniversalCurrentAffairsManager {
         monthId: String = "",
         title: String,
         rawUrl: String,
-        isPublished: Boolean = true
+        isPublished: Boolean = true,
+        context: android.content.Context? = null
     ): Result<com.example.model.WebUrlContentModel> {
         val consistency = ContentStatisticsEngine.validateContentSourceForExam(
             appId = appId,
@@ -2811,13 +2812,14 @@ object UniversalCurrentAffairsManager {
         }
         val now = System.currentTimeMillis()
         val id = "ca_url_${appId}_${monthId.ifBlank { now.toString() }}".replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val cleanTitle = title.trim().ifBlank { "Current Affairs External Link" }
         val model = com.example.model.WebUrlContentModel(
             id = id,
             appId = appId.ifBlank { "ALL" },
             subjectId = "subj-current-affairs",
             unitId = monthId,
             topicId = "",
-            title = title.trim().ifBlank { "Current Affairs External Link" },
+            title = cleanTitle,
             url = urlValidation.normalizedUrl,
             normalizedUrl = urlValidation.normalizedUrl,
             sourceHost = urlValidation.host,
@@ -2826,15 +2828,65 @@ object UniversalCurrentAffairsManager {
             uploadedAt = now,
             updatedAt = now,
             validationStatus = "VALID",
-            publicationStatus = if (isPublished) "PUBLISHED" else "DRAFT"
+            publicationStatus = if (isPublished) "PUBLISHED" else "DRAFT",
+            sourceWebsiteName = urlValidation.host,
+            localizedTitles = mapOf("en" to cleanTitle)
         )
-        val existingIdx = currentAffairsWebUrlsState.indexOfFirst { it.id == model.id }
-        if (existingIdx != -1) {
-            currentAffairsWebUrlsState[existingIdx] = model
-        } else {
-            currentAffairsWebUrlsState.add(0, model)
+        val saved = upsertCurrentAffairsWebsiteUrl(context = context, updated = model, syncToCloud = true)
+        return Result.success(saved)
+    }
+
+    fun upsertCurrentAffairsWebsiteUrl(
+        context: android.content.Context? = null,
+        updated: com.example.model.WebUrlContentModel,
+        syncToCloud: Boolean = true
+    ): com.example.model.WebUrlContentModel {
+        val stamped = updated.copy(updatedAt = System.currentTimeMillis())
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val existingIdx = currentAffairsWebUrlsState.indexOfFirst { it.id == stamped.id }
+            if (existingIdx != -1) {
+                currentAffairsWebUrlsState[existingIdx] = stamped
+            } else {
+                currentAffairsWebUrlsState.add(0, stamped)
+            }
         }
-        return Result.success(model)
+        persistCurrentAffairsWebUrlsToDisk(context)
+        if (syncToCloud) {
+            try {
+                FirebaseSyncManager.syncUniversalCaWebUrlToFirestore(stamped)
+            } catch (_: Exception) {
+            }
+        }
+        return stamped
+    }
+
+    fun syncUniversalCaWebUrlsFromRemote(
+        context: android.content.Context? = null,
+        remoteUrls: List<com.example.model.WebUrlContentModel>
+    ) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            val byId = currentAffairsWebUrlsState.associateBy { it.id }.toMutableMap()
+            remoteUrls.forEach { remote ->
+                val prev = byId[remote.id]
+                if (prev == null || remote.updatedAt >= prev.updatedAt) {
+                    byId[remote.id] = remote
+                }
+            }
+            val remoteIds = remoteUrls.mapTo(HashSet()) { it.id }
+            val merged = byId.values.filter { it.id in remoteIds || it.uploadedAt == 0L }
+            currentAffairsWebUrlsState.clear()
+            currentAffairsWebUrlsState.addAll(merged.sortedByDescending { it.updatedAt })
+        }
+        persistCurrentAffairsWebUrlsToDisk(context)
+    }
+
+    private fun persistCurrentAffairsWebUrlsToDisk(context: android.content.Context?) {
+        val ctx = context?.applicationContext ?: SampleData.getAppContext() ?: return
+        val snapshot = try { currentAffairsWebUrlsState.toList() } catch (_: Exception) { return }
+        try {
+            com.example.data.CatalogPersistenceStore.saveUniversalCaWebUrls(ctx, snapshot)
+        } catch (_: Exception) {
+        }
     }
 
     /**
@@ -2903,8 +2955,15 @@ object UniversalCurrentAffairsManager {
         }
     }
 
-    fun removeCurrentAffairsWebsiteUrl(urlId: String) {
-        currentAffairsWebUrlsState.removeAll { it.id == urlId }
+    fun removeCurrentAffairsWebsiteUrl(urlId: String, context: android.content.Context? = null) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            currentAffairsWebUrlsState.removeAll { it.id == urlId }
+        }
+        persistCurrentAffairsWebUrlsToDisk(context)
+        try {
+            FirebaseSyncManager.deleteUniversalCaWebUrlFromFirestore(urlId)
+        } catch (_: Exception) {
+        }
     }
 
     fun removeCurrentAffairsPdfDocument(pdfId: String) {

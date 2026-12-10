@@ -866,7 +866,15 @@ object CurrentAffairsDepartmentEngine {
             approvedLanguages = article.approvedLanguages as Map<String, Boolean>? ?: mapOf("en" to true),
             translationStatuses = article.translationStatuses as Map<String, String>? ?: emptyMap(),
             translationErrors = article.translationErrors as Map<String, String>? ?: emptyMap(),
-            translationRejectionNotes = article.translationRejectionNotes as Map<String, String>? ?: emptyMap()
+            translationRejectionNotes = article.translationRejectionNotes as Map<String, String>? ?: emptyMap(),
+            content = article.content,
+            localizedContents = article.localizedContents as Map<String, String>? ?: emptyMap(),
+            articleImages = (article.articleImages as List<String>?).orEmpty(),
+            translationHidden = article.translationHidden,
+            hiddenAppIdsForTranslation = (article.hiddenAppIdsForTranslation as List<String>?).orEmpty(),
+            sourceContentHash = (article.sourceContentHash as String?).orEmpty(),
+            fetchedAt = article.fetchedAt,
+            publishedTranslationsAt = (article.publishedTranslationsAt as Map<String, Long>?).orEmpty()
         )
 
         val validation = ExternalArticleUtils.validateExternalArticle(sanitized)

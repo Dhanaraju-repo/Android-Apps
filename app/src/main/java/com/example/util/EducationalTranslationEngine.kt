@@ -733,6 +733,10 @@ object EducationalTranslationEngine {
                 translatedLines.add("")
                 continue
             }
+            if (lineTrimmed.startsWith("![") && lineTrimmed.contains("](http", ignoreCase = true)) {
+                translatedLines.add(rawLine)
+                continue
+            }
             val markerMatch = MARKDOWN_LINE_REGEX.matchEntire(rawLine.trimStart())
             val prefix = markerMatch?.groupValues?.getOrNull(1).orEmpty()
             val bodyText = (markerMatch?.groupValues?.getOrNull(2) ?: lineTrimmed).trim()
