@@ -1,24 +1,13 @@
 package com.example.ui.screens
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.net.http.SslError
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,37 +19,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.SampleData
 import com.example.model.CurrentAffair
-import com.example.util.EducationalTranslationEngine
+import com.example.model.SupportedLanguageCatalog
+import com.example.ui.components.AppFhdImage
+import com.example.ui.components.InstantLanguageSwitcher
+import com.example.ui.components.LightStatusBarIcons
 import com.example.util.ExternalArticleUtils
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
-
-private sealed interface ExternalReaderState {
-    data object Checking : ExternalReaderState
-    data object WebViewReady : ExternalReaderState
-    data class Fallback(val reason: String, val canRetryInApp: Boolean) : ExternalReaderState
-}
+import com.example.util.MultilingualExamManager
 
 /**
- * Full-screen reader for manually curated External Articles with Web View & 3-Language View (English - Telugu - Urdu).
+ * Clean native External Article Reader with 3-Language Switcher (English [default],
+ * State Mother Tongue, and Urdu RTL) and strict Admin translation approval gate.
+ * Unnecessary in-app WebView panel has been removed; external source links open cleanly
+ * in the user's device browser.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ExternalArticleReaderScreen(
     article: CurrentAffair,
     onBack: () -> Unit,
     onHome: () -> Unit
 ) {
+    LightStatusBarIcons()
     val context = LocalContext.current
+    val activeAppId by SampleData.currentActiveAppId
     val targetUrl = remember(article.id, article.externalUrl, article.sourceUrl) {
         article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }.trim()
     }
@@ -73,40 +65,28 @@ fun ExternalArticleReaderScreen(
         ExternalArticleUtils.extractDisplayHost(targetUrl)
     }
 
-    var readerState by remember(article.id) { mutableStateOf<ExternalReaderState>(ExternalReaderState.Checking) }
-    var reloadNonce by remember(article.id) { mutableIntStateOf(0) }
-    var loadProgress by remember(article.id) { mutableIntStateOf(0) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var viewMode by remember(article.id) { mutableStateOf("web") } // "web" or "3_lang"
+    val readerLanguages = remember(activeAppId) {
+        MultilingualExamManager.getReaderLanguagesForExam(activeAppId)
+    }
+    var selectedLangCode by remember(article.id) { mutableStateOf("en") }
 
-    var teTitle by remember(article.id) { mutableStateOf(article.title) }
-    var teSummary by remember(article.id) { mutableStateOf(article.summary) }
-    var teContent by remember(article.id) { mutableStateOf(article.content) }
-    var urTitle by remember(article.id) { mutableStateOf(article.title) }
-    var urSummary by remember(article.id) { mutableStateOf(article.summary) }
-    var urContent by remember(article.id) { mutableStateOf(article.content) }
-    var isTranslating3Lang by remember(article.id) { mutableStateOf(false) }
-
-    LaunchedEffect(article.id) {
-        isTranslating3Lang = true
-        runCatching {
-            teTitle = EducationalTranslationEngine.translateTextAsync(article.title, "te")
-            if (article.summary.isNotBlank()) {
-                teSummary = EducationalTranslationEngine.translateTextAsync(article.summary, "te")
-            }
-            if (article.content.isNotBlank()) {
-                teContent = EducationalTranslationEngine.translateTextAsync(article.content, "te")
-            }
-
-            urTitle = EducationalTranslationEngine.translateTextAsync(article.title, "ur")
-            if (article.summary.isNotBlank()) {
-                urSummary = EducationalTranslationEngine.translateTextAsync(article.summary, "ur")
-            }
-            if (article.content.isNotBlank()) {
-                urContent = EducationalTranslationEngine.translateTextAsync(article.content, "ur")
-            }
-        }
-        isTranslating3Lang = false
+    val effectiveLangCode = remember(article, selectedLangCode) {
+        article.resolveStudentLanguageCode(selectedLangCode)
+    }
+    val isPendingApproval = remember(article, selectedLangCode, effectiveLangCode) {
+        selectedLangCode != "en" && !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
+    }
+    val displayTitle = remember(article, effectiveLangCode) {
+        article.resolveLocalizedTitle(effectiveLangCode)
+    }
+    val displaySummary = remember(article, effectiveLangCode) {
+        article.resolveLocalizedSummary(effectiveLangCode)
+    }
+    val requestedLangSpec = remember(selectedLangCode) {
+        SupportedLanguageCatalog.findByCode(selectedLangCode)
+    }
+    val effectiveLangSpec = remember(effectiveLangCode) {
+        SupportedLanguageCatalog.findByCode(effectiveLangCode)
     }
 
     fun openInExternalBrowser() {
@@ -124,80 +104,18 @@ fun ExternalArticleReaderScreen(
         }
     }
 
-    BackHandler {
-        val wv = webViewRef
-        if (viewMode == "web" && readerState is ExternalReaderState.WebViewReady && wv != null && wv.canGoBack()) {
-            wv.goBack()
-        } else {
-            onBack()
-        }
-    }
-
-    LaunchedEffect(article.id, targetUrl, reloadNonce) {
-        if (!ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
-            readerState = ExternalReaderState.Fallback(
-                reason = "This article link is malformed or unavailable.",
-                canRetryInApp = false
-            )
-            return@LaunchedEffect
-        }
-        readerState = ExternalReaderState.Checking
-        loadProgress = 15
-        when (val policy = ExternalArticleUtils.checkUrlEmbeddingPermission(targetUrl)) {
-            is ExternalArticleUtils.EmbeddingPolicyResult.Allowed -> {
-                readerState = ExternalReaderState.WebViewReady
-            }
-            is ExternalArticleUtils.EmbeddingPolicyResult.Disallowed -> {
-                readerState = ExternalReaderState.Fallback(
-                    reason = policy.reason,
-                    canRetryInApp = false
-                )
-            }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                webViewRef?.stopLoading()
-                webViewRef?.destroy()
-                webViewRef = null
-            } catch (_: Exception) {
-            }
-        }
-    }
+    BackHandler { onBack() }
 
     Scaffold(
         containerColor = CaPalette.IvoryBg,
         topBar = {
             CaFullScreenTopBar(
-                title = article.title,
+                title = displayTitle,
                 eyebrow = "$sourceLabel • EXTERNAL ARTICLE",
-                onBack = {
-                    val wv = webViewRef
-                    if (viewMode == "web" && readerState is ExternalReaderState.WebViewReady && wv != null && wv.canGoBack()) {
-                        wv.goBack()
-                    } else {
-                        onBack()
-                    }
-                },
+                onBack = onBack,
                 onHome = onHome,
                 testTagPrefix = "ca_external_reader",
                 trailingAction = {
-                    if (viewMode == "web" && readerState is ExternalReaderState.WebViewReady) {
-                        IconButton(
-                            onClick = { webViewRef?.reload() },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("ca_external_reader_reload_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Reload external article",
-                                tint = CaPalette.InkSecondary
-                            )
-                        }
-                    }
                     IconButton(
                         onClick = { openInExternalBrowser() },
                         modifier = Modifier
@@ -221,12 +139,18 @@ fun ExternalArticleReaderScreen(
                 .navigationBarsPadding()
                 .testTag("ca_external_reader_container")
         ) {
-            // Source Website Attribution Strip & Mode Switcher
+            // Source Attribution & Compact 3-Language Switcher Bar (EN | Mother Tongue | اردو)
             Surface(
                 color = Color(0xFFEEF2FF),
+                border = BorderStroke(0.5.dp, Color(0xFFC7D2FE)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -247,414 +171,191 @@ fun ExternalArticleReaderScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (displayHost.isNotBlank()) {
-                                Text(
-                                    text = "$displayHost • ${article.category} • ${article.language}",
-                                    fontSize = 10.5.sp,
-                                    color = Color(0xFF4338CA),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = { openInExternalBrowser() },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.heightIn(min = 36.dp)
-                        ) {
                             Text(
-                                text = "Browser",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF3730A3)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                tint = Color(0xFF3730A3),
-                                modifier = Modifier.size(14.dp)
+                                text = listOfNotNull(
+                                    displayHost.takeIf { it.isNotBlank() },
+                                    article.category.takeIf { it.isNotBlank() },
+                                    "${article.month} ${article.year}".trim().takeIf { it.isNotBlank() }
+                                ).joinToString(" • "),
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF4338CA),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // View Mode Selector: Web View vs 3-Language View
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        FilterChip(
-                            selected = viewMode == "web",
-                            onClick = { viewMode = "web" },
-                            label = { Text("🌐 Web View", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.testTag("ca_reader_mode_web")
+                        Text(
+                            text = "Language",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF312E81)
                         )
-                        FilterChip(
-                            selected = viewMode == "3_lang",
-                            onClick = { viewMode = "3_lang" },
-                            label = { Text("🇮🇳 3-Language View (EN • తెలుగు • اردو)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.testTag("ca_reader_mode_3lang")
+                        InstantLanguageSwitcher(
+                            supportedLanguages = readerLanguages,
+                            selectedLanguageCode = selectedLangCode,
+                            accentColor = Color(0xFF3730A3),
+                            compact = true,
+                            onLanguageSelected = { selectedLangCode = it },
+                            modifier = Modifier.testTag("ca_external_language_switcher")
                         )
                     }
                 }
             }
 
-            if (viewMode == "web") {
-                if (readerState is ExternalReaderState.Checking || (readerState is ExternalReaderState.WebViewReady && loadProgress in 1..99)) {
-                    LinearProgressIndicator(
-                        progress = { (loadProgress / 100f).coerceIn(0.05f, 1f) },
-                        color = CaPalette.Emerald,
-                        trackColor = CaPalette.MintBg,
-                        modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (isPendingApproval) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFFFBEB),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ca_external_translation_pending_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VerifiedUser,
+                                contentDescription = null,
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "${requestedLangSpec.nativeLabel} translation is pending Admin review & approval. Showing verified English article.",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF92400E),
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+
+                if (!article.imageUrl.isNullOrBlank()) {
+                    AppFhdImage(
+                        imageUrl = article.imageUrl,
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Fit,
+                        preserveAspectRatio = true,
+                        cacheBustKey = "ext_art_${article.id}_${article.imageUrl.hashCode()}",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFF8FAFC))
                     )
                 }
 
-                when (val state = readerState) {
-                    is ExternalReaderState.Checking -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator(color = CaPalette.Emerald)
-                                Text(
-                                    text = "Opening article from $sourceLabel...",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = CaPalette.InkPrimary
-                                )
-                                Text(
-                                    text = "Verifying in-app viewing permissions",
-                                    fontSize = 12.sp,
-                                    color = CaPalette.InkMuted
-                                )
-                            }
-                        }
-                    }
-
-                    is ExternalReaderState.WebViewReady -> {
-                        AndroidView(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("ca_external_reader_webview"),
-                            factory = { ctx ->
-                                WebView(ctx).apply {
-                                    settings.apply {
-                                        javaScriptEnabled = true
-                                        domStorageEnabled = true
-                                        allowFileAccess = false
-                                        allowContentAccess = false
-                                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                        useWideViewPort = true
-                                        loadWithOverviewMode = true
-                                        setSupportZoom(true)
-                                        builtInZoomControls = true
-                                        displayZoomControls = false
-                                    }
-                                    webChromeClient = object : WebChromeClient() {
-                                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                            loadProgress = newProgress
-                                        }
-                                    }
-                                    webViewClient = object : WebViewClient() {
-                                        override fun shouldOverrideUrlLoading(
-                                            view: WebView?,
-                                            request: WebResourceRequest?
-                                        ): Boolean {
-                                            val nextUrl = request?.url?.toString().orEmpty()
-                                            if (ExternalArticleUtils.isValidHttpUrl(nextUrl)) {
-                                                return false
-                                            }
-                                            if (nextUrl.startsWith("mailto:", ignoreCase = true) ||
-                                                nextUrl.startsWith("tel:", ignoreCase = true)
-                                            ) {
-                                                try {
-                                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(nextUrl)))
-                                                } catch (_: Exception) {
-                                                }
-                                            }
-                                            return true
-                                        }
-
-                                        override fun onReceivedError(
-                                            view: WebView?,
-                                            request: WebResourceRequest?,
-                                            error: WebResourceError?
-                                        ) {
-                                            if (request?.isForMainFrame == true) {
-                                                readerState = ExternalReaderState.Fallback(
-                                                    reason = "This page could not be displayed inside the app. You can open it directly in your browser.",
-                                                    canRetryInApp = true
-                                                )
-                                            }
-                                        }
-
-                                        override fun onReceivedHttpError(
-                                            view: WebView?,
-                                            request: WebResourceRequest?,
-                                            errorResponse: WebResourceResponse?
-                                        ) {
-                                            val code = errorResponse?.statusCode ?: 0
-                                            if (request?.isForMainFrame == true && code >= 400) {
-                                                readerState = ExternalReaderState.Fallback(
-                                                    reason = "$sourceLabel blocked in-app viewing (HTTP $code). Open the original article in your browser instead.",
-                                                    canRetryInApp = true
-                                                )
-                                            }
-                                        }
-
-                                        override fun onReceivedSslError(
-                                            view: WebView?,
-                                            handler: SslErrorHandler?,
-                                            error: SslError?
-                                        ) {
-                                            handler?.cancel()
-                                            readerState = ExternalReaderState.Fallback(
-                                                reason = "Secure in-app preview could not verify this site's certificate. Please open it in your device browser.",
-                                                canRetryInApp = false
-                                            )
-                                        }
-                                    }
-                                    webViewRef = this
-                                    loadUrl(targetUrl)
-                                }
-                            }
-                        )
-                    }
-
-                    is ExternalReaderState.Fallback -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(20.dp)
-                                .testTag("ca_external_reader_fallback"),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = CaPalette.CardWhite,
-                                border = BorderStroke(1.2.dp, CaPalette.SubtleGoldBorder),
-                                shadowElevation = 2.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(22.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(60.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFEEF2FF)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            tint = Color(0xFF3730A3),
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFEEF2FF)
-                                    ) {
-                                        Text(
-                                            text = "SOURCE: ${sourceLabel.uppercase()}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.8.sp,
-                                            color = Color(0xFF3730A3),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-
-                                    Text(
-                                        text = article.title,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = CaPalette.InkPrimary,
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 24.sp
-                                    )
-
-                                    if (article.summary.isNotBlank()) {
-                                        Text(
-                                            text = article.summary,
-                                            fontSize = 13.5.sp,
-                                            color = CaPalette.InkSecondary,
-                                            textAlign = TextAlign.Center,
-                                            lineHeight = 20.sp
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = CaPalette.WarmSurface,
-                                        border = BorderStroke(1.dp, CaPalette.ChampagneBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = state.reason,
-                                            fontSize = 12.5.sp,
-                                            color = CaPalette.InkSecondary,
-                                            textAlign = TextAlign.Center,
-                                            lineHeight = 18.sp,
-                                            modifier = Modifier.padding(12.dp)
-                                        )
-                                    }
-
-                                    Button(
-                                        onClick = { openInExternalBrowser() },
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = CaPalette.Emerald),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 52.dp)
-                                            .testTag("ca_external_open_browser_cta")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "Open Original Article in Browser",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    if (state.canRetryInApp) {
-                                        OutlinedButton(
-                                            onClick = { reloadNonce++ },
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 48.dp)
-                                        ) {
-                                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Retry In-App View", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // 3-Language Translation View (English | Telugu | Urdu)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                val isRtl = effectiveLangSpec.isRtl
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 ) {
-                    if (isTranslating3Lang) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFEF3C7),
-                            modifier = Modifier.fillMaxWidth()
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
+                        border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ca_external_article_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFFD97706))
-                                Text("Generating 3-Language View (English, Telugu, Urdu)...", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF92400E))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (effectiveLangCode == "en") Color(0xFFE0E7FF) else Color(0xFFDCFCE7)
+                                ) {
+                                    Text(
+                                        text = if (effectiveLangCode == "en") {
+                                            "ENGLISH • PUBLISHED"
+                                        } else {
+                                            "${effectiveLangSpec.nativeLabel} • VERIFIED"
+                                        },
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (effectiveLangCode == "en") Color(0xFF3730A3) else Color(0xFF166534),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (article.publishedDate.isNotBlank()) {
+                                    Text(
+                                        text = article.publishedDate,
+                                        fontSize = 11.5.sp,
+                                        color = CaPalette.InkMuted
+                                    )
+                                }
                             }
-                        }
-                    }
 
-                    // 1. English Card
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFE0E7FF)) {
-                                Text("1. ENGLISH (EN)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF3730A3), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-                            }
-                            Text(article.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CaPalette.InkPrimary)
-                            if (article.summary.isNotBlank()) {
-                                Text(article.summary, fontSize = 13.sp, color = CaPalette.InkSecondary)
-                            }
-                            if (article.content.isNotBlank() && article.content != article.summary) {
+                            Text(
+                                text = displayTitle,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CaPalette.InkPrimary,
+                                lineHeight = 26.sp,
+                                textAlign = TextAlign.Start
+                            )
+
+                            if (displaySummary.isNotBlank()) {
                                 HorizontalDivider(color = Color(0xFFE2E8F0))
-                                Text(article.content, fontSize = 13.sp, color = CaPalette.InkPrimary, lineHeight = 20.sp)
+                                Text(
+                                    text = displaySummary,
+                                    fontSize = 14.sp,
+                                    color = CaPalette.InkSecondary,
+                                    lineHeight = 22.sp,
+                                    textAlign = TextAlign.Start
+                                )
                             }
                         }
                     }
-
-                    // 2. Telugu Card (తెలుగు)
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFDCFCE7)) {
-                                Text("2. TELUGU (తెలుగు - Mother Tongue)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF166534), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-                            }
-                            Text(teTitle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CaPalette.InkPrimary)
-                            if (teSummary.isNotBlank()) {
-                                Text(teSummary, fontSize = 13.sp, color = CaPalette.InkSecondary)
-                            }
-                            if (teContent.isNotBlank() && teContent != teSummary) {
-                                HorizontalDivider(color = Color(0xFFE2E8F0))
-                                Text(teContent, fontSize = 13.sp, color = CaPalette.InkPrimary, lineHeight = 20.sp)
-                            }
-                        }
-                    }
-
-                    // 3. Urdu Card (اردو - RTL)
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = CaPalette.CardWhite),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFFEE2E2)) {
-                                    Text("3. URDU (اردو - RTL)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF991B1B), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-                                }
-                                Text(urTitle, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CaPalette.InkPrimary, textAlign = TextAlign.Start)
-                                if (urSummary.isNotBlank()) {
-                                    Text(urSummary, fontSize = 13.sp, color = CaPalette.InkSecondary, textAlign = TextAlign.Start)
-                                }
-                                if (urContent.isNotBlank() && urContent != urSummary) {
-                                    HorizontalDivider(color = Color(0xFFE2E8F0))
-                                    Text(urContent, fontSize = 13.sp, color = CaPalette.InkPrimary, lineHeight = 20.sp, textAlign = TextAlign.Start)
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
+
+                if (ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
+                    Button(
+                        onClick = { openInExternalBrowser() },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CaPalette.Emerald),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("ca_external_open_browser_cta")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Read Full Source Article in Browser",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 }
-

@@ -40,7 +40,7 @@ fun UploadedEntityImageOnly(
     contentDescription: String,
     cacheBustKey: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Fit
 ) {
     val rev = SampleData.subjectUpdateRevision.intValue
     AppFhdImage(
@@ -50,6 +50,7 @@ fun UploadedEntityImageOnly(
         title = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
+        preserveAspectRatio = true,
         cacheBustKey = "${cacheBustKey}_${rev}_${imageUrl.orEmpty().hashCode()}"
     )
 }
@@ -71,7 +72,7 @@ fun UploadedEntityCardLayout(
     downloadContentDescription: String = "Download",
     statsFooterContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Fit
 ) {
     val subjectPalette = EntityColorScheme.Subjects
     val footerBrush = remember {
@@ -88,6 +89,7 @@ fun UploadedEntityCardLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SubjectCardDesignTokens.ImageHeight)
+                .background(Color(0xFFF8FAFC))
         ) {
             UploadedEntityImageOnly(
                 imageUrl = imageUrl,
@@ -233,7 +235,7 @@ fun CompactEntityDashboardCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         modifier = modifier
             .fillMaxWidth()
-            .height(104.dp)
+            .height(86.dp)
             .testTag(dashboardTestTag)
     ) {
         Box(
@@ -245,7 +247,7 @@ fun CompactEntityDashboardCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(

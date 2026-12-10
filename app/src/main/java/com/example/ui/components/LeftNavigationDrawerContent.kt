@@ -567,12 +567,14 @@ private fun ExactDrawerCardItem(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (item.showCardImage && item.cardImageUrl.isNotBlank()) {
-                coil.compose.AsyncImage(
-                    model = item.cardImageUrl,
+                AppFhdImage(
+                    imageUrl = item.cardImageUrl,
                     contentDescription = null,
                     contentScale = getContentScaleByName(item.cardImageScaleType),
-                    alpha = item.cardImageOpacity,
-                    modifier = Modifier.matchParentSize()
+                    cacheBustKey = "drawer_card_${item.id}_${item.cardImageUrl.hashCode()}",
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = item.cardImageOpacity }
                 )
                 Box(
                     modifier = Modifier
@@ -615,10 +617,11 @@ private fun ExactDrawerCardItem(
                                     .border(1.5.dp, LuxuriousGold, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                AsyncImage(
-                                    model = customAvatarUrl,
+                                AppFhdImage(
+                                    imageUrl = customAvatarUrl,
                                     contentDescription = styledDisplayTitle,
                                     contentScale = ContentScale.Crop,
+                                    cacheBustKey = "drawer_avatar_${customAvatarUrl.hashCode()}",
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

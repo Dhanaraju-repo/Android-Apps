@@ -443,12 +443,12 @@ fun UserProfileScreen(
                                                         color = iconCircleBg,
                                                         border = BorderStroke(1.5.dp, champagneGoldBorder.copy(alpha = 0.75f))
                                                     ) {
-                                                        if (profileImageRequest != null) {
-                                                            AsyncImage(
-                                                                model = profileImageRequest,
+                                                        if (!effectiveProfileImageUrl.isNullOrBlank()) {
+                                                            com.example.ui.components.AppFhdImage(
+                                                                imageUrl = effectiveProfileImageUrl,
                                                                 contentDescription = "Profile Picture",
                                                                 contentScale = ContentScale.Crop,
-                                                                filterQuality = FilterQuality.High,
+                                                                cacheBustKey = "profile_avatar_${effectiveProfileImageUrl.hashCode()}",
                                                                 modifier = Modifier
                                                                     .fillMaxSize()
                                                                     .clip(CircleShape)
@@ -1612,12 +1612,12 @@ fun UserProfileScreen(
                                             .clip(CircleShape)
                                     )
                                 }
-                                dialogPreviewRequest != null -> {
-                                    AsyncImage(
-                                        model = dialogPreviewRequest,
+                                !effectiveProfileImageUrl.isNullOrBlank() -> {
+                                    com.example.ui.components.AppFhdImage(
+                                        imageUrl = effectiveProfileImageUrl,
                                         contentDescription = "Current Profile Picture",
                                         contentScale = ContentScale.Crop,
-                                        filterQuality = FilterQuality.High,
+                                        cacheBustKey = "profile_preview_${effectiveProfileImageUrl.hashCode()}",
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(CircleShape)

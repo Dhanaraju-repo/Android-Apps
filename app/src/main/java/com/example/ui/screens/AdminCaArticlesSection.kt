@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,9 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -30,8 +33,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.SampleData
 import com.example.model.ArticleAttachment
 import com.example.model.CurrentAffair
+import com.example.model.SupportedLanguageCatalog
 import com.example.util.CurrentAffairsDepartmentEngine
+import com.example.util.EducationalTranslationEngine
 import com.example.util.FirebaseSyncManager
+import com.example.util.MultilingualExamManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -113,7 +119,11 @@ fun AdminCaArticlesSection() {
     // Dialogs
     var previewArticle by remember { mutableStateOf<CurrentAffair?>(null) }
     var historyArticle by remember { mutableStateOf<CurrentAffair?>(null) }
+    var reviewingTranslationsArticle by remember { mutableStateOf<CurrentAffair?>(null) }
     var pendingDeleteTargets by remember { mutableStateOf<List<CurrentAffair>>(emptyList()) }
+    val motherLangCode = remember(activeAppId) {
+        MultilingualExamManager.getSecondaryLanguageForExam(activeAppId)
+    }
 
     val duplicateReport = remember(title, allArticles, editingId) {
         CurrentAffairsDepartmentEngine.findDuplicateArticles(
@@ -239,6 +249,21 @@ fun AdminCaArticlesSection() {
             scheduledDate = scheduledDate.trim(),
             scheduledTime = scheduledTime.trim().ifBlank { "09:00" },
             authorName = authorName.trim(),
+            localizedTitles = existing?.localizedTitles.orEmpty().toMutableMap().apply {
+                put("en", title.trim())
+            },
+            localizedSummaries = existing?.localizedSummaries.orEmpty().toMutableMap().apply {
+                put("en", summary.trim())
+            },
+            localizedContents = existing?.localizedContents.orEmpty().toMutableMap().apply {
+                put("en", content.trim())
+            },
+            localizedKeyPoints = existing?.localizedKeyPoints.orEmpty().toMutableMap().apply {
+                put("en", keyPointsRaw.lines().map { it.trim() }.filter { it.isNotBlank() })
+            },
+            approvedLanguages = existing?.approvedLanguages.orEmpty().toMutableMap().apply {
+                put("en", true)
+            },
             versionHistory = existing?.versionHistory ?: emptyList(),
             updatedAt = System.currentTimeMillis(),
             isSampleContent = existing?.isSampleContent ?: false
@@ -728,6 +753,9 @@ fun AdminCaArticlesSection() {
                                     scheduledTime = art.scheduledTime
                                     isFeatured = art.isFeatured
                                 }) { Text("Edit", fontSize = 11.5.sp) }
+                                TextButton(onClick = { reviewingTranslationsArticle = art }) {
+                                    Text("Review Translations", fontSize = 11.5.sp, color = Color(0xFF2563EB))
+                                }
                                 TextButton(onClick = { previewArticle = art }) { Text("Preview", fontSize = 11.5.sp) }
                                 if (art.isArchived || !art.status.equals("PUBLISHED", true)) {
                                     TextButton(onClick = {
@@ -884,6 +912,257 @@ fun AdminCaArticlesSection() {
                 onHome = { previewArticle = null },
                 onOpenAttachmentPdf = { _, _ -> }
             )
+        }
+    }
+
+    // Internal Article Translation Review & Approval Dialog (Mother Tongue + Urdu RTL)
+    reviewingTranslationsArticle?.let { target ->
+        InternalArticleTranslationReviewDialog(
+            article = target,
+            motherLangCode = motherLangCode,
+            onDismiss = { reviewingTranslationsArticle = null },
+            onSave = { updated ->
+                scope.launch {
+                    val res = CurrentAffairsDepartmentEngine.saveArticleConfirmed(
+                        article = updated,
+                        auditAction = "APPROVE_ARTICLE_TRANSLATIONS",
+                        details = "Updated translations & approvals for ${updated.id}"
+                    )
+                    Toast.makeText(
+                        context,
+                        if (res.isSuccess) "Translations & approvals synced!" else "Sync failed.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    reviewingTranslationsArticle = null
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InternalArticleTranslationReviewDialog(
+    article: CurrentAffair,
+    motherLangCode: String,
+    onDismiss: () -> Unit,
+    onSave: (CurrentAffair) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val motherLang = remember(motherLangCode) { SupportedLanguageCatalog.findByCode(motherLangCode) }
+    var activeLang by remember { mutableStateOf(motherLangCode) }
+    var isDrafting by remember { mutableStateOf(false) }
+
+    var motherTitle by remember(article.id) { mutableStateOf(article.localizedTitles[motherLangCode].orEmpty()) }
+    var motherSummary by remember(article.id) { mutableStateOf(article.localizedSummaries[motherLangCode].orEmpty()) }
+    var motherContent by remember(article.id) { mutableStateOf(article.localizedContents[motherLangCode].orEmpty()) }
+    var motherApproved by remember(article.id) { mutableStateOf(article.approvedLanguages[motherLangCode] == true) }
+
+    var urduTitle by remember(article.id) { mutableStateOf(article.localizedTitles["ur"].orEmpty()) }
+    var urduSummary by remember(article.id) { mutableStateOf(article.localizedSummaries["ur"].orEmpty()) }
+    var urduContent by remember(article.id) { mutableStateOf(article.localizedContents["ur"].orEmpty()) }
+    var urduApproved by remember(article.id) { mutableStateOf(article.approvedLanguages["ur"] == true) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Surface(color = Color(0xFFF8FAFC), border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Review & Approve Translations", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(article.title, fontSize = 11.sp, color = Color(0xFF64748B), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(motherLangCode to motherLang.nativeLabel, "ur" to "اردو (Urdu)").distinctBy { it.first }.forEach { (code, lbl) ->
+                        val selected = activeLang == code
+                        Surface(
+                            onClick = { activeLang = code },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) Color(0xFF2563EB) else Color(0xFFF1F5F9),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = lbl,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.White else Color(0xFF334155),
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("English (Published by Default):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                            Text(article.title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            if (article.summary.isNotBlank()) {
+                                Text(article.summary, fontSize = 11.sp, color = Color(0xFF475569))
+                            }
+                            Text(article.content.take(400), fontSize = 11.sp, color = Color(0xFF334155), maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (!isDrafting) {
+                                isDrafting = true
+                                scope.launch {
+                                    val tDraft = EducationalTranslationEngine.translateTextAsync(article.title, activeLang)
+                                    val sDraft = if (article.summary.isNotBlank()) {
+                                        EducationalTranslationEngine.translateTextAsync(article.summary, activeLang)
+                                    } else ""
+                                    val cDraft = if (article.content.isNotBlank()) {
+                                        EducationalTranslationEngine.translateTextAsync(article.content, activeLang)
+                                    } else ""
+                                    if (activeLang == "ur") {
+                                        if (urduTitle.isBlank()) urduTitle = tDraft
+                                        if (urduSummary.isBlank()) urduSummary = sDraft
+                                        if (urduContent.isBlank()) urduContent = cDraft
+                                    } else {
+                                        if (motherTitle.isBlank()) motherTitle = tDraft
+                                        if (motherSummary.isBlank()) motherSummary = sDraft
+                                        if (motherContent.isBlank()) motherContent = cDraft
+                                    }
+                                    isDrafting = false
+                                }
+                            }
+                        },
+                        enabled = !isDrafting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isDrafting) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                        else Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Auto-Draft ${if (activeLang == "ur") "Urdu" else motherLang.englishName} Translation", fontSize = 11.5.sp)
+                    }
+
+                    val isUrduTab = activeLang == "ur"
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (isUrduTab) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = if (isUrduTab) urduTitle else motherTitle,
+                                onValueChange = { if (isUrduTab) urduTitle = it else motherTitle = it },
+                                label = { Text("Translated Title (${if (isUrduTab) "اردو" else motherLang.nativeLabel})") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = if (isUrduTab) urduSummary else motherSummary,
+                                onValueChange = { if (isUrduTab) urduSummary = it else motherSummary = it },
+                                label = { Text("Translated Summary") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = if (isUrduTab) urduContent else motherContent,
+                                onValueChange = { if (isUrduTab) urduContent = it else motherContent = it },
+                                label = { Text("Translated Body") },
+                                minLines = 5,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isUrduTab) "Approve & Publish Urdu (اردو)" else "Approve & Publish ${motherLang.englishName}",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Switch(
+                            checked = if (isUrduTab) urduApproved else motherApproved,
+                            onCheckedChange = { checked ->
+                                if (isUrduTab) urduApproved = checked else motherApproved = checked
+                            }
+                        )
+                    }
+                }
+
+                Surface(color = Color(0xFFF8FAFC), border = BorderStroke(1.dp, Color(0xFFE2E8F0))) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        Button(
+                            onClick = {
+                                val updatedTitles = article.localizedTitles.toMutableMap().apply {
+                                    put("en", article.title)
+                                    if (motherTitle.isNotBlank()) put(motherLangCode, motherTitle.trim()) else remove(motherLangCode)
+                                    if (urduTitle.isNotBlank()) put("ur", urduTitle.trim()) else remove("ur")
+                                }
+                                val updatedSummaries = article.localizedSummaries.toMutableMap().apply {
+                                    put("en", article.summary)
+                                    if (motherSummary.isNotBlank()) put(motherLangCode, motherSummary.trim()) else remove(motherLangCode)
+                                    if (urduSummary.isNotBlank()) put("ur", urduSummary.trim()) else remove("ur")
+                                }
+                                val updatedContents = article.localizedContents.toMutableMap().apply {
+                                    put("en", article.content)
+                                    if (motherContent.isNotBlank()) put(motherLangCode, motherContent.trim()) else remove(motherLangCode)
+                                    if (urduContent.isNotBlank()) put("ur", urduContent.trim()) else remove("ur")
+                                }
+                                val updatedApprovals = article.approvedLanguages.toMutableMap().apply {
+                                    put("en", true)
+                                    put(motherLangCode, motherApproved && motherTitle.isNotBlank() && motherContent.isNotBlank())
+                                    put("ur", urduApproved && urduTitle.isNotBlank() && urduContent.isNotBlank())
+                                }
+                                onSave(
+                                    article.copy(
+                                        localizedTitles = updatedTitles,
+                                        localizedSummaries = updatedSummaries,
+                                        localizedContents = updatedContents,
+                                        approvedLanguages = updatedApprovals,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Save & Sync", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
     }
 }

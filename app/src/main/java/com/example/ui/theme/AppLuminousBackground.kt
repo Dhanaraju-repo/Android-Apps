@@ -1,12 +1,19 @@
 package com.example.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Modifier
@@ -180,6 +187,19 @@ fun AppLuminousBackground(
                 ?: com.example.util.CdnConfigManager.resolveImageUrl(activeWallpaperUrl)
                 ?: activeWallpaperUrl
             else -> activeWallpaperUrl
+        }
+    }
+
+    val view = LocalView.current
+    val activityContext = LocalContext.current
+    val useDarkStatusBarBackdrop = isDark || wallpaperModel != null
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (activityContext as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                isAppearanceLightStatusBars = !useDarkStatusBarBackdrop
+            }
         }
     }
 
@@ -409,11 +429,25 @@ fun AppLuminousBackground(
                     }
             )
         }
-    }
-
-    // Render the child components cleanly above the luxury background
-    Box(modifier = modifier.fillMaxSize()) {
-        content()
+        if (useDarkStatusBarBackdrop) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Black.copy(alpha = 0.15f)
+                            )
+                        )
+                    )
+            )
+        }
+        // Render the child components cleanly above the luxury background & status bar scrim
+        Box(modifier = modifier.fillMaxSize()) {
+            content()
+        }
     }
 }
 

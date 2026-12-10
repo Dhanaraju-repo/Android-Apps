@@ -81,8 +81,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onNavigateToHome: () -> Unit = {},
     onNavigateToAnimationStudio: () -> Unit,
-    onNavigateToCardDesignStudio: () -> Unit,
-    onNavigateToLanguagePicker: (() -> Unit)? = null
+    onNavigateToCardDesignStudio: () -> Unit
 ) {
     EnsureVisibleStatusBar()
     BackHandler { onBack() }
@@ -194,12 +193,6 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Section 0: Unified Multilingual Language & Exam Preference
-                item {
-                    com.example.ui.components.MultilingualExamLanguageSettingsCard(
-                        onOpenWelcomeLanguagePicker = onNavigateToLanguagePicker
-                    )
-                }
 
                 // Section 1: Compact Studio Launchers (Unique non-MCQ customization studios)
                 item {

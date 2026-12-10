@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -403,10 +404,8 @@ fun PremiumTopBar(
             ) {
                 // Optional Uploaded Background Image Layer
                 if (isCustom && config.backgroundType.equals("IMAGE", ignoreCase = true) && config.backgroundImageUrl.isNotBlank()) {
-                    val resolvedImgUrl = com.example.util.CdnConfigManager.resolveImageUrl(config.backgroundImageUrl)
-                        ?: config.backgroundImageUrl
-                    AsyncImage(
-                        model = resolvedImgUrl,
+                    AppFhdImage(
+                        imageUrl = config.backgroundImageUrl,
                         contentDescription = null,
                         contentScale = when (config.imageScale.lowercase()) {
                             "fit" -> ContentScale.Fit
@@ -414,8 +413,10 @@ fun PremiumTopBar(
                             "inside" -> ContentScale.Inside
                             else -> ContentScale.Crop
                         },
-                        alpha = config.imageOpacity.coerceIn(0.15f, 1f),
-                        modifier = Modifier.fillMaxSize()
+                        cacheBustKey = "topbar_bg_${config.backgroundImageUrl.hashCode()}",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = config.imageOpacity.coerceIn(0.15f, 1f) }
                     )
                     if (config.overlayOpacity > 0f) {
                         Box(

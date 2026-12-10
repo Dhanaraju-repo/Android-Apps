@@ -223,12 +223,12 @@ fun AppscGroup2HeaderCard(
                 if (config.isLogoEnabled) {
                     val logoSize = if (isCustom) config.logoSizeDp.coerceIn(42, 76).dp else 62.dp
                     if (config.logoImageUrl.isNotBlank()) {
-                        val resolvedLogoUrl = com.example.util.CdnConfigManager.resolveImageUrl(config.logoImageUrl)
-                            ?: config.logoImageUrl
-                        coil.compose.AsyncImage(
-                            model = resolvedLogoUrl,
+                        AppFhdImage(
+                            imageUrl = config.logoImageUrl,
                             contentDescription = "App Logo",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            preserveAspectRatio = true,
+                            cacheBustKey = "login_logo_${config.logoImageUrl.hashCode()}",
                             modifier = Modifier
                                 .size(logoSize)
                                 .clip(RoundedCornerShape(14.dp))

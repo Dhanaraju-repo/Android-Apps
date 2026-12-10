@@ -194,11 +194,25 @@ object ExternalArticleUtils {
         status: String,
         summary: String = "",
         thumbnailUrl: String = "",
-        existingUpdatedAt: Long = System.currentTimeMillis()
+        existingUpdatedAt: Long = System.currentTimeMillis(),
+        localizedTitles: Map<String, String> = emptyMap(),
+        localizedSummaries: Map<String, String> = emptyMap(),
+        approvedLanguages: Map<String, Boolean> = mapOf("en" to true)
     ): CurrentAffair {
         val cleanUrl = externalUrl.trim()
         val cleanAppId = appId.trim()
+        val cleanTitle = title.trim()
+        val cleanSummary = summary.trim()
         val normalizedStatus = if (status.trim().equals("DRAFT", ignoreCase = true)) "DRAFT" else "PUBLISHED"
+        val mergedTitles = localizedTitles.toMutableMap().apply {
+            if (cleanTitle.isNotBlank()) put("en", cleanTitle)
+        }
+        val mergedSummaries = localizedSummaries.toMutableMap().apply {
+            if (cleanSummary.isNotBlank()) put("en", cleanSummary)
+        }
+        val mergedApprovals = approvedLanguages.toMutableMap().apply {
+            if (!containsKey("en")) put("en", true)
+        }
         return CurrentAffair(
             id = id,
             appId = cleanAppId,
@@ -206,7 +220,7 @@ object ExternalArticleUtils {
             month = month.trim(),
             year = year.trim(),
             category = category.trim(),
-            title = title.trim(),
+            title = cleanTitle,
             content = "", // Strictly empty: never store third-party article body content
             keyPoints = emptyList(),
             sourceUrl = cleanUrl,
@@ -215,17 +229,20 @@ object ExternalArticleUtils {
             readTimeMinutes = 0,
             status = normalizedStatus,
             isSharedMultiApp = false,
-            summary = summary.trim(),
+            summary = cleanSummary,
             isFeatured = false,
             isArchived = false,
-            navigationTarget = "EXTERNAL_WEBVIEW",
+            navigationTarget = "EXTERNAL_READER",
             updatedAt = existingUpdatedAt,
             isSampleContent = false,
             articleType = ARTICLE_TYPE_EXTERNAL,
             externalUrl = cleanUrl,
             normalizedExternalUrl = normalizeExternalArticleUrl(cleanUrl),
             sourceWebsiteName = sourceWebsiteName.trim(),
-            language = language.trim().ifBlank { "English" }
+            language = language.trim().ifBlank { "English" },
+            localizedTitles = mergedTitles,
+            localizedSummaries = mergedSummaries,
+            approvedLanguages = mergedApprovals
         )
     }
 

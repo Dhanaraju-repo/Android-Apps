@@ -715,6 +715,9 @@ object CdnConfigManager {
  */
 class CdnUrlCoilMapper : Mapper<String, String> {
     override fun map(data: String, options: Options): String? {
+        if (options.parameters.value<Boolean>("bypass_cdn_rewrite") == true) {
+            return null
+        }
         val resolved = CdnConfigManager.resolveImageUrl(data) ?: return null
         return if (resolved != data) resolved else null
     }

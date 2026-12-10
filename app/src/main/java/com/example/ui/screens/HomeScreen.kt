@@ -1892,7 +1892,7 @@ fun HomeUnitPreviewCard(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = BorderStroke(
             unitAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
-            com.example.ui.theme.EntityColorScheme.Subjects.border
+            unitBorderColor
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(unitAppearance)),
         modifier = modifier
@@ -2090,7 +2090,7 @@ fun HomeUnitPreviewCard(
                                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                                     border = BorderStroke(
                                         topicAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
-                                        com.example.ui.theme.EntityColorScheme.Subjects.border
+                                        topicBorderColor
                                     ),
                                     elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(topicAppearance)),
                                     modifier = Modifier
@@ -2489,8 +2489,8 @@ fun HomeLiveContentDashboard(
                     .background(
                         Brush.verticalGradient(colors = listOf(containerBgStart, containerBgEnd, containerBgStart))
                     )
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 // Header: Status Beacon + Title + Subtitle + Refresh Button + "Live Bank >" Button
                 Row(
@@ -2558,22 +2558,22 @@ fun HomeLiveContentDashboard(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "${config.headerTitlePrefix} ",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = headerTitleColor,
                                     letterSpacing = 0.2.sp
                                 )
                                 Text(
                                     text = config.headerTitleSuffix,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = headerTitleColor,
                                     letterSpacing = 0.2.sp
                                 )
                             }
                             Text(
-                                text = config.headerSubtitle,
-                                fontSize = 9.sp,
+                                text = "Updated $lastSyncedTime • ${config.headerSubtitle}",
+                                fontSize = 8.5.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = headerSubtitleColor,
                                 maxLines = 1,
@@ -2683,34 +2683,11 @@ fun HomeLiveContentDashboard(
                     }
                 }
 
-                // Small 'Last updated: [Time]' timestamp label below the header
+                // SINGLE HORIZONTAL ROW: All 5 compact Statistic Cards
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Text(
-                        text = "Last updated: $lastSyncedTime",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF94A3B8)
-                    )
-                }
-
-                // SINGLE HORIZONTAL ROW: All 5 Statistic Cards with generous spacing and breathing room
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Card 1: Subjects – Orange
@@ -2861,7 +2838,7 @@ fun SingleRowMetricCard(
 
     Card(
         modifier = modifier
-            .height(90.dp)
+            .height(72.dp)
             .graphicsLayer {
                 scaleX = pressState.scale
                 scaleY = pressState.scale
@@ -2870,22 +2847,22 @@ fun SingleRowMetricCard(
                 interactionSource = pressState.interactionSource,
                 indication = null
             ) { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
-        border = BorderStroke(1.5.dp, cardBorderColor),
+        border = BorderStroke(1.2.dp, cardBorderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = pressState.elevation)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 5.dp, horizontal = 2.dp),
+                .padding(vertical = 4.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Circular solid icon badge
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(badgeBgColor),
                 contentAlignment = Alignment.Center
@@ -2897,7 +2874,7 @@ fun SingleRowMetricCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -2912,7 +2889,7 @@ fun SingleRowMetricCard(
             ) { targetCount ->
                 Text(
                     text = "$targetCount",
-                    fontSize = 17.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     color = textColor,
                     maxLines = 1,
@@ -2923,7 +2900,7 @@ fun SingleRowMetricCard(
             // Clean concise label
             Text(
                 text = displayTitle,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor.copy(alpha = 0.95f),
                 maxLines = 1,

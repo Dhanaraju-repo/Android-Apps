@@ -54,9 +54,13 @@ private val drawableResCache = java.util.concurrent.ConcurrentHashMap<String, In
  * resolution (1200px width with 85% WebP quality) avoiding downscaled or blurry rendering on high-DPI displays.
  * Keeps the exact photo ID, composition, aspect ratio, and framing completely intact.
  */
-fun optimizeImageUrlForFhd(url: String?, preserveAspectRatio: Boolean = false): String? {
+fun optimizeImageUrlForFhd(url: String?, preserveAspectRatio: Boolean = false, rewriteCdn: Boolean = true): String? {
     if (url.isNullOrBlank()) return null
-    val trimmed = com.example.util.CdnConfigManager.resolveImageUrl(url.trim()) ?: url.trim()
+    val trimmed = if (rewriteCdn) {
+        com.example.util.CdnConfigManager.resolveImageUrl(url.trim()) ?: url.trim()
+    } else {
+        url.trim()
+    }
     if (trimmed.contains("images.unsplash.com")) {
         val base = trimmed.substringBefore("?")
         val fit = if (preserveAspectRatio) "max" else "crop"
@@ -166,7 +170,7 @@ fun AppFhdImage(
         } else {
             val baseCandidates = com.example.util.CdnConfigManager.buildFallbackCandidateUrls(raw)
             val mapped = baseCandidates.mapNotNull { candidate ->
-                val fhd = optimizeImageUrlForFhd(candidate, preserveAspectRatio) ?: candidate
+                val fhd = optimizeImageUrlForFhd(candidate, preserveAspectRatio, rewriteCdn = false) ?: candidate
                 if (fhd.contains("/exam_media/")) {
                     com.example.util.ImageStorageManager.resolveAndSyncLocalMediaUrl(context, fhd) {
                         cloudMediaRevision++
@@ -224,7 +228,8 @@ fun AppFhdImage(
             val isHttpSource = remember(activeUrl) {
                 activeUrl.startsWith("http://", ignoreCase = true) || activeUrl.startsWith("https://", ignoreCase = true)
             }
-            val imageRequest = remember(activeUrl, effectiveCacheKey, isHttpSource, context) {
+            val isFallbackAttempt = candidateIndex > 0
+            val imageRequest = remember(activeUrl, effectiveCacheKey, isHttpSource, isFallbackAttempt, context) {
                 ImageRequest.Builder(context)
                     .data(effectiveData)
                     .memoryCacheKey(effectiveCacheKey)
@@ -236,6 +241,9 @@ fun AppFhdImage(
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .apply {
+                        if (isFallbackAttempt) {
+                            setParameter("bypass_cdn_rewrite", true, null)
+                        }
                         if (isHttpSource) {
                             addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
                         }

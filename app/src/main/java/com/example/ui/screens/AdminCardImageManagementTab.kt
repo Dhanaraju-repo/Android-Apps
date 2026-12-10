@@ -286,10 +286,12 @@ fun AdminCardImageManagementTab() {
                             modifier = Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)),
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            AsyncImage(
-                                model = item.imageUrl.ifEmpty { "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800" },
+                            com.example.ui.components.AppFhdImage(
+                                imageUrl = item.imageUrl.ifEmpty { "https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=800" },
                                 contentDescription = item.cardTitle,
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.Fit,
+                                preserveAspectRatio = true,
+                                cacheBustKey = "admin_card_img_${item.id}_${item.imageUrl.hashCode()}",
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

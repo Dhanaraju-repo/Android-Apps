@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -424,6 +425,11 @@ private fun MockTestCategoriesHomeScreen(
     topicWiseCount: Int,
     onSelectCategory: (MockTestMode) -> Unit
 ) {
+    val activeAppId by SampleData.currentActiveAppId
+    val cardRev = SampleData.cardImagesUpdateRevision.intValue
+    val mockTestCards = remember(activeAppId, cardRev) {
+        SampleData.getCardImagesForAppAndType(activeAppId, "MOCK_TEST").filter { it.imageUrl.isNotBlank() }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -432,6 +438,47 @@ private fun MockTestCategoriesHomeScreen(
         contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (mockTestCards.isNotEmpty()) {
+            item(key = "admin_mock_test_cards") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    mockTestCards.forEach { cardItem ->
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("student_mock_test_card_${cardItem.id}")
+                        ) {
+                            Column {
+                                com.example.ui.components.AppFhdImage(
+                                    imageUrl = cardItem.imageUrl,
+                                    contentDescription = cardItem.cardTitle,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                    preserveAspectRatio = true,
+                                    cacheBustKey = "mock_card_${cardItem.id}_${cardRev}_${cardItem.imageUrl.hashCode()}",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(160.dp)
+                                        .background(Color(0xFFF8FAFC))
+                                )
+                                if (cardItem.cardTitle.isNotBlank()) {
+                                    Text(
+                                        text = cardItem.cardTitle,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // 1. FULL-LENGTH MOCK TESTS CARD
         item {
             CategorySelectionCard(

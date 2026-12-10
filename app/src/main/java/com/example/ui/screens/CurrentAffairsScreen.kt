@@ -62,6 +62,7 @@ fun CurrentAffairsScreen(
     onNavigateToPdf: (pdfUrl: String, title: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    com.example.ui.components.LightStatusBarIcons()
     val activeAppId by SampleData.currentActiveAppId
     val departmentConfig = SampleData.getCurrentAffairsDepartmentConfig(activeAppId)
 
@@ -420,6 +421,11 @@ private fun CurrentAffairsHomeContent(
     val hasMonthlyPdf = remember(selectedEdition) {
         selectedEdition != null && CurrentAffairsDepartmentEngine.isMonthlyPdfVisibleToUsers(selectedEdition)
     }
+    val activeAppId by SampleData.currentActiveAppId
+    val cardRev = SampleData.cardImagesUpdateRevision.intValue
+    val adminCaCards = remember(activeAppId, cardRev) {
+        SampleData.getCardImagesForAppAndType(activeAppId, "CURRENT_AFFAIRS").filter { it.imageUrl.isNotBlank() }
+    }
 
     Scaffold(
         containerColor = CaPalette.IvoryBg,
@@ -542,6 +548,48 @@ private fun CurrentAffairsHomeContent(
                                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                                         color = if (isSelected) Color.White else CaPalette.InkPrimary
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (adminCaCards.isNotEmpty()) {
+                item(key = "admin_ca_uploaded_cards") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        adminCaCards.forEach { cardItem ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, CaPalette.ChampagneBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_ca_card_image_${cardItem.id}")
+                            ) {
+                                Column {
+                                    com.example.ui.components.AppFhdImage(
+                                        imageUrl = cardItem.imageUrl,
+                                        contentDescription = cardItem.cardTitle,
+                                        contentScale = ContentScale.Fit,
+                                        preserveAspectRatio = true,
+                                        cacheBustKey = "ca_card_${cardItem.id}_${cardRev}_${cardItem.imageUrl.hashCode()}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(170.dp)
+                                            .background(Color(0xFFF8FAFC))
+                                    )
+                                    if (cardItem.cardTitle.isNotBlank()) {
+                                        Text(
+                                            text = cardItem.cardTitle,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CaPalette.InkPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -928,13 +976,16 @@ private fun MonthlyPosterCard(
     ) {
         Column {
             if (poster.imageUrl.isNotBlank()) {
-                AsyncImage(
-                    model = poster.imageUrl,
+                com.example.ui.components.AppFhdImage(
+                    imageUrl = poster.imageUrl,
                     contentDescription = poster.title.ifBlank { "${edition.month} ${edition.year} Poster" },
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
+                    preserveAspectRatio = true,
+                    cacheBustKey = "ca_poster_${poster.id}_${poster.imageUrl.hashCode()}",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
+                        .height(160.dp)
+                        .background(Color(0xFFF8FAFC))
                         .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 )
             } else {

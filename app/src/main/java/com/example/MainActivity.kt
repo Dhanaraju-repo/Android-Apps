@@ -389,17 +389,12 @@ fun AppNavigationHost() {
 
         val hasSession = com.example.data.SampleData.hasValidSession(appContext) || 
             (com.example.util.FirebaseSyncManager.auth.currentUser != null && !com.example.util.FirebaseSyncManager.auth.currentUser!!.isAnonymous)
-        val onboardingDone = com.example.util.MultilingualExamManager.hasCompletedOnboarding.value
         if (hasSession) {
-            if (!onboardingDone) {
-                Pair(AppScreen.LanguageOnboarding, emptyList())
+            val restored = com.example.util.NavigationStateSaver.restoreLastScreen(appContext)
+            if (restored != null && restored !is AppScreen.Login && restored !is AppScreen.Splash && restored !is AppScreen.LanguageOnboarding) {
+                Pair(restored, listOf(AppScreen.Home))
             } else {
-                val restored = com.example.util.NavigationStateSaver.restoreLastScreen(appContext)
-                if (restored != null && restored !is AppScreen.Login && restored !is AppScreen.Splash && restored !is AppScreen.LanguageOnboarding) {
-                    Pair(restored, listOf(AppScreen.Home))
-                } else {
-                    Pair(AppScreen.Home, emptyList())
-                }
+                Pair(AppScreen.Home, emptyList())
             }
         } else {
             Pair(AppScreen.Login, emptyList())
@@ -808,11 +803,7 @@ fun AppNavigationHost() {
                                     }
                                 }
                                 screenHistory = emptyList()
-                                currentScreen = if (com.example.util.MultilingualExamManager.hasCompletedOnboarding.value) {
-                                    AppScreen.Home
-                                } else {
-                                    AppScreen.LanguageOnboarding
-                                }
+                                currentScreen = AppScreen.Home
                             } else {
                                 if (!hasVerifiedAdmin && com.example.util.AdminSessionManager.isAdminLoggedIn(context)) {
                                     com.example.util.AdminSessionManager.setAdminLoggedIn(context, false)
@@ -1350,14 +1341,9 @@ fun AppNavigationHost() {
                             }
                         },
                         onLoginSuccess = {
-                            val nextScreen = if (com.example.util.MultilingualExamManager.hasCompletedOnboarding.value) {
-                                AppScreen.Home
-                            } else {
-                                AppScreen.LanguageOnboarding
-                            }
                             com.example.util.NavigationStateSaver.saveLastScreen(context, AppScreen.Home)
                             screenHistory = emptyList()
-                            currentScreen = nextScreen
+                            currentScreen = AppScreen.Home
                         },
                         onNavigateToAdminDashboard = {
                             navigateTo(AppScreen.AdminDashboard)
@@ -1878,8 +1864,7 @@ fun AppNavigationHost() {
                         onBack = { goBack() },
                         onNavigateToHome = { navigateToHome() },
                         onNavigateToAnimationStudio = { navigateTo(AppScreen.AnimationStudio) },
-                        onNavigateToCardDesignStudio = { navigateTo(AppScreen.CardDesignStudio) },
-                        onNavigateToLanguagePicker = { navigateTo(AppScreen.LanguageOnboarding) }
+                        onNavigateToCardDesignStudio = { navigateTo(AppScreen.CardDesignStudio) }
                     )
                 }
 

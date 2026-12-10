@@ -860,7 +860,10 @@ object CurrentAffairsDepartmentEngine {
             status = article.status,
             summary = article.summary,
             thumbnailUrl = article.imageUrl.orEmpty(),
-            existingUpdatedAt = System.currentTimeMillis()
+            existingUpdatedAt = System.currentTimeMillis(),
+            localizedTitles = article.localizedTitles as Map<String, String>? ?: emptyMap(),
+            localizedSummaries = article.localizedSummaries as Map<String, String>? ?: emptyMap(),
+            approvedLanguages = article.approvedLanguages as Map<String, Boolean>? ?: mapOf("en" to true)
         )
 
         val validation = ExternalArticleUtils.validateExternalArticle(sanitized)

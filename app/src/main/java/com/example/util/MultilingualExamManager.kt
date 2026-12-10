@@ -103,7 +103,7 @@ object MultilingualExamManager {
             ?: prefs.getString(KEY_LAST_SELECTED_LANG, null)
             ?: "en"
 
-        _selectedLanguageCode.value = if (savedLang in examConfig.supportedLanguages) {
+        _selectedLanguageCode.value = if (savedLang in examConfig.supportedLanguages || savedLang == "ur") {
             savedLang
         } else {
             "en"
@@ -156,8 +156,27 @@ object MultilingualExamManager {
     }
 
     /**
+     * Returns the 3 reader languages for student MCQs and Articles:
+     * English (primary/default) + active exam/app mother tongue + Urdu ("ur").
+     */
+    fun getReaderLanguagesForExam(examIdOrAppId: String = _activeExamId.value): List<SupportedLanguage> {
+        val secondary = getSecondaryLanguageForExam(examIdOrAppId)
+            .trim()
+            .lowercase(Locale.ROOT)
+            .takeIf { it.isNotBlank() && it != "en" }
+        val codes = buildList {
+            add("en")
+            if (secondary != null && secondary != "ur") {
+                add(secondary)
+            }
+            add("ur")
+        }.distinct()
+        return codes.map { SupportedLanguageCatalog.findByCode(it) }
+    }
+
+    /**
      * Switches the active unified exam and immediately aligns the active language
-     * to the user's persisted preference for that exam (always within its 2 supported languages).
+     * to the user's persisted preference for that exam (English default, or mother tongue / Urdu).
      */
     fun setActiveExam(context: Context?, examId: String) {
         val isAdmin = context?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } ?: true
@@ -170,8 +189,8 @@ object MultilingualExamManager {
         val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val perExamLang = prefs?.getString("$KEY_SELECTED_LANG_PREFIX${target.examId}", null)
         val candidate = when {
-            perExamLang != null && perExamLang in target.supportedLanguages -> perExamLang
-            _selectedLanguageCode.value in target.supportedLanguages -> _selectedLanguageCode.value
+            perExamLang != null && (perExamLang in target.supportedLanguages || perExamLang == "ur") -> perExamLang
+            _selectedLanguageCode.value in target.supportedLanguages || _selectedLanguageCode.value == "ur" -> _selectedLanguageCode.value
             else -> target.defaultLanguage.takeIf { it in target.supportedLanguages }
                 ?: target.supportedLanguages.firstOrNull()
                 ?: "en"
@@ -189,7 +208,7 @@ object MultilingualExamManager {
     fun setSelectedLanguage(context: Context?, languageCode: String, examId: String = _activeExamId.value) {
         val normalized = languageCode.trim().lowercase(Locale.ROOT)
         val exam = getExamById(examId) ?: getActiveExam()
-        if (normalized !in exam.supportedLanguages) return
+        if (normalized !in exam.supportedLanguages && normalized != "ur") return
         _selectedLanguageCode.value = normalized
         context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
             ?.putString("$KEY_SELECTED_LANG_PREFIX${exam.examId}", normalized)
@@ -536,9 +555,11 @@ object MultilingualExamManager {
         examIdOrAppId: String,
         questions: List<Question>,
         includeUntranslatedEnglish: Boolean = true,
+        targetLangCode: String? = null,
         onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
     ): Int {
-        val targetLang = getSecondaryLanguageForExam(examIdOrAppId)
+        val targetLang = targetLangCode?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+            ?: getSecondaryLanguageForExam(examIdOrAppId)
         if (targetLang == "en") return 0
 
         val candidates = questions.filter { q ->
@@ -566,13 +587,15 @@ object MultilingualExamManager {
     }
 
     /**
-     * Calculates statistics on verified vs pending translations for an exam.
+     * Calculates statistics on verified vs pending translations for an exam or specific target language.
      */
     fun getTranslationVerificationSummary(
         examIdOrAppId: String,
-        questions: List<Question>
+        questions: List<Question>,
+        targetLangCode: String? = null
     ): com.example.model.TranslationVerificationSummary {
-        val targetLang = getSecondaryLanguageForExam(examIdOrAppId)
+        val targetLang = targetLangCode?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+            ?: getSecondaryLanguageForExam(examIdOrAppId)
         val langInfo = SupportedLanguageCatalog.findByCode(targetLang)
         var verified = 0
         var pending = 0

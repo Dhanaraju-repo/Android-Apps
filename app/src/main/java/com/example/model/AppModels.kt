@@ -356,10 +356,89 @@ data class CurrentAffair(
     val externalUrl: String = "",
     val normalizedExternalUrl: String = "",
     val sourceWebsiteName: String = "",
-    val language: String = "English"
+    val language: String = "English",
+    val localizedTitles: Map<String, String> = emptyMap(),
+    val localizedSummaries: Map<String, String> = emptyMap(),
+    val localizedContents: Map<String, String> = emptyMap(),
+    val localizedKeyPoints: Map<String, List<String>> = emptyMap(),
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true)
 ) {
     val isExternalArticle: Boolean
         get() = articleType.equals("EXTERNAL", ignoreCase = true)
+
+    fun isTranslationApproved(languageCode: String): Boolean {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        if (norm == "en") {
+            return approvals?.get("en") ?: true
+        }
+        return approvals?.get(norm) == true
+    }
+
+    fun hasLocalizedText(languageCode: String): Boolean {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        if (norm == "en") return title.isNotBlank() || summary.isNotBlank() || content.isNotBlank()
+        val titles = localizedTitles as Map<String, String>?
+        val summaries = localizedSummaries as Map<String, String>?
+        val contents = localizedContents as Map<String, String>?
+        return !titles?.get(norm).isNullOrBlank() ||
+            !summaries?.get(norm).isNullOrBlank() ||
+            !contents?.get(norm).isNullOrBlank()
+    }
+
+    fun resolveStudentLanguageCode(requestedLanguageCode: String): String {
+        val norm = requestedLanguageCode.trim().lowercase().ifBlank { "en" }
+        if (norm == "en") return "en"
+        return if (isTranslationApproved(norm) && hasLocalizedText(norm)) norm else "en"
+    }
+
+    fun resolveLocalizedTitle(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        val titles = localizedTitles as Map<String, String>?
+        if (norm == "en") return titles?.get("en")?.takeIf { it.isNotBlank() } ?: title
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return titles?.get("en")?.takeIf { it.isNotBlank() } ?: title
+        }
+        return titles?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: titles?.get("en")?.takeIf { it.isNotBlank() }
+            ?: title
+    }
+
+    fun resolveLocalizedSummary(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        val summaries = localizedSummaries as Map<String, String>?
+        if (norm == "en") return summaries?.get("en")?.takeIf { it.isNotBlank() } ?: summary
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return summaries?.get("en")?.takeIf { it.isNotBlank() } ?: summary
+        }
+        return summaries?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: summaries?.get("en")?.takeIf { it.isNotBlank() }
+            ?: summary
+    }
+
+    fun resolveLocalizedContent(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        val contents = localizedContents as Map<String, String>?
+        if (norm == "en") return contents?.get("en")?.takeIf { it.isNotBlank() } ?: content
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return contents?.get("en")?.takeIf { it.isNotBlank() } ?: content
+        }
+        return contents?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: contents?.get("en")?.takeIf { it.isNotBlank() }
+            ?: content
+    }
+
+    fun resolveLocalizedKeyPoints(languageCode: String, enforceApproval: Boolean = true): List<String> {
+        val norm = languageCode.trim().lowercase().ifBlank { "en" }
+        val points = localizedKeyPoints as Map<String, List<String>>?
+        if (norm == "en") return points?.get("en")?.takeIf { it.isNotEmpty() } ?: keyPoints
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return points?.get("en")?.takeIf { it.isNotEmpty() } ?: keyPoints
+        }
+        return points?.get(norm)?.takeIf { it.isNotEmpty() }
+            ?: points?.get("en")?.takeIf { it.isNotEmpty() }
+            ?: keyPoints
+    }
 }
 
 data class SetAppearanceConfig(

@@ -170,6 +170,7 @@ fun PracticeArenaScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    com.example.ui.components.LightStatusBarIcons()
     val appConfig = LocalAppConfig.current
     val practiceScope = rememberCoroutineScope()
     var isDarkMode by remember { mutableStateOf(false) }
@@ -1497,10 +1498,14 @@ fun QuestionDetailPanel(
             ?: com.example.util.MultilingualExamManager.getActiveExam()
     }
     val supportedExamLanguages = remember(activeExamConfig) {
-        com.example.util.MultilingualExamManager.getSupportedLanguagesForExam(activeExamConfig.examId)
+        com.example.util.MultilingualExamManager.getReaderLanguagesForExam(activeExamConfig.examId)
     }
     val resolvedMcq = remember(currentQuestion, selectedLangCode) {
-        com.example.util.MultilingualExamManager.resolveLocalizedMcq(currentQuestion, selectedLangCode)
+        com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+            question = currentQuestion,
+            requestedLanguageCode = selectedLangCode,
+            requireVerified = true
+        )
     }
 
     val containerBg = if (isDarkMode) {
@@ -1607,6 +1612,8 @@ fun QuestionDetailPanel(
                                     "ఈ ప్రశ్నకు తెలుగు అనువాదం అడ్మిన్ పరిశీలనలో ఉంది. అడ్మిన్ వెరిఫై చేసిన తర్వాత మాత్రమే కనపడుతుంది (ప్రస్తుతం ధృవీకరించిన ఇంగ్లీషులో ప్రదర్శిస్తున్నాము)."
                                 } else if (selectedLangCode == "hi") {
                                     "इस प्रश्न का हिंदी अनुवाद एडमिन समीक्षा में है। एडमिन सत्यापन के बाद ही उपलब्ध होगा (वर्तमान में अंग्रेजी में प्रदर्शित)।"
+                                } else if (selectedLangCode == "ur") {
+                                    "اس سوال کا اردو ترجمہ ایڈمن کی تصدیق کے بعد دستیاب ہوگا (فی الحال انگریزی میں دکھایا جا رہا ہے)۔"
                                 } else {
                                     "Verified $requestedLangName translation pending Admin verification — displaying verified English content."
                                 },
@@ -1618,6 +1625,15 @@ fun QuestionDetailPanel(
                         }
                     }
                 }
+
+                val mcqLayoutDirection = if (resolvedMcq.resolvedLanguageCode == "ur") {
+                    androidx.compose.ui.unit.LayoutDirection.Rtl
+                } else {
+                    androidx.compose.ui.unit.LayoutDirection.Ltr
+                }
+
+                // Question Header Card + Options + Explanation (respects RTL when Urdu is active)
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides mcqLayoutDirection) {
 
                 // Question Header Card
                 val qCardBg = Color(pa.questionBgColor)
@@ -2078,6 +2094,7 @@ fun QuestionDetailPanel(
                     }
 
                 Spacer(modifier = Modifier.height(18.dp))
+                } // End CompositionLocalProvider(LocalLayoutDirection)
 
                 // Links Row at bottom of question card
                 if (!isMockTest) {

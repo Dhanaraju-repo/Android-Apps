@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,10 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SampleData
@@ -34,84 +38,100 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * Centralized Admin Panel Studio for Unified Multilingual Exam Management,
- * Multilingual MCQ Authoring/Validation, Localized Exam Notifications,
- * and Non-Destructive Consolidation Migration with Audit Report & Rollback.
+ * Compact, mobile-first Unified Translation Studio shell:
+ * 0 -> Translate & Verify (Default unified translation workspace for EN, Mother Tongue, Urdu)
+ * 1 -> MCQs & JSON (Question catalog creation, validation & JSON import/export)
+ * 2 -> Unified Exams (Exam config, mother tongue binding & visibility)
+ * 3 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
+ * 4 -> Migration & Audit (Safe legacy consolidation & rollback)
  */
 @Composable
 fun AdminMultilingualStudioTab() {
-    val context = LocalContext.current
-    var subTab by remember { mutableIntStateOf(2) } // Default to Manual Translations & Verify
-    val subTabs = listOf("Unified Exams", "Multilingual MCQs", "Manual Translations & Verify", "Localized Alerts", "Migration & Audit")
+    var subTab by remember { mutableIntStateOf(0) }
+    val subTabs = listOf(
+        "Translate & Verify",
+        "MCQs & JSON",
+        "Exams",
+        "Alerts",
+        "Migration"
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF8FAFC))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Header Banner
+        // Slim unified header + scrollable tab pills (minimal vertical chrome for mobile)
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(14.dp),
             color = Color.White,
             border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF2563EB).copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Translate,
-                            contentDescription = "Multilingual Studio",
+                            contentDescription = "Translation Studio",
                             tint = Color(0xFF2563EB),
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Unified Translation Studio",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0F172A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFEFF6FF),
+                        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                    ) {
                         Text(
-                            text = "Unified Multilingual Exam Studio",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF0F172A)
-                        )
-                        Text(
-                            text = "Configure exams, verified bilingual MCQs, alerts & safe legacy consolidation",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF64748B)
+                            text = "EN • State • اردو",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1D4ED8),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(subTabs.indices.toList()) { idx ->
                         val selected = subTab == idx
                         Surface(
                             onClick = { subTab = idx },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (selected) Color(0xFF2563EB) else Color(0xFFF1F5F9),
                             border = BorderStroke(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFE2E8F0)),
                             modifier = Modifier.testTag("admin_multilingual_subtab_$idx")
                         ) {
                             Text(
                                 text = subTabs[idx],
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selected) Color.White else Color(0xFF334155),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -121,9 +141,9 @@ fun AdminMultilingualStudioTab() {
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (subTab) {
-                0 -> AdminUnifiedExamsPanel()
+                0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 1 })
                 1 -> AdminMultilingualMcqPanel()
-                2 -> AdminManualTranslationStudio()
+                2 -> AdminUnifiedExamsPanel()
                 3 -> AdminLocalizedAlertsPanel()
                 4 -> AdminMigrationAuditPanel()
             }
@@ -145,8 +165,8 @@ private fun AdminUnifiedExamsPanel() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item {
             Row(
@@ -158,17 +178,17 @@ private fun AdminUnifiedExamsPanel() {
                     FilterChip(
                         selected = filterType == null,
                         onClick = { filterType = null },
-                        label = { Text("All (${exams.size})", fontSize = 11.5.sp) }
+                        label = { Text("All (${exams.size})", fontSize = 11.sp) }
                     )
                     FilterChip(
                         selected = filterType == ExamType.CENTRAL,
                         onClick = { filterType = ExamType.CENTRAL },
-                        label = { Text("Central", fontSize = 11.5.sp) }
+                        label = { Text("Central", fontSize = 11.sp) }
                     )
                     FilterChip(
                         selected = filterType == ExamType.STATE,
                         onClick = { filterType = ExamType.STATE },
-                        label = { Text("State", fontSize = 11.5.sp) }
+                        label = { Text("State", fontSize = 11.sp) }
                     )
                 }
 
@@ -177,30 +197,32 @@ private fun AdminUnifiedExamsPanel() {
                         editingExam = null
                         showEditorDialog = true
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("admin_add_unified_exam_btn")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("New Exam", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("New Exam", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
         items(filteredExams, key = { it.examId }) { exam ->
             val accent = Color(exam.accentColorHex)
-            val langs = exam.supportedLanguages.map { SupportedLanguageCatalog.findByCode(it) }
+            val readerLangs = remember(exam.examId) {
+                MultilingualExamManager.getReaderLanguagesForExam(exam.examId)
+            }
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
-                shadowElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -214,32 +236,37 @@ private fun AdminUnifiedExamsPanel() {
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
                                         .background(accent)
                                 )
                                 Text(
                                     text = exam.name,
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF0F172A)
+                                    color = Color(0xFF0F172A),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
-                                text = "${exam.examType.displayName} • ${exam.category} • ID: ${exam.examId}",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B)
+                                text = "${exam.examType.displayName} • ${exam.category} • ${exam.examId}",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF64748B),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             IconButton(
                                 onClick = {
                                     editingExam = exam
                                     showEditorDialog = true
-                                }
+                                },
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Exam", tint = Color(0xFF2563EB))
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Exam", tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = {
@@ -249,30 +276,31 @@ private fun AdminUnifiedExamsPanel() {
                                         if (deleted) "Deleted ${exam.name}" else "At least one exam must remain",
                                         Toast.LENGTH_SHORT
                                     ).show()
-                                }
+                                },
+                                modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Exam", tint = Color(0xFFDC2626))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Exam", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        langs.forEach { l ->
+                        readerLangs.forEach { l ->
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = accent.copy(alpha = 0.10f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
+                                shape = RoundedCornerShape(7.dp),
+                                color = accent.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
                             ) {
                                 Text(
-                                    text = "${l.nativeLabel} (${l.code})",
-                                    fontSize = 11.sp,
+                                    text = l.nativeLabel,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = accent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -280,7 +308,7 @@ private fun AdminUnifiedExamsPanel() {
                         FilterChip(
                             selected = exam.isPublished,
                             onClick = { MultilingualExamManager.toggleExamPublished(context, exam.examId) },
-                            label = { Text(if (exam.isPublished) "Published" else "Draft", fontSize = 10.5.sp) }
+                            label = { Text(if (exam.isPublished) "Live" else "Draft", fontSize = 10.5.sp) }
                         )
                         FilterChip(
                             selected = exam.isVisible,
@@ -322,7 +350,7 @@ private fun UnifiedExamEditorDialog(
         )
     }
     var selectedAccent by remember { mutableStateOf(initialExam?.accentColorHex ?: 0xFF2563EB) }
-    val nonEnglishLangs = remember { SupportedLanguageCatalog.allLanguages.filter { it.code != "en" } }
+    val nonEnglishLangs = remember { SupportedLanguageCatalog.allLanguages.filter { it.code != "en" && it.code != "ur" } }
     val palette = listOf(0xFF2563EB, 0xFF059669, 0xFF4F46E5, 0xFFD97706, 0xFFDC2626, 0xFF7C3AED, 0xFF0D9488)
 
     AlertDialog(
@@ -332,11 +360,14 @@ private fun UnifiedExamEditorDialog(
             Text(
                 text = if (initialExam == null) "Create Unified Exam" else "Edit ${initialExam.name}",
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.sp
+                fontSize = 16.sp
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
@@ -377,8 +408,8 @@ private fun UnifiedExamEditorDialog(
                     }
                 }
                 Text(
-                    text = "Secondary Mother Tongue (English is always primary):",
-                    fontSize = 12.sp,
+                    text = "State Mother Tongue (English primary + Urdu supported automatically):",
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF334155)
                 )
@@ -391,19 +422,19 @@ private fun UnifiedExamEditorDialog(
                         )
                     }
                 }
-                Text("Accent Color:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Accent Color:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     palette.forEach { hex ->
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .clickable { selectedAccent = hex },
                             contentAlignment = Alignment.Center
                         ) {
                             if (selectedAccent == hex) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                             }
                         }
                     }
@@ -458,7 +489,7 @@ private fun AdminLocalizedAlertsPanel() {
         exams.firstOrNull { it.examId == selectedExamId } ?: exams.first()
     }
     val motherCode = remember(selectedExam) {
-        selectedExam.supportedLanguages.firstOrNull { it != "en" } ?: "te"
+        selectedExam.supportedLanguages.firstOrNull { it != "en" && it != "ur" } ?: "te"
     }
     val motherLang = remember(motherCode) { SupportedLanguageCatalog.findByCode(motherCode) }
 
@@ -467,26 +498,28 @@ private fun AdminLocalizedAlertsPanel() {
     var enBody by remember { mutableStateOf("") }
     var motherTitle by remember { mutableStateOf("") }
     var motherBody by remember { mutableStateOf("") }
+    var urduTitle by remember { mutableStateOf("") }
+    var urduBody by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Publish Localized Exam Notification",
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF0F172A)
                     )
@@ -511,14 +544,14 @@ private fun AdminLocalizedAlertsPanel() {
                     OutlinedTextField(
                         value = enTitle,
                         onValueChange = { enTitle = it },
-                        label = { Text("English Title") },
+                        label = { Text("English Title *") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = enBody,
                         onValueChange = { enBody = it },
-                        label = { Text("English Message") },
+                        label = { Text("English Message *") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -534,6 +567,23 @@ private fun AdminLocalizedAlertsPanel() {
                         label = { Text("${motherLang.englishName} (${motherLang.nativeLabel}) Message") },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = urduTitle,
+                                onValueChange = { urduTitle = it },
+                                label = { Text("Urdu (اردو) Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = urduBody,
+                                onValueChange = { urduBody = it },
+                                label = { Text("Urdu (اردو) Message") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
 
                     Button(
                         onClick = {
@@ -547,6 +597,9 @@ private fun AdminLocalizedAlertsPanel() {
                             if (motherTitle.isNotBlank() && motherBody.isNotBlank()) {
                                 contentMap[motherCode] = LocalizedNotificationContent(motherTitle.trim(), motherBody.trim())
                             }
+                            if (urduTitle.isNotBlank() && urduBody.isNotBlank()) {
+                                contentMap["ur"] = LocalizedNotificationContent(urduTitle.trim(), urduBody.trim())
+                            }
                             val created = MultilingualExamManager.createLocalizedNotification(
                                 examId = selectedExam.examId,
                                 notificationType = notifType,
@@ -557,17 +610,19 @@ private fun AdminLocalizedAlertsPanel() {
                             enBody = ""
                             motherTitle = ""
                             motherBody = ""
+                            urduTitle = ""
+                            urduBody = ""
                             Toast.makeText(context, "Published localized alert for ${selectedExam.name}", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_publish_localized_alert_btn")
                     ) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Publish Bilingual Notification", fontWeight = FontWeight.Bold)
+                        Text("Publish Notification", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -597,83 +652,80 @@ private fun AdminMigrationAuditPanel() {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Safe Non-Destructive Legacy Consolidation",
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF0F172A)
                     )
                     Text(
-                        text = "Scanned ${legacyRecords.size} legacy app entries from apps_config.json • $safePairCount verified canonical pairs ready to consolidate • $skippedCount ambiguous skipped • Zero legacy records deleted.",
-                        fontSize = 12.sp,
+                        text = "Scanned ${legacyRecords.size} entries • $safePairCount canonical pairs ready • $skippedCount ambiguous skipped • Zero records deleted.",
+                        fontSize = 11.5.sp,
                         color = Color(0xFF475569),
-                        lineHeight = 17.sp
+                        lineHeight = 16.sp
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                val (report, _) = ExamConsolidationMigrationEngine.executeSafeConsolidation(
-                                    context = context,
-                                    legacyRecords = legacyRecords,
-                                    currentQuestions = SampleData.questionsState.toList(),
-                                    applyToRuntimeState = true,
-                                    onConsolidatedQuestionsReady = { consolidated ->
-                                        val existingIds = SampleData.questionsState.map { it.id }.toHashSet()
-                                        consolidated.forEach { q ->
-                                            val idx = SampleData.questionsState.indexOfFirst { it.id == q.id }
-                                            if (idx >= 0) SampleData.questionsState[idx] = q
-                                            else if (existingIds.add(q.id)) SampleData.questionsState.add(q)
-                                        }
+                    Button(
+                        onClick = {
+                            val (report, _) = ExamConsolidationMigrationEngine.executeSafeConsolidation(
+                                context = context,
+                                legacyRecords = legacyRecords,
+                                currentQuestions = SampleData.questionsState.toList(),
+                                applyToRuntimeState = true,
+                                onConsolidatedQuestionsReady = { consolidated ->
+                                    val existingIds = SampleData.questionsState.map { it.id }.toHashSet()
+                                    consolidated.forEach { q ->
+                                        val idx = SampleData.questionsState.indexOfFirst { it.id == q.id }
+                                        if (idx >= 0) SampleData.questionsState[idx] = q
+                                        else if (existingIds.add(q.id)) SampleData.questionsState.add(q)
                                     }
-                                )
-                                Toast.makeText(
-                                    context,
-                                    "Consolidated ${report.totalPairsConsolidated} exam pairs. Backup ${report.backupId} saved.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_run_safe_consolidation_btn")
-                        ) {
-                            Icon(Icons.Default.MergeType, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Run Safe Consolidation", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                                }
+                            )
+                            Toast.makeText(
+                                context,
+                                "Consolidated ${report.totalPairsConsolidated} exam pairs. Backup ${report.backupId} saved.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_run_safe_consolidation_btn")
+                    ) {
+                        Icon(Icons.Default.MergeType, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Run Safe Consolidation", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // Latest Migration Audit Report
         lastReport?.let { report ->
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color(0xFFECFDF5),
                     border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -682,7 +734,7 @@ private fun AdminMigrationAuditPanel() {
                         ) {
                             Text(
                                 text = "Migration Audit Report",
-                                fontSize = 14.5.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF065F46)
                             )
@@ -690,20 +742,20 @@ private fun AdminMigrationAuditPanel() {
                                 onClick = {
                                     val json = ExamConsolidationMigrationEngine.exportAuditReportJson(report)
                                     clipboard.setText(AnnotatedString(json))
-                                    Toast.makeText(context, "Audit report JSON copied to clipboard", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Audit report JSON copied", Toast.LENGTH_SHORT).show()
                                 }
                             ) {
-                                Text("Copy JSON", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text("Copy JSON", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         Text(
-                            text = "Report ID: ${report.reportId} • Backup: ${report.backupId}",
-                            fontSize = 11.sp,
+                            text = "Report ${report.reportId} • Backup: ${report.backupId}",
+                            fontSize = 10.5.sp,
                             color = Color(0xFF047857)
                         )
                         Text(
-                            text = "Unified Exams: ${report.totalUnifiedExamsGenerated} | Pairs Merged: ${report.totalPairsConsolidated} | MCQs Merged: ${report.totalQuestionsMerged} | Duplicates Flagged: ${report.totalDuplicatesFlagged} | Legacy Deleted: ${report.legacyRecordsDeleted}",
-                            fontSize = 12.sp,
+                            text = "Unified: ${report.totalUnifiedExamsGenerated} | Merged Pairs: ${report.totalPairsConsolidated} | MCQs: ${report.totalQuestionsMerged} | Duplicates: ${report.totalDuplicatesFlagged}",
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF064E3B)
                         )
@@ -712,12 +764,11 @@ private fun AdminMigrationAuditPanel() {
             }
         }
 
-        // Backup Snapshots & 1-Click Rollback
         if (backups.isNotEmpty()) {
             item {
                 Text(
                     text = "Backup Snapshots & Rollback (${backups.size})",
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color(0xFF0F172A)
                 )
@@ -727,21 +778,21 @@ private fun AdminMigrationAuditPanel() {
                     SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(snap.createdAt))
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = Color.White,
                     border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(snap.label, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text(snap.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
                             Text(
                                 text = "$formatted • ${snap.examCount} exams • ${snap.questionCount} MCQs",
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 color = Color(0xFF64748B)
                             )
                         }
@@ -761,23 +812,22 @@ private fun AdminMigrationAuditPanel() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.testTag("admin_rollback_${snap.backupId}")
                         ) {
-                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Rollback", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Rollback", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
-        // Sample Preview of Verified Canonical Pairs
         item {
             Text(
-                text = "Verified Canonical Consolidation Preview (${previewGroups.size} groups)",
-                fontSize = 13.sp,
+                text = "Canonical Consolidation Preview (${previewGroups.size} groups)",
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color(0xFF0F172A)
             )
@@ -789,36 +839,37 @@ private fun AdminMigrationAuditPanel() {
                 border = BorderStroke(1.dp, if (grp.isSafeToMerge) Color(0xFFCBD5E1) else Color(0xFFFCA5A5)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = grp.unifiedDisplayName,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF0F172A),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = grp.supportedLanguages.joinToString(" + ") {
                                 SupportedLanguageCatalog.findByCode(it).nativeLabel
                             },
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF2563EB)
                         )
                     }
                     Text(
                         text = "Sources: ${grp.legacyRecords.joinToString(", ") { it.id }}",
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         color = Color(0xFF64748B)
                     )
                     Text(
                         text = grp.confidenceNote,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         color = if (grp.isSafeToMerge) Color(0xFF059669) else Color(0xFFDC2626)
                     )
                 }

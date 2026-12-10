@@ -147,6 +147,7 @@ fun FullLengthMockTestScreen(
     }
 
     val questions = test.questions
+    com.example.ui.components.LightStatusBarIcons()
     if (questions.isEmpty()) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1076,96 +1077,161 @@ private fun QuestionContentCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
+            val activeAppId by SampleData.currentActiveAppId
+            val activeExamConfig = remember(activeAppId) {
+                val resolvedId = com.example.util.MultilingualExamManager.resolveUnifiedExamIdForApp(activeAppId)
+                com.example.util.MultilingualExamManager.getExamById(resolvedId)
+                    ?: com.example.util.MultilingualExamManager.getActiveExam()
+            }
+            val readerLanguages = remember(activeExamConfig.examId) {
+                com.example.util.MultilingualExamManager.getReaderLanguagesForExam(activeExamConfig.examId)
+            }
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
             val resolvedMcq = remember(question.id, question.updatedAt, selectedLangCode) {
-                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode, requireVerified = true)
             }
+            val context = LocalContext.current
 
-            // Question Text
-            val qFontSize = if (hasCustomAppearance) appearanceSettings.questionFontSize.sp else 16.5.sp
-            val qFontFamily = if (hasCustomAppearance) {
-                TypographyStudioManager.resolveFontFamily(appearanceSettings.questionFontFamily)
-            } else null
-            val qFontWeight = FontWeight.Bold
-            val qFontStyle = FontStyle.Normal
-            val qLetterSpacing = 0.sp
-            val qTextColor = if (hasCustomAppearance) Color(appearanceSettings.questionTextColor) else Color(0xFF0F172A)
-
-            MockTestStyledQuestionText(
-                text = resolvedMcq.questionText,
-                highlights = question.questionHighlights,
-                fontSize = qFontSize,
-                fontFamily = qFontFamily,
-                fontWeight = qFontWeight,
-                fontStyle = qFontStyle,
-                letterSpacing = qLetterSpacing,
-                textColor = qTextColor
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Options Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.FormatListBulleted,
-                        contentDescription = null,
-                        tint = Color(0xFF6D28D9),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Options",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
-                    )
-                }
+                Text(
+                    text = "Language",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF64748B)
+                )
+                com.example.ui.components.InstantLanguageSwitcher(
+                    supportedLanguages = readerLanguages,
+                    selectedLanguageCode = selectedLangCode,
+                    accentColor = Color(0xFF7C3AED),
+                    compact = true,
+                    onLanguageSelected = { newCode ->
+                        com.example.util.MultilingualExamManager.setSelectedLanguage(
+                            context = context,
+                            languageCode = newCode,
+                            examId = activeExamConfig.examId
+                        )
+                    }
+                )
+            }
 
+            if (!resolvedMcq.isExactLanguageMatch) {
+                val requestedLangName = com.example.model.SupportedLanguageCatalog.findByCode(selectedLangCode).nativeLabel
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFFF3E8FF)
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
                 ) {
                     Text(
-                        text = "Select one answer",
-                        color = Color(0xFF7C3AED),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.5.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        text = "$requestedLangName translation pending Admin verification — displaying English.",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF92400E),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val haptic = LocalHapticFeedback.current
-            val context = LocalContext.current
+            val isRtl = resolvedMcq.resolvedLanguageCode == "ur"
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (isRtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Question Text
+                    val qFontSize = if (hasCustomAppearance) appearanceSettings.questionFontSize.sp else 16.5.sp
+                    val qFontFamily = if (hasCustomAppearance) {
+                        TypographyStudioManager.resolveFontFamily(appearanceSettings.questionFontFamily)
+                    } else null
+                    val qFontWeight = FontWeight.Bold
+                    val qFontStyle = FontStyle.Normal
+                    val qLetterSpacing = 0.sp
+                    val qTextColor = if (hasCustomAppearance) Color(appearanceSettings.questionTextColor) else Color(0xFF0F172A)
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                optionKeys.forEach { key ->
-                    val optionText = resolvedMcq.options[key] ?: question.options[key] ?: ""
-                    if (optionText.isNotBlank()) {
-                        val isSelected = selectedOption == key
-                        MockTestOptionCard(
-                            letter = key,
-                            text = optionText,
-                            isSelected = isSelected,
-                            isCorrect = key == question.correctOption,
-                            showFeedback = false,
-                            appearanceSettings = appearanceSettings,
-                            hasCustomAppearance = hasCustomAppearance,
-                            onClick = {
-                                com.example.util.McqAudioHapticsManager.triggerOptionVibration(context)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOptionSelected(key)
+                    MockTestStyledQuestionText(
+                        text = resolvedMcq.questionText,
+                        highlights = question.questionHighlights,
+                        fontSize = qFontSize,
+                        fontFamily = qFontFamily,
+                        fontWeight = qFontWeight,
+                        fontStyle = qFontStyle,
+                        letterSpacing = qLetterSpacing,
+                        textColor = qTextColor
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Options Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.FormatListBulleted,
+                                contentDescription = null,
+                                tint = Color(0xFF6D28D9),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Options",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFF3E8FF)
+                        ) {
+                            Text(
+                                text = "Select one answer",
+                                color = Color(0xFF7C3AED),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val haptic = LocalHapticFeedback.current
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        optionKeys.forEach { key ->
+                            val optionText = resolvedMcq.options[key] ?: question.options[key] ?: ""
+                            if (optionText.isNotBlank()) {
+                                val isSelected = selectedOption == key
+                                MockTestOptionCard(
+                                    letter = key,
+                                    text = optionText,
+                                    isSelected = isSelected,
+                                    isCorrect = key == question.correctOption,
+                                    showFeedback = false,
+                                    appearanceSettings = appearanceSettings,
+                                    hasCustomAppearance = hasCustomAppearance,
+                                    onClick = {
+                                        com.example.util.McqAudioHapticsManager.triggerOptionVibration(context)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOptionSelected(key)
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }

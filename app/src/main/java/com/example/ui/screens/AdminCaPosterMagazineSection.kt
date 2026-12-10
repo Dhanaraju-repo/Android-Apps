@@ -272,10 +272,12 @@ fun AdminCaPosterMagazineSection() {
                 }
 
                 if (posterImageUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = posterImageUrl,
+                    com.example.ui.components.AppFhdImage(
+                        imageUrl = posterImageUrl,
                         contentDescription = "Poster preview",
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
+                        preserveAspectRatio = true,
+                        cacheBustKey = "admin_ca_poster_${posterImageUrl.hashCode()}",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)

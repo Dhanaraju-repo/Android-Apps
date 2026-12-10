@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -41,17 +42,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.data.SampleData
 import com.example.model.CurrentAffair
 import com.example.model.ImportantFactItem
 import com.example.model.MonthlyCurrentAffairsModel
 import com.example.model.MonthlyMcqSetModel
 import com.example.model.MonthlyPosterItem
+import com.example.model.SupportedLanguageCatalog
 import com.example.model.parseHexColor
+import com.example.ui.components.AppFhdImage
+import com.example.ui.components.InstantLanguageSwitcher
+import com.example.ui.components.LightStatusBarIcons
 import com.example.util.CurrentAffairsDepartmentEngine
+import com.example.util.MultilingualExamManager
 import com.example.util.PdfUploadMetricsCalculator
 
 /**
@@ -290,13 +296,16 @@ fun MonthlyPosterMagazineScreen(
                     ) {
                         Column {
                             if (activePoster.imageUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = activePoster.imageUrl,
+                                AppFhdImage(
+                                    imageUrl = activePoster.imageUrl,
                                     contentDescription = activePoster.title.ifBlank { "${edition.month} Poster" },
-                                    contentScale = ContentScale.FillWidth,
+                                    contentScale = ContentScale.Fit,
+                                    preserveAspectRatio = true,
+                                    cacheBustKey = "ca_mag_poster_${activePoster.id}_${activePoster.imageUrl.hashCode()}",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 180.dp, max = 300.dp)
+                                        .background(Color(0xFFF8FAFC))
                                         .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                                 )
                             } else {
@@ -545,13 +554,16 @@ fun MonthlyPosterMagazineScreen(
                                 )
                             }
                             if (section.imageUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = section.imageUrl,
+                                AppFhdImage(
+                                    imageUrl = section.imageUrl,
                                     contentDescription = section.heading,
-                                    contentScale = ContentScale.FillWidth,
+                                    contentScale = ContentScale.Fit,
+                                    preserveAspectRatio = true,
+                                    cacheBustKey = "ca_mag_sec_${edition.id}_${idx}_${section.imageUrl.hashCode()}",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 220.dp)
+                                        .background(Color(0xFFF8FAFC))
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                             }
@@ -865,13 +877,16 @@ fun CaArticleRowCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!article.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = article.imageUrl,
+                AppFhdImage(
+                    imageUrl = article.imageUrl,
                     contentDescription = article.title,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
+                    preserveAspectRatio = true,
+                    cacheBustKey = "ca_row_art_${article.id}_${article.imageUrl.hashCode()}",
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF8FAFC))
                 )
             } else {
                 Box(
@@ -1001,10 +1016,36 @@ fun CurrentAffairsArticleDetailScreen(
     onHome: () -> Unit,
     onOpenAttachmentPdf: (title: String, pdfUrl: String) -> Unit
 ) {
+    LightStatusBarIcons()
     BackHandler { onBack() }
 
     val context = LocalContext.current
+    val activeAppId by SampleData.currentActiveAppId
     var isBookmarked by remember(article.id) { mutableStateOf(false) }
+
+    val readerLanguages = remember(activeAppId) {
+        MultilingualExamManager.getReaderLanguagesForExam(activeAppId)
+    }
+    var selectedLangCode by remember(article.id) { mutableStateOf("en") }
+    val effectiveLangCode = remember(article, selectedLangCode) {
+        article.resolveStudentLanguageCode(selectedLangCode)
+    }
+    val isPendingApproval = remember(selectedLangCode, effectiveLangCode) {
+        selectedLangCode != "en" && !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
+    }
+    val displayTitle = remember(article, effectiveLangCode) {
+        article.resolveLocalizedTitle(effectiveLangCode)
+    }
+    val displaySummary = remember(article, effectiveLangCode) {
+        article.resolveLocalizedSummary(effectiveLangCode)
+    }
+    val displayContent = remember(article, effectiveLangCode) {
+        article.resolveLocalizedContent(effectiveLangCode)
+    }
+    val displayKeyPoints = remember(article, effectiveLangCode) {
+        article.resolveLocalizedKeyPoints(effectiveLangCode)
+    }
+    val isRtl = SupportedLanguageCatalog.findByCode(effectiveLangCode).isRtl
 
     Scaffold(
         containerColor = CaPalette.IvoryBg,
@@ -1038,13 +1079,13 @@ fun CurrentAffairsArticleDetailScreen(
                     IconButton(
                         onClick = {
                             val shareText = buildString {
-                                appendLine(article.title)
-                                if (article.summary.isNotBlank()) appendLine("\n${article.summary}")
-                                appendLine("\n${article.content}")
+                                appendLine(displayTitle)
+                                if (displaySummary.isNotBlank()) appendLine("\n$displaySummary")
+                                appendLine("\n$displayContent")
                             }
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, article.title)
+                                putExtra(Intent.EXTRA_SUBJECT, displayTitle)
                                 putExtra(Intent.EXTRA_TEXT, shareText)
                             }
                             context.startActivity(Intent.createChooser(intent, "Share Article"))
@@ -1072,15 +1113,68 @@ fun CurrentAffairsArticleDetailScreen(
                 .testTag("ca_article_detail_scroll"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 3-Language Reader Switcher (English Default | State Mother Tongue | اردو)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Article Language",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CaPalette.InkSecondary
+                )
+                InstantLanguageSwitcher(
+                    supportedLanguages = readerLanguages,
+                    selectedLanguageCode = selectedLangCode,
+                    accentColor = CaPalette.Emerald,
+                    compact = true,
+                    onLanguageSelected = { selectedLangCode = it },
+                    modifier = Modifier.testTag("ca_article_language_switcher")
+                )
+            }
+
+            if (isPendingApproval) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = null,
+                            tint = Color(0xFFB45309),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${SupportedLanguageCatalog.findByCode(selectedLangCode).nativeLabel} version pending Admin review & approval. Showing English.",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF92400E)
+                        )
+                    }
+                }
+            }
+
             if (!article.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = article.imageUrl,
-                    contentDescription = article.title,
-                    contentScale = ContentScale.Crop,
+                AppFhdImage(
+                    imageUrl = article.imageUrl,
+                    contentDescription = displayTitle,
+                    contentScale = ContentScale.Fit,
+                    preserveAspectRatio = true,
+                    cacheBustKey = "ca_det_art_${article.id}_${article.imageUrl.hashCode()}",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp)
                         .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFF8FAFC))
                 )
             }
 
@@ -1113,99 +1207,108 @@ fun CurrentAffairsArticleDetailScreen(
                 )
             }
 
-            Text(
-                text = article.title,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = CaPalette.InkPrimary,
-                lineHeight = 28.sp
-            )
-
-            Text(
-                text = buildString {
-                    append("Published ${article.publishedDate}")
-                    if (article.authorName.isNotBlank()) append(" • By ${article.authorName}")
-                },
-                fontSize = 12.sp,
-                color = CaPalette.InkMuted
-            )
-
-            if (article.summary.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = CaPalette.SoftYellowBg,
-                    border = BorderStroke(1.dp, CaPalette.SoftYellowBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "QUICK SUMMARY",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                            color = CaPalette.SoftYellowAccent
-                        )
-                        Text(
-                            text = article.summary,
-                            fontSize = 13.5.sp,
-                            color = CaPalette.InkPrimary,
-                            lineHeight = 20.sp
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = CaPalette.CardWhite,
-                border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
-                modifier = Modifier.fillMaxWidth()
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                Box(modifier = Modifier.padding(16.dp)) {
-                    RichFormattedText(rawText = article.content, baseColor = CaPalette.InkPrimary)
-                }
-            }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        text = displayTitle,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = CaPalette.InkPrimary,
+                        lineHeight = 28.sp,
+                        textAlign = TextAlign.Start
+                    )
 
-            if (article.keyPoints.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = CaPalette.MintBg,
-                    border = BorderStroke(1.dp, CaPalette.MintBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "KEY EXAM TAKEAWAYS",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                            color = CaPalette.EmeraldDeep
-                        )
-                        article.keyPoints.forEach { point ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
+                    Text(
+                        text = buildString {
+                            append("Published ${article.publishedDate}")
+                            if (article.authorName.isNotBlank()) append(" • By ${article.authorName}")
+                        },
+                        fontSize = 12.sp,
+                        color = CaPalette.InkMuted
+                    )
+
+                    if (displaySummary.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = CaPalette.SoftYellowBg,
+                            border = BorderStroke(1.dp, CaPalette.SoftYellowBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = CaPalette.Emerald,
-                                    modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .size(16.dp)
+                                Text(
+                                    text = "QUICK SUMMARY",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp,
+                                    color = CaPalette.SoftYellowAccent
                                 )
                                 Text(
-                                    text = point,
+                                    text = displaySummary,
                                     fontSize = 13.5.sp,
                                     color = CaPalette.InkPrimary,
-                                    lineHeight = 20.sp
+                                    lineHeight = 20.sp,
+                                    textAlign = TextAlign.Start
                                 )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CaPalette.CardWhite,
+                        border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.padding(16.dp)) {
+                            RichFormattedText(rawText = displayContent, baseColor = CaPalette.InkPrimary)
+                        }
+                    }
+
+                    if (displayKeyPoints.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = CaPalette.MintBg,
+                            border = BorderStroke(1.dp, CaPalette.MintBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "KEY EXAM TAKEAWAYS",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp,
+                                    color = CaPalette.EmeraldDeep
+                                )
+                                displayKeyPoints.forEach { point ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = CaPalette.Emerald,
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(16.dp)
+                                        )
+                                        Text(
+                                            text = point,
+                                            fontSize = 13.5.sp,
+                                            color = CaPalette.InkPrimary,
+                                            lineHeight = 20.sp,
+                                            textAlign = TextAlign.Start
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

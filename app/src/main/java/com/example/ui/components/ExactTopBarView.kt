@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.model.TopBarConfig
 
 @Composable
@@ -60,11 +59,12 @@ fun ExactTopBarView(
                 .clip(RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius))
         ) {
             if (config.backgroundType == "IMAGE" && config.backgroundImageUrl.isNotBlank()) {
-                AsyncImage(
-                    model = config.backgroundImageUrl,
+                AppFhdImage(
+                    imageUrl = config.backgroundImageUrl,
                     contentDescription = null,
                     modifier = Modifier.matchParentSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    themeCategory = "general"
                 )
                 Box(
                     modifier = Modifier
@@ -82,6 +82,7 @@ fun ExactTopBarView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 10.dp, vertical = 10.dp)
             ) {
                 Row(

@@ -409,12 +409,14 @@ fun SubscriptionScreen(
                         .testTag("subscription_hero_banner")
                 ) {
                     if (activeBg != null && activeBg.id != "bg-default" && activeBg.imageUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = activeBg.imageUrl,
+                        com.example.ui.components.AppFhdImage(
+                            imageUrl = activeBg.imageUrl,
                             contentDescription = null,
-                            modifier = Modifier.matchParentSize(),
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = 0.22f },
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alpha = 0.22f
+                            cacheBustKey = "sub_bg_${activeBg.id}_${activeBg.imageUrl.hashCode()}"
                         )
                     }
 

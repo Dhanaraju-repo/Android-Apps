@@ -8,7 +8,12 @@ data class SupportedLanguage(
     val englishName: String,
     val nativeLabel: String,
     val scriptFamily: String
-)
+) {
+    val isRtl: Boolean
+        get() = code.trim().equals("ur", ignoreCase = true)
+}
+
+fun isRtlLanguage(code: String): Boolean = code.trim().equals("ur", ignoreCase = true)
 
 enum class ExamType(val displayName: String) {
     CENTRAL("Central Government"),
@@ -217,7 +222,8 @@ object SupportedLanguageCatalog {
         SupportedLanguage("or", "Odia", "ଓଡ଼ିଆ", "Odia"),
         SupportedLanguage("gu", "Gujarati", "ગુજરાતી", "Gujarati"),
         SupportedLanguage("as", "Assamese", "অসমীয়া", "Assamese"),
-        SupportedLanguage("pa", "Punjabi", "ਪੰਜਾਬੀ", "Gurmukhi")
+        SupportedLanguage("pa", "Punjabi", "ਪੰਜਾਬੀ", "Gurmukhi"),
+        SupportedLanguage("ur", "Urdu", "اردو", "Arabic")
     )
 
     private val byCode = allLanguages.associateBy { it.code.lowercase() }

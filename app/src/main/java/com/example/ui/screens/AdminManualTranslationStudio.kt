@@ -3,15 +3,18 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,30 +23,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.SampleData
 import com.example.model.LocalizedQuestionContent
 import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.isRtlLanguage
 import com.example.util.EducationalTranslationEngine
 import com.example.util.MultilingualExamManager
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Dedicated Admin Panel for Manual & Automatic MCQ Translations:
- * - English is the primary language across all apps; each app's mother tongue is secondary.
- * - Uploaded English MCQs are automatically translated into the app's mother tongue.
- * - Admins can auto-translate missing content, manually edit any translation, and verify entries.
- * - All edits and auto-translations are persisted to Room and synchronized to Firestore.
+ * Unified, mobile-first & desktop-responsive Translation Studio:
+ * - Compact single-header controls (Exam picker, Mother Tongue / Urdu target toggle, inline filter counts)
+ * - Supports English (Primary), State Mother Tongue, and RTL Urdu ("ur")
+ * - Mobile (< 720dp): compact card list + full-screen workspace editor with Prev/Next navigation
+ * - Tablet/Desktop (>= 720dp): 2-pane split list + live workspace editor side-by-side
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdminManualTranslationStudio() {
+fun AdminManualTranslationStudio(
+    onOpenMcqManager: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val exams by MultilingualExamManager.unifiedExams.collectAsState()
@@ -52,16 +61,24 @@ fun AdminManualTranslationStudio() {
         exams.firstOrNull { it.examId == selectedExamId } ?: exams.first()
     }
 
-    val targetLangCode = remember(selectedExam) {
+    val motherLangCode = remember(selectedExam) {
         MultilingualExamManager.getSecondaryLanguageForExam(selectedExam.examId)
     }
-    val targetLangInfo = remember(targetLangCode) {
-        SupportedLanguageCatalog.findByCode(targetLangCode)
+    var activeTargetLang by remember(motherLangCode) { mutableStateOf(motherLangCode) }
+    val targetLangInfo = remember(activeTargetLang) {
+        SupportedLanguageCatalog.findByCode(activeTargetLang)
+    }
+    val motherLangInfo = remember(motherLangCode) {
+        SupportedLanguageCatalog.findByCode(motherLangCode)
     }
 
-    var filterStatus by remember { mutableStateOf("ALL") } // "PENDING", "VERIFIED", "ALL"
+    var filterStatus by remember { mutableStateOf("ALL") } // "ALL", "PENDING", "VERIFIED"
     var searchQuery by remember { mutableStateOf("") }
-    var reviewingQuestion by remember { mutableStateOf<Question?>(null) }
+    var examDropdownExpanded by remember { mutableStateOf(false) }
+
+    var selectedQuestionId by remember { mutableStateOf<String?>(null) }
+    var openMobileEditor by remember { mutableStateOf(false) }
+
     var showBatchConfirmDialog by remember { mutableStateOf(false) }
     var isAutoTranslatingBatch by remember { mutableStateOf(false) }
     var batchProgressText by remember { mutableStateOf<String?>(null) }
@@ -83,13 +100,17 @@ fun AdminManualTranslationStudio() {
         }
     }
 
-    val summary = remember(examQuestions, targetLangCode) {
-        MultilingualExamManager.getTranslationVerificationSummary(selectedExam.examId, examQuestions)
+    val summary = remember(examQuestions, activeTargetLang) {
+        MultilingualExamManager.getTranslationVerificationSummary(
+            examIdOrAppId = selectedExam.examId,
+            questions = examQuestions,
+            targetLangCode = activeTargetLang
+        )
     }
 
-    val filteredQuestions = remember(examQuestions, targetLangCode, filterStatus, searchQuery) {
+    val filteredQuestions = remember(examQuestions, activeTargetLang, filterStatus, searchQuery) {
         examQuestions.filter { q ->
-            val langContent = q.languages[targetLangCode]
+            val langContent = q.languages[activeTargetLang]
             val isVerified = langContent != null && langContent.isVerified
             val statusMatches = when (filterStatus) {
                 "PENDING" -> !isVerified
@@ -99,6 +120,7 @@ fun AdminManualTranslationStudio() {
             val query = searchQuery.trim().lowercase(Locale.ROOT)
             val searchMatches = query.isBlank() ||
                 q.id.lowercase(Locale.ROOT).contains(query) ||
+                q.subjectId.lowercase(Locale.ROOT).contains(query) ||
                 q.questionText.lowercase(Locale.ROOT).contains(query) ||
                 (langContent?.question?.lowercase(Locale.ROOT)?.contains(query) == true)
 
@@ -106,184 +128,213 @@ fun AdminManualTranslationStudio() {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 32.dp)
-    ) {
-        // 1. Exam Selector & Target Language Header
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Manual Translation & Verification Studio",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A)
-                            )
-                            Text(
-                                text = "English → ${targetLangInfo.englishName} (${targetLangInfo.nativeLabel})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2563EB)
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFEFF6FF),
-                            border = BorderStroke(1.dp, Color(0xFFBFDBFE))
-                        ) {
-                            Text(
-                                text = "English Primary • Auto + Manual",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1D4ED8),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+    val selectedIndex = remember(filteredQuestions, selectedQuestionId) {
+        val idx = filteredQuestions.indexOfFirst { it.id == selectedQuestionId }
+        if (idx >= 0) idx else if (filteredQuestions.isNotEmpty()) 0 else -1
+    }
+    val activeDesktopQuestion = filteredQuestions.getOrNull(selectedIndex)
+    val mobileEditingQuestion = remember(allQuestions, selectedQuestionId, openMobileEditor) {
+        if (!openMobileEditor) null
+        else allQuestions.firstOrNull { it.id == selectedQuestionId }
+    }
 
-                    // Exam selector chips
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(exams, key = { it.examId }) { exam ->
-                            FilterChip(
-                                selected = exam.examId == selectedExam.examId,
-                                onClick = { selectedExamId = exam.examId },
-                                label = { Text(exam.shortName, fontSize = 11.5.sp) }
-                            )
-                        }
-                    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSplitDesktop = maxWidth >= 720.dp
 
-                    // Statistics Cards
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Needs Review", fontSize = 10.5.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
-                                Text("${summary.pendingVerificationCount}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
-                                Text("Auto / Draft", fontSize = 9.5.sp, color = Color(0xFFB45309))
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFECFDF5),
-                            border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Verified", fontSize = 10.5.sp, color = Color(0xFF065F46), fontWeight = FontWeight.Bold)
-                                Text("${summary.verifiedCount}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF047857))
-                                Text("Admin approved", fontSize = 9.5.sp, color = Color(0xFF047857))
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Total MCQs", fontSize = 10.5.sp, color = Color(0xFF475569), fontWeight = FontWeight.Bold)
-                                Text("${summary.totalCount}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF1E293B))
-                                Text("In catalog", fontSize = 9.5.sp, color = Color(0xFF64748B))
-                            }
-                        }
-                    }
-
-                    // Information alert about bilingual sync
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFF1F5F9),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Translate, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
-                            Text(
-                                text = "English is the primary language. Uploaded English MCQs auto-translate into ${targetLangInfo.englishName} (${targetLangInfo.nativeLabel}). Use Auto-Translate Missing or manually edit & sync any question below.",
-                                fontSize = 11.5.sp,
-                                color = Color(0xFF334155),
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Filter, Auto-Translate & Search Controls
-        item {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // COMPACT UNIFIED CONTROL BAR
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.White,
                 border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = filterStatus == "ALL",
-                            onClick = { filterStatus = "ALL" },
-                            label = { Text("All (${summary.totalCount})", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = filterStatus == "PENDING",
-                            onClick = { filterStatus = "PENDING" },
-                            label = { Text("Pending (${summary.pendingVerificationCount})", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = filterStatus == "VERIFIED",
-                            onClick = { filterStatus = "VERIFIED" },
-                            label = { Text("Verified (${summary.verifiedCount})", fontSize = 11.sp) }
-                        )
-                    }
-
-                    // Action Buttons Row: Auto-Translate Missing + Verify All
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Row 1: Exam Picker Dropdown + Target Language Switcher (Mother Tongue vs Urdu)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        Box(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                onClick = { examDropdownExpanded = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFF8FAFC),
+                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedExam.shortName,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0F172A),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Target: ${targetLangInfo.englishName} (${targetLangInfo.nativeLabel})",
+                                            fontSize = 10.sp,
+                                            color = Color(0xFF2563EB),
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Select Exam",
+                                        tint = Color(0xFF475569),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = examDropdownExpanded,
+                                onDismissRequest = { examDropdownExpanded = false }
+                            ) {
+                                exams.forEach { exam ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "${exam.name} (${exam.examId})",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (exam.examId == selectedExam.examId) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedExamId = exam.examId
+                                            selectedQuestionId = null
+                                            examDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Target Language Switcher (Mother Tongue / Urdu)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                listOf(
+                                    motherLangCode to motherLangInfo.nativeLabel,
+                                    "ur" to "اردو"
+                                ).distinctBy { it.first }.forEach { (code, label) ->
+                                    val selected = activeTargetLang == code
+                                    Surface(
+                                        onClick = { activeTargetLang = code },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) Color(0xFF2563EB) else Color.Transparent,
+                                        modifier = Modifier.testTag("studio_target_lang_$code")
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else Color(0xFF334155),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Row 2: Search + Quick Action Buttons (Auto-Translate, Verify All, +MCQ)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search ID, subject, text...", fontSize = 12.sp) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            trailingIcon = {
+                                if (searchQuery.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        if (onOpenMcqManager != null) {
+                            FilledTonalIconButton(
+                                onClick = onOpenMcqManager,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Manage & Add MCQs", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    // Row 3: Combined Filter Count Pills + Progress + Batch Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StudioStatusFilterChip(
+                            label = "All ${summary.totalCount}",
+                            selected = filterStatus == "ALL",
+                            activeBg = Color(0xFF0F172A),
+                            onClick = { filterStatus = "ALL" }
+                        )
+                        StudioStatusFilterChip(
+                            label = "Pending ${summary.pendingVerificationCount}",
+                            selected = filterStatus == "PENDING",
+                            activeBg = Color(0xFFB45309),
+                            onClick = { filterStatus = "PENDING" }
+                        )
+                        StudioStatusFilterChip(
+                            label = "Verified ${summary.verifiedCount}",
+                            selected = filterStatus == "VERIFIED",
+                            activeBg = Color(0xFF059669),
+                            onClick = { filterStatus = "VERIFIED" }
+                        )
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        FilledTonalButton(
                             onClick = {
                                 if (!isAutoTranslatingBatch && examQuestions.isNotEmpty()) {
                                     isAutoTranslatingBatch = true
-                                    batchProgressText = "Starting auto-translation..."
+                                    batchProgressText = "0/${examQuestions.size}"
                                     coroutineScope.launch {
                                         val translatedCount = MultilingualExamManager.autoTranslateMissingQuestionsForExam(
                                             examIdOrAppId = selectedExam.examId,
                                             questions = examQuestions,
                                             includeUntranslatedEnglish = true,
+                                            targetLangCode = activeTargetLang,
                                             onProgress = { done, total ->
-                                                batchProgressText = "Translating $done / $total to ${targetLangInfo.englishName}..."
+                                                batchProgressText = "$done/$total"
                                             }
                                         )
                                         isAutoTranslatingBatch = false
@@ -291,39 +342,32 @@ fun AdminManualTranslationStudio() {
                                         Toast.makeText(
                                             context,
                                             if (translatedCount > 0) {
-                                                "Auto-translated & synced $translatedCount MCQs into ${targetLangInfo.nativeLabel}!"
+                                                "Auto-translated $translatedCount MCQs into ${targetLangInfo.nativeLabel}"
                                             } else {
-                                                "All MCQs already have ${targetLangInfo.englishName} translations."
+                                                "All MCQs already have ${targetLangInfo.englishName} text."
                                             },
-                                            Toast.LENGTH_LONG
+                                            Toast.LENGTH_SHORT
                                         ).show()
                                     }
                                 }
                             },
                             enabled = !isAutoTranslatingBatch && examQuestions.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .height(32.dp)
                                 .testTag("admin_auto_translate_missing_btn")
                         ) {
                             if (isAutoTranslatingBatch) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
                             } else {
-                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(13.dp))
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = batchProgressText ?: "Auto-Translate Missing",
+                                text = batchProgressText ?: "Auto",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
@@ -332,322 +376,280 @@ fun AdminManualTranslationStudio() {
                                 onClick = { showBatchConfirmDialog = true },
                                 enabled = !isAutoTranslatingBatch,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("admin_batch_verify_translations_btn")
+                                shape = RoundedCornerShape(9.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .testTag("admin_batch_verify_translations_btn")
                             ) {
-                                Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Verify All (${summary.pendingVerificationCount})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Verify All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search by ID or question text...", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-
-        // 3. Question Cards List
-        if (filteredQuestions.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(36.dp))
-                        Text(
-                            text = if (filterStatus == "PENDING") {
-                                "All translations in ${targetLangInfo.englishName} are verified! No pending reviews."
-                            } else {
-                                "No questions found matching your filter criteria."
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF475569)
+                    // Slim progress indicator
+                    if (summary.totalCount > 0) {
+                        LinearProgressIndicator(
+                            progress = { (summary.verifiedCount.toFloat() / summary.totalCount.toFloat()).coerceIn(0f, 1f) },
+                            color = Color(0xFF059669),
+                            trackColor = Color(0xFFE2E8F0),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
                         )
                     }
                 }
             }
-        } else {
-            items(filteredQuestions, key = { it.id }) { question ->
-                val targetLangContent = question.languages[targetLangCode]
-                val isVerified = targetLangContent != null && targetLangContent.isVerified
 
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isVerified) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
-                    ),
+            // MAIN WORKSPACE: 2-Pane Split on Tablet/Desktop (>= 720dp) or Single List on Mobile
+            if (isSplitDesktop) {
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("translation_item_${question.id}")
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Header row with ID & Status Badge
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFF1F5F9)
-                                ) {
-                                    Text(
-                                        text = question.id,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF334155),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
+                    // Left Pane: Question List
+                    Box(modifier = Modifier.weight(0.43f).fillMaxHeight()) {
+                        TranslationQuestionListPane(
+                            questions = filteredQuestions,
+                            activeTargetLang = activeTargetLang,
+                            motherLangCode = motherLangCode,
+                            filterStatus = filterStatus,
+                            targetLangName = targetLangInfo.englishName,
+                            selectedQuestionId = activeDesktopQuestion?.id,
+                            translatingQuestionId = translatingQuestionId,
+                            onSelectOrEdit = { q -> selectedQuestionId = q.id },
+                            onAutoTranslate = { q ->
+                                if (translatingQuestionId == null) {
+                                    translatingQuestionId = q.id
+                                    coroutineScope.launch {
+                                        val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
+                                            question = q,
+                                            targetLangCode = activeTargetLang,
+                                            markVerified = false
+                                        )
+                                        translatingQuestionId = null
+                                        val ok = !updated.languages[activeTargetLang]?.question.isNullOrBlank()
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else "Could not translate.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
-                                if (question.subjectId.isNotBlank()) {
-                                    Text(
-                                        text = "• ${question.subjectId}",
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF64748B)
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isVerified) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isVerified) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
+                            },
+                            onToggleVerify = { q, verified ->
+                                MultilingualExamManager.verifyTranslationForQuestion(
+                                    questionId = q.id,
+                                    languageCode = activeTargetLang,
+                                    verified = verified
                                 )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isVerified) Color(0xFF10B981) else Color(0xFFF59E0B))
-                                    )
-                                    Text(
-                                        text = if (isVerified) "Verified" else "Auto / Draft",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isVerified) Color(0xFF065F46) else Color(0xFF92400E)
-                                    )
-                                }
+                                Toast.makeText(
+                                    context,
+                                    if (verified) "Verified ${q.id} (${targetLangInfo.nativeLabel})" else "Marked ${q.id} as draft",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
-                        }
+                        )
+                    }
 
-                        // English Text Snippet
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("English (Primary):", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
-                            Text(
-                                text = question.questionText.ifBlank { "(No English text)" },
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF1E293B),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Target Language Text Snippet
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("${targetLangInfo.nativeLabel} Translation:", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                            Text(
-                                text = targetLangContent?.question?.ifBlank { "(No translation drafted yet)" }
-                                    ?: "(No translation drafted yet)",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (targetLangContent?.question.isNullOrBlank()) Color(0xFF94A3B8) else Color(0xFF0F172A),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        HorizontalDivider(color = Color(0xFFF1F5F9))
-
-                        // Action Buttons Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { reviewingQuestion = question },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("admin_review_translation_btn_${question.id}")
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            val isThisTranslating = translatingQuestionId == question.id
-                            OutlinedButton(
-                                onClick = {
-                                    if (translatingQuestionId == null) {
-                                        translatingQuestionId = question.id
-                                        coroutineScope.launch {
-                                            val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
-                                                question = question,
-                                                targetLangCode = targetLangCode,
-                                                markVerified = false
-                                            )
-                                            translatingQuestionId = null
-                                            val translatedText = updated.languages[targetLangCode]?.question
-                                            Toast.makeText(
-                                                context,
-                                                if (!translatedText.isNullOrBlank()) {
-                                                    "Auto-translated & synced to ${targetLangInfo.nativeLabel}!"
-                                                } else {
-                                                    "Could not auto-translate this question."
-                                                },
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                    // Right Pane: Inline Live Translation & Verification Editor
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.weight(0.57f).fillMaxHeight()
+                    ) {
+                        if (activeDesktopQuestion != null) {
+                            key(activeDesktopQuestion.id, activeTargetLang) {
+                                UnifiedTranslationWorkspacePane(
+                                    question = activeDesktopQuestion,
+                                    motherLangCode = motherLangCode,
+                                    initialEditLangCode = activeTargetLang,
+                                    currentPosition = selectedIndex + 1,
+                                    totalCount = filteredQuestions.size,
+                                    hasPrev = selectedIndex > 0,
+                                    hasNext = selectedIndex in 0 until filteredQuestions.lastIndex,
+                                    onPrev = {
+                                        filteredQuestions.getOrNull(selectedIndex - 1)?.let {
+                                            selectedQuestionId = it.id
+                                        }
+                                    },
+                                    onNext = {
+                                        filteredQuestions.getOrNull(selectedIndex + 1)?.let {
+                                            selectedQuestionId = it.id
+                                        }
+                                    },
+                                    onClose = null,
+                                    onSave = { langCode, updatedContent, markVerified, advanceNext ->
+                                        MultilingualExamManager.verifyTranslationForQuestion(
+                                            questionId = activeDesktopQuestion.id,
+                                            languageCode = langCode,
+                                            verified = markVerified,
+                                            updatedContent = updatedContent
+                                        )
+                                        val langLabel = SupportedLanguageCatalog.findByCode(langCode).nativeLabel
+                                        Toast.makeText(
+                                            context,
+                                            if (markVerified) "$langLabel verified & live!" else "Saved $langLabel draft.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        if (advanceNext) {
+                                            filteredQuestions.getOrNull(selectedIndex + 1)?.let {
+                                                selectedQuestionId = it.id
+                                            }
                                         }
                                     }
-                                },
-                                enabled = translatingQuestionId == null,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("admin_auto_translate_single_btn_${question.id}")
-                            ) {
-                                if (isThisTranslating) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
-                                } else {
-                                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
-                                }
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Auto", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                )
                             }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            if (!isVerified) {
-                                Button(
-                                    onClick = {
-                                        MultilingualExamManager.verifyTranslationForQuestion(
-                                            questionId = question.id,
-                                            languageCode = targetLangCode,
-                                            verified = true
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            "${targetLangInfo.nativeLabel} translation verified & synced!",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.testTag("admin_verify_single_btn_${question.id}")
-                                ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Verify", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                }
-                            } else {
-                                TextButton(
-                                    onClick = {
-                                        MultilingualExamManager.verifyTranslationForQuestion(
-                                            questionId = question.id,
-                                            languageCode = targetLangCode,
-                                            verified = false
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            "Marked as draft for re-review",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                ) {
-                                    Text("Unverify", fontSize = 11.sp, color = Color(0xFFB45309))
-                                }
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Select any question on the left to review, edit, and verify translations.",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF64748B)
+                                )
                             }
                         }
                     }
+                }
+            } else {
+                // MOBILE SINGLE-COLUMN LIST
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    TranslationQuestionListPane(
+                        questions = filteredQuestions,
+                        activeTargetLang = activeTargetLang,
+                        motherLangCode = motherLangCode,
+                        filterStatus = filterStatus,
+                        targetLangName = targetLangInfo.englishName,
+                        selectedQuestionId = selectedQuestionId,
+                        translatingQuestionId = translatingQuestionId,
+                        onSelectOrEdit = { q ->
+                            selectedQuestionId = q.id
+                            openMobileEditor = true
+                        },
+                        onAutoTranslate = { q ->
+                            if (translatingQuestionId == null) {
+                                translatingQuestionId = q.id
+                                coroutineScope.launch {
+                                    val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
+                                        question = q,
+                                        targetLangCode = activeTargetLang,
+                                        markVerified = false
+                                    )
+                                    translatingQuestionId = null
+                                    val ok = !updated.languages[activeTargetLang]?.question.isNullOrBlank()
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else "Could not translate.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onToggleVerify = { q, verified ->
+                            MultilingualExamManager.verifyTranslationForQuestion(
+                                questionId = q.id,
+                                languageCode = activeTargetLang,
+                                verified = verified
+                            )
+                            Toast.makeText(
+                                context,
+                                if (verified) "${targetLangInfo.nativeLabel} verified & live!" else "Marked as draft",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
                 }
             }
         }
     }
 
-    // Side-by-side Bilingual Review & Manual Editing Dialog
-    reviewingQuestion?.let { q ->
-        AdminTranslationReviewDialog(
-            question = q,
-            targetLangCode = targetLangCode,
-            onDismiss = { reviewingQuestion = null },
-            onSave = { updatedContent, markVerified ->
-                MultilingualExamManager.verifyTranslationForQuestion(
-                    questionId = q.id,
-                    languageCode = targetLangCode,
-                    verified = markVerified,
-                    updatedContent = updatedContent
-                )
-                Toast.makeText(
-                    context,
-                    if (markVerified) {
-                        "${targetLangInfo.nativeLabel} translation verified & live for students!"
-                    } else {
-                        "Draft saved (awaiting verification, hidden from students)."
-                    },
-                    Toast.LENGTH_SHORT
-                ).show()
-                reviewingQuestion = null
+    // Mobile Full-Screen Translation Workspace Dialog
+    if (mobileEditingQuestion != null) {
+        val currentIdx = remember(filteredQuestions, mobileEditingQuestion.id) {
+            filteredQuestions.indexOfFirst { it.id == mobileEditingQuestion.id }
+        }
+        Dialog(
+            onDismissRequest = { openMobileEditor = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color.White
+            ) {
+                key(mobileEditingQuestion.id, activeTargetLang) {
+                    UnifiedTranslationWorkspacePane(
+                        question = mobileEditingQuestion,
+                        motherLangCode = motherLangCode,
+                        initialEditLangCode = activeTargetLang,
+                        currentPosition = if (currentIdx >= 0) currentIdx + 1 else 1,
+                        totalCount = filteredQuestions.size.coerceAtLeast(1),
+                        hasPrev = currentIdx > 0,
+                        hasNext = currentIdx in 0 until filteredQuestions.lastIndex,
+                        onPrev = {
+                            filteredQuestions.getOrNull(currentIdx - 1)?.let {
+                                selectedQuestionId = it.id
+                            }
+                        },
+                        onNext = {
+                            filteredQuestions.getOrNull(currentIdx + 1)?.let {
+                                selectedQuestionId = it.id
+                            }
+                        },
+                        onClose = { openMobileEditor = false },
+                        onSave = { langCode, updatedContent, markVerified, advanceNext ->
+                            MultilingualExamManager.verifyTranslationForQuestion(
+                                questionId = mobileEditingQuestion.id,
+                                languageCode = langCode,
+                                verified = markVerified,
+                                updatedContent = updatedContent
+                            )
+                            val langLabel = SupportedLanguageCatalog.findByCode(langCode).nativeLabel
+                            Toast.makeText(
+                                context,
+                                if (markVerified) "$langLabel verified & live!" else "Saved $langLabel draft.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (advanceNext) {
+                                val nextQ = filteredQuestions.getOrNull(currentIdx + 1)
+                                if (nextQ != null) {
+                                    selectedQuestionId = nextQ.id
+                                } else {
+                                    openMobileEditor = false
+                                }
+                            } else {
+                                openMobileEditor = false
+                            }
+                        }
+                    )
+                }
             }
-        )
+        }
     }
 
-    // Batch Verification Confirmation Dialog
+    // Batch Verify Confirmation Dialog
     if (showBatchConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showBatchConfirmDialog = false },
             containerColor = Color.White,
             title = {
                 Text(
-                    text = "Verify All Translations in ${targetLangInfo.nativeLabel}?",
+                    text = "Verify All ${targetLangInfo.nativeLabel} Translations?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
             },
             text = {
                 Text(
-                    text = "This will mark all ${summary.pendingVerificationCount} pending questions as verified by Admin. They will immediately become readable in ${targetLangInfo.nativeLabel} for students across all screens.",
+                    text = "Marks all ${summary.pendingVerificationCount} pending ${targetLangInfo.englishName} translations with drafted text as Admin-verified and makes them live for students.",
                     fontSize = 12.5.sp,
                     color = Color(0xFF334155)
                 )
@@ -657,11 +659,11 @@ fun AdminManualTranslationStudio() {
                     onClick = {
                         val verifiedCount = MultilingualExamManager.batchVerifyTranslations(
                             questionIds = filteredQuestions.map { it.id },
-                            languageCode = targetLangCode
+                            languageCode = activeTargetLang
                         )
                         Toast.makeText(
                             context,
-                            "Successfully verified $verifiedCount questions in ${targetLangInfo.nativeLabel}!",
+                            "Verified $verifiedCount questions in ${targetLangInfo.nativeLabel}!",
                             Toast.LENGTH_LONG
                         ).show()
                         showBatchConfirmDialog = false
@@ -680,53 +682,346 @@ fun AdminManualTranslationStudio() {
     }
 }
 
-/**
- * Detailed Side-by-Side Bilingual Review & Manual Editor Dialog.
- */
 @Composable
-fun AdminTranslationReviewDialog(
-    question: Question,
-    targetLangCode: String,
-    onDismiss: () -> Unit,
-    onSave: (LocalizedQuestionContent, Boolean) -> Unit
+private fun StudioStatusFilterChip(
+    label: String,
+    selected: Boolean,
+    activeBg: Color,
+    onClick: () -> Unit
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val targetLangInfo = remember(targetLangCode) {
-        SupportedLanguageCatalog.findByCode(targetLangCode)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) activeBg else Color(0xFFF1F5F9),
+        border = BorderStroke(1.dp, if (selected) activeBg else Color(0xFFE2E8F0))
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) Color.White else Color(0xFF334155),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+        )
     }
+}
 
-    val existingTarget = remember(question, targetLangCode) {
-        question.languages[targetLangCode] ?: LocalizedQuestionContent()
-    }
+@Composable
+private fun TranslationQuestionListPane(
+    questions: List<Question>,
+    activeTargetLang: String,
+    motherLangCode: String,
+    filterStatus: String,
+    targetLangName: String,
+    selectedQuestionId: String?,
+    translatingQuestionId: String?,
+    onSelectOrEdit: (Question) -> Unit,
+    onAutoTranslate: (Question) -> Unit,
+    onToggleVerify: (Question, Boolean) -> Unit
+) {
+    val targetLangInfo = remember(activeTargetLang) { SupportedLanguageCatalog.findByCode(activeTargetLang) }
+    val motherLangInfo = remember(motherLangCode) { SupportedLanguageCatalog.findByCode(motherLangCode) }
+    val isRtlTarget = remember(activeTargetLang) { isRtlLanguage(activeTargetLang) }
 
-    var draftQuestionText by remember { mutableStateOf(existingTarget.question) }
-    var draftOptionA by remember { mutableStateOf(existingTarget.options["A"].orEmpty()) }
-    var draftOptionB by remember { mutableStateOf(existingTarget.options["B"].orEmpty()) }
-    var draftOptionC by remember { mutableStateOf(existingTarget.options["C"].orEmpty()) }
-    var draftOptionD by remember { mutableStateOf(existingTarget.options["D"].orEmpty()) }
-    var draftExplanation by remember { mutableStateOf(existingTarget.explanation) }
-    var isVerifiedState by remember { mutableStateOf(existingTarget.isVerified) }
-    var isAutoTranslating by remember { mutableStateOf(false) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        if (questions.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(30.dp))
+                        Text(
+                            text = if (filterStatus == "PENDING") {
+                                "All $targetLangName translations are verified!"
+                            } else {
+                                "No questions match your search or filter."
+                            },
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                }
+            }
+        } else {
+            items(questions, key = { it.id }) { question ->
+                val targetContent = question.languages[activeTargetLang]
+                val isVerified = targetContent != null && targetContent.isVerified
+                val isSelected = selectedQuestionId == question.id
+                val motherContent = question.languages[motherLangCode]
+                val urduContent = question.languages["ur"]
+                val enReady = question.questionText.isNotBlank() || !question.languages["en"]?.question.isNullOrBlank()
 
-    // If the target draft is completely empty, run async auto-translation into the mother tongue
-    LaunchedEffect(question.id, targetLangCode) {
-        if (draftQuestionText.isBlank()) {
-            isAutoTranslating = true
-            val enContent = question.languages["en"] ?: LocalizedQuestionContent(
-                question = question.questionText,
-                options = question.options,
-                explanation = question.explanation.orEmpty()
-            )
-            val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, targetLangCode)
-            draftQuestionText = draft.question
-            draftOptionA = draft.options["A"].orEmpty()
-            draftOptionB = draft.options["B"].orEmpty()
-            draftOptionC = draft.options["C"].orEmpty()
-            draftOptionD = draft.options["D"].orEmpty()
-            draftExplanation = draft.explanation
-            isAutoTranslating = false
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) Color(0xFFF0F7FF) else Color.White,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = when {
+                            isSelected -> Color(0xFF2563EB)
+                            isVerified -> Color(0xFFA7F3D0)
+                            else -> Color(0xFFFDE68A)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectOrEdit(question) }
+                        .testTag("translation_item_${question.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // Top metadata + 3-language status pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFF1F5F9)
+                                ) {
+                                    Text(
+                                        text = question.id,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF334155),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (question.subjectId.isNotBlank()) {
+                                    Text(
+                                        text = question.subjectId,
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFF64748B),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                StudioLangMiniBadge(label = "EN", verified = enReady, hasDraft = enReady)
+                                if (motherLangCode != "en" && motherLangCode != "ur") {
+                                    StudioLangMiniBadge(
+                                        label = motherLangInfo.code.uppercase(Locale.ROOT),
+                                        verified = motherContent?.isVerified == true,
+                                        hasDraft = !motherContent?.question.isNullOrBlank()
+                                    )
+                                }
+                                StudioLangMiniBadge(
+                                    label = "UR",
+                                    verified = urduContent?.isVerified == true,
+                                    hasDraft = !urduContent?.question.isNullOrBlank()
+                                )
+                            }
+                        }
+
+                        // English Primary Snippet
+                        Text(
+                            text = question.languages["en"]?.question?.ifBlank { question.questionText }
+                                ?: question.questionText.ifBlank { "(No English text)" },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF1E293B),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 16.sp
+                        )
+
+                        // Active Target Translation Snippet (RTL-aware for Urdu)
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides if (isRtlTarget) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFF8FAFC),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${targetLangInfo.nativeLabel}: ${
+                                        targetContent?.question?.takeIf { it.isNotBlank() } ?: "No draft yet"
+                                    }",
+                                    fontSize = 11.5.sp,
+                                    color = if (targetContent?.question.isNullOrBlank()) Color(0xFF94A3B8) else Color(0xFF0F172A),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 16.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        // Compact Actions Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { onSelectOrEdit(question) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .testTag("admin_review_translation_btn_${question.id}")
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Edit", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            val isThisTranslating = translatingQuestionId == question.id
+                            OutlinedButton(
+                                onClick = { onAutoTranslate(question) },
+                                enabled = translatingQuestionId == null,
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .testTag("admin_auto_translate_single_btn_${question.id}")
+                            ) {
+                                if (isThisTranslating) {
+                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                                } else {
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(13.dp))
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Auto", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            if (!isVerified) {
+                                Button(
+                                    onClick = { onToggleVerify(question, true) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .testTag("admin_verify_single_btn_${question.id}")
+                                ) {
+                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Verify", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { onToggleVerify(question, false) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text("Verified ✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun StudioLangMiniBadge(
+    label: String,
+    verified: Boolean,
+    hasDraft: Boolean
+) {
+    val (bg, fg) = when {
+        verified -> Color(0xFFDCFCE7) to Color(0xFF166534)
+        hasDraft -> Color(0xFFFEF3C7) to Color(0xFF92400E)
+        else -> Color(0xFFF1F5F9) to Color(0xFF64748B)
+    }
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = bg
+    ) {
+        Text(
+            text = when {
+                verified -> "$label ✓"
+                hasDraft -> "$label •"
+                else -> label
+            },
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+        )
+    }
+}
+
+/**
+ * Shared mobile & desktop workspace editor for all 3 languages (English, Mother Tongue, Urdu RTL).
+ */
+@Composable
+fun UnifiedTranslationWorkspacePane(
+    question: Question,
+    motherLangCode: String,
+    initialEditLangCode: String,
+    currentPosition: Int,
+    totalCount: Int,
+    hasPrev: Boolean,
+    hasNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: (() -> Unit)?,
+    onSave: (langCode: String, updatedContent: LocalizedQuestionContent, markVerified: Boolean, advanceNext: Boolean) -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val editableLangCodes = remember(motherLangCode) {
+        listOf("en", motherLangCode, "ur").distinct()
+    }
+    var activeLangCode by remember(question.id, initialEditLangCode) {
+        mutableStateOf(
+            if (initialEditLangCode in editableLangCodes) initialEditLangCode else motherLangCode
+        )
+    }
+    val activeLangInfo = remember(activeLangCode) { SupportedLanguageCatalog.findByCode(activeLangCode) }
+    val isRtlActive = remember(activeLangCode) { isRtlLanguage(activeLangCode) }
+
+    val existingForLang = remember(question, activeLangCode) {
+        question.languages[activeLangCode] ?: if (activeLangCode == "en") {
+            LocalizedQuestionContent(
+                question = question.questionText,
+                options = question.options,
+                explanation = question.explanation.orEmpty(),
+                isVerified = true
+            )
+        } else {
+            LocalizedQuestionContent()
+        }
+    }
+
+    var draftQuestionText by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.question) }
+    var draftOptionA by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["A"].orEmpty()) }
+    var draftOptionB by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["B"].orEmpty()) }
+    var draftOptionC by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["C"].orEmpty()) }
+    var draftOptionD by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["D"].orEmpty()) }
+    var draftExplanation by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.explanation) }
+    var isVerifiedState by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.isVerified) }
+    var isAutoTranslating by remember(question.id, activeLangCode) { mutableStateOf(false) }
+    var showEnglishRef by remember(question.id) { mutableStateOf(true) }
 
     fun buildCurrentDraft(verifiedFlag: Boolean): LocalizedQuestionContent {
         return LocalizedQuestionContent(
@@ -743,104 +1038,190 @@ fun AdminTranslationReviewDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Review & Translate MCQ",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = "Question ID: ${question.id}",
-                        fontSize = 11.5.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isVerifiedState) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, if (isVerifiedState) Color(0xFFA7F3D0) else Color(0xFFFDE68A))
-                ) {
-                    Text(
-                        text = if (isVerifiedState) "Verified" else "Pending Review",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isVerifiedState) Color(0xFF065F46) else Color(0xFF92400E),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-        },
-        text = {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        // 1. Sticky Top Bar
+        Surface(
+            color = Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 500.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Section 1: Original English Reference Card
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Original English Reference:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
-                            Text("Correct: Option ${question.correctOption}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF16A34A))
-                        }
-                        Text(
-                            text = question.questionText,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0F172A)
-                        )
-                        listOf("A", "B", "C", "D").forEach { optKey ->
-                            val text = question.options[optKey].orEmpty()
-                            if (text.isNotBlank()) {
-                                Text(
-                                    text = "$optKey) $text",
-                                    fontSize = 11.5.sp,
-                                    color = if (optKey.equals(question.correctOption, ignoreCase = true)) Color(0xFF15803D) else Color(0xFF334155),
-                                    fontWeight = if (optKey.equals(question.correctOption, ignoreCase = true)) FontWeight.Bold else FontWeight.Normal
-                                )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (onClose != null) {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
                             }
                         }
-                        if (!question.explanation.isNullOrBlank()) {
+                        Column {
                             Text(
-                                text = "Explanation: ${question.explanation}",
-                                fontSize = 11.sp,
-                                color = Color(0xFF64748B)
+                                text = "Q $currentPosition / $totalCount • ${question.id}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = "Ans: Option ${question.correctOption} • ${if (isVerifiedState) "Verified ✓" else "Draft / Pending"}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isVerifiedState) Color(0xFF059669) else Color(0xFFB45309)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalIconButton(
+                            onClick = onPrev,
+                            enabled = hasPrev,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Question", modifier = Modifier.size(20.dp))
+                        }
+                        FilledTonalIconButton(
+                            onClick = onNext,
+                            enabled = hasNext,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Question", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
 
-                // Section 2: Auto-Translate Draft Helper Button
+                // 3-Language Switcher Bar (EN | Mother Tongue | اردو)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    editableLangCodes.forEach { code ->
+                        val lang = SupportedLanguageCatalog.findByCode(code)
+                        val selected = activeLangCode == code
+                        val verified = if (code == "en") {
+                            question.questionText.isNotBlank() || question.languages["en"]?.isVerified == true
+                        } else {
+                            question.languages[code]?.isVerified == true
+                        }
+                        Surface(
+                            onClick = { activeLangCode = code },
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (selected) Color(0xFF2563EB) else Color.White,
+                            border = BorderStroke(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFCBD5E1)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("workspace_lang_tab_$code")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (verified) "${lang.nativeLabel} ✓" else lang.nativeLabel,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else Color(0xFF334155),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Scrollable Editor Content
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Collapsible English Reference Card when editing a translation
+            if (activeLangCode != "en") {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showEnglishRef = !showEnglishRef },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "English Reference (Ans: ${question.correctOption})",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF475569)
+                            )
+                            Text(
+                                text = if (showEnglishRef) "Hide ▲" else "Show ▼",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2563EB)
+                            )
+                        }
+                        if (showEnglishRef) {
+                            val enText = question.languages["en"]?.question?.ifBlank { question.questionText } ?: question.questionText
+                            val enOpts = question.languages["en"]?.options?.takeIf { it.isNotEmpty() } ?: question.options
+                            val enExp = question.languages["en"]?.explanation?.ifBlank { question.explanation.orEmpty() } ?: question.explanation.orEmpty()
+                            Text(enText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                            listOf("A", "B", "C", "D").forEach { optKey ->
+                                val t = enOpts[optKey].orEmpty()
+                                if (t.isNotBlank()) {
+                                    Text(
+                                        text = "$optKey) $t",
+                                        fontSize = 11.sp,
+                                        color = if (optKey.equals(question.correctOption, true)) Color(0xFF15803D) else Color(0xFF334155),
+                                        fontWeight = if (optKey.equals(question.correctOption, true)) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                            if (enExp.isNotBlank()) {
+                                Text("Explanation: $enExp", fontSize = 10.5.sp, color = Color(0xFF64748B))
+                            }
+                        }
+                    }
+                }
+
+                // Auto-Translate Helper Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Manual ${targetLangInfo.nativeLabel} Translation Fields:",
+                        text = "${activeLangInfo.englishName} (${activeLangInfo.nativeLabel}) Fields",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF1E293B)
+                        color = Color(0xFF0F172A)
                     )
                     OutlinedButton(
                         onClick = {
@@ -852,7 +1233,7 @@ fun AdminTranslationReviewDialog(
                                         options = question.options,
                                         explanation = question.explanation.orEmpty()
                                     )
-                                    val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, targetLangCode)
+                                    val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, activeLangCode)
                                     draftQuestionText = draft.question
                                     draftOptionA = draft.options["A"].orEmpty()
                                     draftOptionB = draft.options["B"].orEmpty()
@@ -865,143 +1246,203 @@ fun AdminTranslationReviewDialog(
                         },
                         enabled = !isAutoTranslating,
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("admin_dialog_auto_translate_btn")
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("admin_dialog_auto_translate_btn")
                     ) {
                         if (isAutoTranslating) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
                         } else {
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isAutoTranslating) "Translating..." else "Auto-Translate", fontSize = 10.5.sp)
-                    }
-                }
-
-                // Question Text in Target Language
-                OutlinedTextField(
-                    value = draftQuestionText,
-                    onValueChange = { draftQuestionText = it },
-                    label = { Text("Question in ${targetLangInfo.nativeLabel}") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_question_input")
-                )
-
-                // Options A, B, C, D in Target Language
-                OutlinedTextField(
-                    value = draftOptionA,
-                    onValueChange = { draftOptionA = it },
-                    label = { Text("Option A (${targetLangInfo.nativeLabel})") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_optA_input")
-                )
-
-                OutlinedTextField(
-                    value = draftOptionB,
-                    onValueChange = { draftOptionB = it },
-                    label = { Text("Option B (${targetLangInfo.nativeLabel})") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_optB_input")
-                )
-
-                OutlinedTextField(
-                    value = draftOptionC,
-                    onValueChange = { draftOptionC = it },
-                    label = { Text("Option C (${targetLangInfo.nativeLabel})") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_optC_input")
-                )
-
-                OutlinedTextField(
-                    value = draftOptionD,
-                    onValueChange = { draftOptionD = it },
-                    label = { Text("Option D (${targetLangInfo.nativeLabel})") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_optD_input")
-                )
-
-                OutlinedTextField(
-                    value = draftExplanation,
-                    onValueChange = { draftExplanation = it },
-                    label = { Text("Explanation in ${targetLangInfo.nativeLabel}") },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_draft_explanation_input")
-                )
-
-                // Editorial Verification Checkbox
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(
-                            checked = isVerifiedState,
-                            onCheckedChange = { isVerifiedState = it },
-                            modifier = Modifier.testTag("admin_verify_checkbox")
-                        )
-                        Column {
-                            Text(
-                                text = "Admin Verification Confirmed",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
-                            )
-                            Text(
-                                text = "Checked: Marked as Admin-verified.\nUnchecked: Saved as editable translation draft.",
-                                fontSize = 10.5.sp,
-                                color = Color(0xFF64748B),
-                                lineHeight = 14.sp
-                            )
-                        }
+                        Text(if (isAutoTranslating) "Translating..." else "Auto-Draft", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(buildCurrentDraft(true), true)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.testTag("admin_confirm_verify_and_publish_btn")
+
+            // RTL-aware Text Inputs (Urdu gets RTL direction automatically)
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isRtlActive) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Save & Verify")
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draftQuestionText,
+                        onValueChange = { draftQuestionText = it },
+                        label = { Text("Question (${activeLangInfo.nativeLabel})") },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_draft_question_input")
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = draftOptionA,
+                            onValueChange = { draftOptionA = it },
+                            label = { Text("Option A") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_draft_optA_input")
+                        )
+                        OutlinedTextField(
+                            value = draftOptionB,
+                            onValueChange = { draftOptionB = it },
+                            label = { Text("Option B") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_draft_optB_input")
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = draftOptionC,
+                            onValueChange = { draftOptionC = it },
+                            label = { Text("Option C") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_draft_optC_input")
+                        )
+                        OutlinedTextField(
+                            value = draftOptionD,
+                            onValueChange = { draftOptionD = it },
+                            label = { Text("Option D") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_draft_optD_input")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = draftExplanation,
+                        onValueChange = { draftExplanation = it },
+                        label = { Text("Explanation (${activeLangInfo.nativeLabel})") },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_draft_explanation_input")
+                    )
                 }
-                OutlinedButton(
-                    onClick = {
-                        onSave(buildCurrentDraft(false), false)
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("admin_save_draft_unverified_btn")
+            }
+
+            // Verification Checkbox
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFF8FAFC),
+                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Save Draft")
+                    Checkbox(
+                        checked = isVerifiedState,
+                        onCheckedChange = { isVerifiedState = it },
+                        modifier = Modifier.testTag("admin_verify_checkbox")
+                    )
+                    Column {
+                        Text(
+                            text = "Approve & Verify ${activeLangInfo.englishName}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "Verified translations become immediately visible to students.",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
                 }
             }
         }
-    )
+
+        // 3. Sticky Footer Actions
+        Surface(
+            color = Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onSave(activeLangCode, buildCurrentDraft(false), false, false) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .testTag("admin_save_draft_unverified_btn")
+                ) {
+                    Text("Save Draft", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { onSave(activeLangCode, buildCurrentDraft(true), true, hasNext) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .testTag("admin_confirm_verify_and_publish_btn")
+                ) {
+                    Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (hasNext) "Save & Verify Next" else "Save & Verify",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compatibility wrapper preserving AdminTranslationReviewDialog API in full-screen responsive layout.
+ */
+@Composable
+fun AdminTranslationReviewDialog(
+    question: Question,
+    targetLangCode: String,
+    onDismiss: () -> Unit,
+    onSave: (LocalizedQuestionContent, Boolean) -> Unit
+) {
+    val motherLangCode = remember(question.appId) {
+        MultilingualExamManager.getSecondaryLanguageForExam(question.appId)
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.White
+        ) {
+            UnifiedTranslationWorkspacePane(
+                question = question,
+                motherLangCode = motherLangCode,
+                initialEditLangCode = targetLangCode,
+                currentPosition = 1,
+                totalCount = 1,
+                hasPrev = false,
+                hasNext = false,
+                onPrev = {},
+                onNext = {},
+                onClose = onDismiss,
+                onSave = { _, updatedContent, markVerified, _ ->
+                    onSave(updatedContent, markVerified)
+                }
+            )
+        }
+    }
 }

@@ -433,6 +433,51 @@ fun MockTestGeneratorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
         ) {
+            val cardRev = SampleData.cardImagesUpdateRevision.intValue
+            val generatorCardImages = SampleData.getCardImagesForAppAndType(activeApp.id, "MOCK_TEST_GENERATOR")
+                .filter { it.imageUrl.isNotBlank() }
+            if (generatorCardImages.isNotEmpty()) {
+                item(key = "admin_mock_gen_cards") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        generatorCardImages.forEach { cardItem ->
+                            Card(
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_mock_gen_card_${cardItem.id}")
+                            ) {
+                                Column {
+                                    com.example.ui.components.AppFhdImage(
+                                        imageUrl = cardItem.imageUrl,
+                                        contentDescription = cardItem.cardTitle,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        preserveAspectRatio = true,
+                                        cacheBustKey = "mock_gen_card_${cardItem.id}_${cardRev}_${cardItem.imageUrl.hashCode()}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(160.dp)
+                                            .background(Color(0xFFF8FAFC))
+                                    )
+                                    if (cardItem.cardTitle.isNotBlank()) {
+                                        Text(
+                                            text = cardItem.cardTitle,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MockGenPalette.InkPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1. MOCK TEST TYPES (Step 1 — unique plain pastel card per option)
             item {
                 Text(

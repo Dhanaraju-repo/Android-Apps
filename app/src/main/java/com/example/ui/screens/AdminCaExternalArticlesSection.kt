@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -23,17 +24,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.SampleData
 import com.example.model.CurrentAffair
+import com.example.model.SupportedLanguageCatalog
+import com.example.ui.components.AppFhdImage
 import com.example.util.CurrentAffairsDepartmentEngine
+import com.example.util.EducationalTranslationEngine
 import com.example.util.ExternalArticleUtils
 import com.example.util.FirebaseSyncManager
+import com.example.util.MultilingualExamManager
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -96,6 +104,15 @@ fun AdminCaExternalArticlesSection() {
     var languageFilter by remember { mutableStateOf("ALL") }
     var monthFilter by remember { mutableStateOf("ALL") }
     var pendingDeleteTarget by remember { mutableStateOf<CurrentAffair?>(null) }
+    var reviewingArticle by remember { mutableStateOf<CurrentAffair?>(null) }
+
+    val readerLanguages = remember(activeAppId) {
+        MultilingualExamManager.getReaderLanguagesForExam(activeAppId)
+    }
+    val motherLang = remember(readerLanguages) {
+        readerLanguages.firstOrNull { it.code != "en" && it.code != "ur" }
+            ?: SupportedLanguageCatalog.findByCode("te")
+    }
 
     val duplicateReport = remember(externalUrl, activeAppId, externalArticles, editingId) {
         ExternalArticleUtils.findDuplicateExternalUrlInTenant(
@@ -569,13 +586,16 @@ fun AdminCaExternalArticlesSection() {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AsyncImage(
-                            model = thumbnailUrl,
+                        AppFhdImage(
+                            imageUrl = thumbnailUrl,
                             contentDescription = "Thumbnail preview",
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
+                            preserveAspectRatio = true,
+                            cacheBustKey = "admin_ext_form_${thumbnailUrl.hashCode()}",
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFF8FAFC))
                         )
                         Text(
                             text = "Thumbnail preview linked",
@@ -632,6 +652,7 @@ fun AdminCaExternalArticlesSection() {
                         enabled = !isSaving && !isUploadingThumb && !duplicateReport.hasDuplicates,
                         onClick = {
                             val resolvedCategory = customCategory.trim().ifBlank { category.trim() }
+                            val existingArticle = editingId?.let { id -> externalArticles.find { it.id == id } }
                             val candidate = ExternalArticleUtils.buildExternalArticleRecord(
                                 id = editingId ?: "ext-${UUID.randomUUID().toString().take(10)}",
                                 appId = activeAppId,
@@ -645,7 +666,11 @@ fun AdminCaExternalArticlesSection() {
                                 publishedDate = publishedDate,
                                 status = status,
                                 summary = summary,
-                                thumbnailUrl = thumbnailUrl
+                                thumbnailUrl = thumbnailUrl,
+                                localizedTitles = existingArticle?.localizedTitles.orEmpty(),
+                                localizedSummaries = existingArticle?.localizedSummaries.orEmpty(),
+                                approvedLanguages = existingArticle?.approvedLanguages?.takeIf { it.isNotEmpty() }
+                                    ?: mapOf("en" to true)
                             )
                             val check = ExternalArticleUtils.validateExternalArticle(candidate)
                             if (!check.isValid) {
@@ -865,13 +890,16 @@ fun AdminCaExternalArticlesSection() {
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     if (!art.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = art.imageUrl,
+                                        AppFhdImage(
+                                            imageUrl = art.imageUrl,
                                             contentDescription = art.title,
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.Fit,
+                                            preserveAspectRatio = true,
+                                            cacheBustKey = "admin_ext_list_${art.id}_${art.imageUrl.hashCode()}",
                                             modifier = Modifier
                                                 .size(50.dp)
                                                 .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFFF8FAFC))
                                         )
                                     } else {
                                         Box(
@@ -955,10 +983,39 @@ fun AdminCaExternalArticlesSection() {
                                     )
                                 }
 
+                                val motherApproved = art.isTranslationApproved(motherLang.code) && art.hasLocalizedText(motherLang.code)
+                                val urduApproved = art.isTranslationApproved("ur") && art.hasLocalizedText("ur")
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    AdminCaStatusPill(text = "EN: Published", color = Color(0xFF059669))
+                                    AdminCaStatusPill(
+                                        text = "${motherLang.code.uppercase()}: ${if (motherApproved) "Approved" else "Pending"}",
+                                        color = if (motherApproved) Color(0xFF0284C7) else Color(0xFFD97706)
+                                    )
+                                    AdminCaStatusPill(
+                                        text = "UR: ${if (urduApproved) "Approved" else "Pending"}",
+                                        color = if (urduApproved) Color(0xFF7C3AED) else Color(0xFFD97706)
+                                    )
+                                }
+
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    OutlinedButton(
+                                        onClick = { reviewingArticle = art },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .testTag("admin_ext_review_${art.id}")
+                                    ) {
+                                        Icon(Icons.Default.RateReview, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Review", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+
                                     TextButton(onClick = {
                                         editingId = art.id
                                         title = art.title
@@ -978,7 +1035,7 @@ fun AdminCaExternalArticlesSection() {
                                         publishedDate = art.publishedDate
                                         status = if (art.status.equals("DRAFT", ignoreCase = true)) "DRAFT" else "PUBLISHED"
                                         formError = null
-                                    }) { Text("Edit", fontSize = 11.5.sp) }
+                                    }, modifier = Modifier.testTag("admin_ext_edit_${art.id}")) { Text("Edit", fontSize = 11.5.sp) }
 
                                     val isPublished = art.status.equals("PUBLISHED", ignoreCase = true)
                                     TextButton(onClick = {
@@ -1059,5 +1116,351 @@ fun AdminCaExternalArticlesSection() {
                 TextButton(onClick = { pendingDeleteTarget = null }) { Text("Cancel") }
             }
         )
+    }
+
+    // Review & Approve Translations Modal (Mother Tongue + Urdu RTL)
+    reviewingArticle?.let { targetArticle ->
+        ExternalArticleTranslationReviewDialog(
+            article = targetArticle,
+            motherLang = motherLang,
+            onDismiss = { reviewingArticle = null },
+            onSaved = {
+                reviewingArticle = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExternalArticleTranslationReviewDialog(
+    article: CurrentAffair,
+    motherLang: com.example.model.SupportedLanguage,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var motherTitle by remember(article.id) {
+        mutableStateOf(article.localizedTitles?.get(motherLang.code).orEmpty())
+    }
+    var motherSummary by remember(article.id) {
+        mutableStateOf(article.localizedSummaries?.get(motherLang.code).orEmpty())
+    }
+    var motherApproved by remember(article.id) {
+        mutableStateOf(article.isTranslationApproved(motherLang.code))
+    }
+
+    var urduTitle by remember(article.id) {
+        mutableStateOf(article.localizedTitles?.get("ur").orEmpty())
+    }
+    var urduSummary by remember(article.id) {
+        mutableStateOf(article.localizedSummaries?.get("ur").orEmpty())
+    }
+    var urduApproved by remember(article.id) {
+        mutableStateOf(article.isTranslationApproved("ur"))
+    }
+
+    var isTranslating by remember { mutableStateOf(false) }
+    var isSavingReview by remember { mutableStateOf(false) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = { if (!isSavingReview) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White,
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .widthIn(max = 640.dp)
+                .fillMaxHeight(0.9f)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Review & Approve Translations",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "English is published by default. Toggle approval to show ${motherLang.englishName} / Urdu to users.",
+                            fontSize = 11.sp,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, enabled = !isSavingReview) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // English Published Reference
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFEEF2FF),
+                        border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "ENGLISH (DEFAULT • PUBLISHED)",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF3730A3)
+                            )
+                            Text(article.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            if (article.summary.isNotBlank()) {
+                                Text(article.summary, fontSize = 12.sp, color = Color(0xFF334155))
+                            }
+                        }
+                    }
+
+                    // Auto-Translate Helper Action
+                    OutlinedButton(
+                        enabled = !isTranslating && !isSavingReview,
+                        onClick = {
+                            isTranslating = true
+                            reviewError = null
+                            scope.launch {
+                                runCatching {
+                                    if (motherTitle.isBlank() && article.title.isNotBlank()) {
+                                        motherTitle = EducationalTranslationEngine.translateTextAsync(article.title, motherLang.code)
+                                    }
+                                    if (motherSummary.isBlank() && article.summary.isNotBlank()) {
+                                        motherSummary = EducationalTranslationEngine.translateTextAsync(article.summary, motherLang.code)
+                                    }
+                                    if (urduTitle.isBlank() && article.title.isNotBlank()) {
+                                        urduTitle = EducationalTranslationEngine.translateTextAsync(article.title, "ur")
+                                    }
+                                    if (urduSummary.isBlank() && article.summary.isNotBlank()) {
+                                        urduSummary = EducationalTranslationEngine.translateTextAsync(article.summary, "ur")
+                                    }
+                                }.onFailure {
+                                    reviewError = it.message ?: "Auto-translation failed."
+                                }
+                                isTranslating = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isTranslating) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generating Draft Translations...", fontSize = 12.sp)
+                        } else {
+                            Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Generate Drafts for Empty Fields (${motherLang.englishName} & Urdu)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // Mother Tongue Section
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFF0FDF4),
+                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${motherLang.englishName} (${motherLang.nativeLabel})",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF166534)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = if (motherApproved) "Approved" else "Pending",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (motherApproved) Color(0xFF059669) else Color(0xFFD97706)
+                                    )
+                                    Switch(
+                                        checked = motherApproved,
+                                        onCheckedChange = { checked ->
+                                            if (checked && motherTitle.isBlank()) {
+                                                Toast.makeText(context, "Enter ${motherLang.englishName} title before approving.", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                motherApproved = checked
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("admin_ext_approve_mother_switch")
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = motherTitle,
+                                onValueChange = { motherTitle = it },
+                                label = { Text("${motherLang.englishName} Title") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = motherSummary,
+                                onValueChange = { motherSummary = it },
+                                label = { Text("${motherLang.englishName} Summary") },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    // Urdu Section (RTL)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFFAF5FF),
+                        border = BorderStroke(1.dp, Color(0xFFE9D5FF)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Urdu (اردو • RTL)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF6B21A8)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = if (urduApproved) "Approved" else "Pending",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (urduApproved) Color(0xFF7C3AED) else Color(0xFFD97706)
+                                    )
+                                    Switch(
+                                        checked = urduApproved,
+                                        onCheckedChange = { checked ->
+                                            if (checked && urduTitle.isBlank()) {
+                                                Toast.makeText(context, "Enter Urdu title before approving.", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                urduApproved = checked
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("admin_ext_approve_urdu_switch")
+                                    )
+                                }
+                            }
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = urduTitle,
+                                        onValueChange = { urduTitle = it },
+                                        label = { Text("Urdu Title (اردو عنوان)") },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = urduSummary,
+                                        onValueChange = { urduSummary = it },
+                                        label = { Text("Urdu Summary (اردو خلاصہ)") },
+                                        minLines = 2,
+                                        maxLines = 4,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (reviewError != null) {
+                        Text(reviewError!!, fontSize = 12.sp, color = Color(0xFFDC2626))
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFF8FAFC))
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !isSavingReview,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        enabled = !isSavingReview,
+                        onClick = {
+                            val nextTitles = (article.localizedTitles ?: emptyMap()).toMutableMap().apply {
+                                put("en", article.title)
+                                if (motherTitle.isNotBlank()) put(motherLang.code, motherTitle.trim()) else remove(motherLang.code)
+                                if (urduTitle.isNotBlank()) put("ur", urduTitle.trim()) else remove("ur")
+                            }
+                            val nextSummaries = (article.localizedSummaries ?: emptyMap()).toMutableMap().apply {
+                                if (article.summary.isNotBlank()) put("en", article.summary)
+                                if (motherSummary.isNotBlank()) put(motherLang.code, motherSummary.trim()) else remove(motherLang.code)
+                                if (urduSummary.isNotBlank()) put("ur", urduSummary.trim()) else remove("ur")
+                            }
+                            val nextApprovals = (article.approvedLanguages ?: mapOf("en" to true)).toMutableMap().apply {
+                                put("en", true)
+                                put(motherLang.code, motherApproved && motherTitle.isNotBlank())
+                                put("ur", urduApproved && urduTitle.isNotBlank())
+                            }
+                            val updated = article.copy(
+                                content = "",
+                                navigationTarget = "EXTERNAL_READER",
+                                localizedTitles = nextTitles,
+                                localizedSummaries = nextSummaries,
+                                approvedLanguages = nextApprovals,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                            isSavingReview = true
+                            reviewError = null
+                            scope.launch {
+                                val res = CurrentAffairsDepartmentEngine.saveExternalArticleConfirmed(
+                                    article = updated,
+                                    auditAction = "REVIEW_EXTERNAL_ARTICLE_TRANSLATIONS"
+                                )
+                                isSavingReview = false
+                                if (res.isSuccess) {
+                                    Toast.makeText(context, "Translations & approvals saved.", Toast.LENGTH_SHORT).show()
+                                    onSaved()
+                                } else {
+                                    reviewError = res.exceptionOrNull()?.message ?: "Save failed."
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_ext_save_review_button")
+                    ) {
+                        if (isSavingReview) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        } else {
+                            Text("Save Review", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

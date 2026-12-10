@@ -55,11 +55,9 @@ fun NotificationsScreen(
     onNavigateToDeepLink: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+    com.example.ui.components.LightStatusBarIcons()
+    val selectedLangCode = "en"
     val activeExamId by com.example.util.MultilingualExamManager.activeExamId.collectAsState()
-    val supportedLanguages = remember(activeExamId) {
-        com.example.util.MultilingualExamManager.getSupportedLanguagesForExam(activeExamId)
-    }
     val allNotifications = SampleData.adminNotificationsState
     val sentNotifications = remember(allNotifications.size, allNotifications.map { it.isRead to it.status }) {
         allNotifications.filter { it.status == NotificationStatus.SENT }
@@ -210,33 +208,6 @@ fun NotificationsScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Notification Language",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AppTextSecondary
-                    )
-                    com.example.ui.components.InstantLanguageSwitcher(
-                        supportedLanguages = supportedLanguages,
-                        selectedLanguageCode = selectedLangCode,
-                        compact = true,
-                        onLanguageSelected = { newCode ->
-                            com.example.util.MultilingualExamManager.setSelectedLanguage(
-                                context = context,
-                                languageCode = newCode,
-                                examId = activeExamId
-                            )
-                        }
-                    )
-                }
-
                 // CATEGORY FILTER ROW WITH CHIPS
                 LazyRow(
                     modifier = Modifier
@@ -544,11 +515,15 @@ fun NotificationCard(
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(16.dp))
                 ) {
-                    AsyncImage(
-                        model = notification.imageUrl,
+                    com.example.ui.components.AppFhdImage(
+                        imageUrl = notification.imageUrl,
                         contentDescription = "Notification Image",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                        contentScale = ContentScale.Fit,
+                        preserveAspectRatio = true,
+                        cacheBustKey = "notif_${notification.id}_${notification.imageUrl.hashCode()}",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFFF8FAFC))
                     )
                 }
             }

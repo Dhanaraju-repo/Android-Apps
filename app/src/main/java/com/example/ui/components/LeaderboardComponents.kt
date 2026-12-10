@@ -189,10 +189,11 @@ private fun PodiumPillar(
                     fontSize = if (isWinner) 15.sp else 13.sp
                 )
                 if (!candidate.avatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = candidate.avatarUrl,
+                    AppFhdImage(
+                        imageUrl = candidate.avatarUrl,
                         contentDescription = "${candidate.getEffectiveDisplayName()} avatar",
                         contentScale = ContentScale.Crop,
+                        cacheBustKey = "lb_top_${candidate.userId}_${candidate.avatarUrl.hashCode()}",
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -594,10 +595,11 @@ fun CandidateRowItem(
                         fontWeight = FontWeight.Bold
                     )
                     if (!candidate.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = candidate.avatarUrl,
+                        AppFhdImage(
+                            imageUrl = candidate.avatarUrl,
                             contentDescription = "${candidate.getEffectiveDisplayName()} avatar",
                             contentScale = ContentScale.Crop,
+                            cacheBustKey = "lb_row_${candidate.userId}_${candidate.avatarUrl.hashCode()}",
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -726,10 +728,11 @@ fun CandidatePublicProfileDialog(
                             fontWeight = FontWeight.Black
                         )
                         if (!candidate.avatarUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = candidate.avatarUrl,
+                            AppFhdImage(
+                                imageUrl = candidate.avatarUrl,
                                 contentDescription = "${candidate.getEffectiveDisplayName()} avatar",
                                 contentScale = ContentScale.Crop,
+                                cacheBustKey = "lb_detail_${candidate.userId}_${candidate.avatarUrl.hashCode()}",
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

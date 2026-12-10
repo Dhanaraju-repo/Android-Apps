@@ -439,7 +439,7 @@ fun SyllabusExplorerScreen(
                                     },
                                 border = BorderStroke(
                                     unitAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
-                                    com.example.ui.theme.EntityColorScheme.Subjects.border
+                                    unitBorderColor
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(unitAppearance))
                             ) {
@@ -1043,7 +1043,7 @@ fun UnitTopicsScreen(
                                     },
                                 border = BorderStroke(
                                     topicAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
-                                    com.example.ui.theme.EntityColorScheme.Subjects.border
+                                    topicBorderColor
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(topicAppearance))
                             ) {
