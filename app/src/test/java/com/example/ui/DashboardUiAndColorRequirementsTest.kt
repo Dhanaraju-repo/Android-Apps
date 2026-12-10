@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -319,5 +320,82 @@ class DashboardUiAndColorRequirementsTest {
         composeTestRule.onNodeWithTag("subscription_vip_pass_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("1 Day VIP Pass").assertIsDisplayed()
         composeTestRule.onNodeWithText("₹15 ONLY").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun `compact statistics strip renders title-case pill stats inside 206dp uploaded entity card`() {
+        composeTestRule.setContent {
+            SyllabusProTheme(darkTheme = false, dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 380.dp, height = com.example.ui.components.SubjectCardDesignTokens.TotalHeight)) {
+                    com.example.ui.components.UploadedEntityCardLayout(
+                        imageUrl = "https://cdn.example.com/indian_history.jpg",
+                        contentDescription = "Indian History",
+                        cacheBustKey = "subj_test_ref",
+                        isLocked = false,
+                        statsFooterContent = {
+                            com.example.ui.components.ExactCardCountRow(
+                                unitsCount = 1,
+                                topicsCount = 1,
+                                setsCount = 1,
+                                mcqsCount = 10,
+                                level = com.example.ui.components.HeaderLevel.SUBJECT
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        pumpUi()
+
+        composeTestRule.onNodeWithContentDescription("Indian History").assertExists()
+        composeTestRule.onNodeWithText("Units").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Topics").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sets").assertIsDisplayed()
+        composeTestRule.onNodeWithText("10").assertIsDisplayed()
+        composeTestRule.onNodeWithText("MCQs").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun `desktop layout renders unit and topic cards in responsive multi-column grid with 206dp height`() {
+        val topics = listOf(
+            TopicModel(id = "desk_t1", name = "Ancient India", practiceSetsCount = 1),
+            TopicModel(id = "desk_t2", name = "Medieval India", practiceSetsCount = 1),
+            TopicModel(id = "desk_t3", name = "Modern India", practiceSetsCount = 1)
+        )
+        val units = listOf(
+            UnitModel(id = "desk_u1", unitNumber = 1, name = "History Core", topics = topics),
+            UnitModel(id = "desk_u2", unitNumber = 2, name = "Freedom Struggle", topics = topics),
+            UnitModel(id = "desk_u3", unitNumber = 3, name = "Art & Culture", topics = topics)
+        )
+        val subject = Subject(
+            id = "desk_subj_1",
+            appId = SampleData.currentActiveAppId.value,
+            name = "Indian History",
+            units = units
+        )
+        SampleData.subjectsState.add(0, subject)
+        try {
+            composeTestRule.setContent {
+                SyllabusProTheme(darkTheme = false, dynamicColor = false) {
+                    SyllabusExplorerScreen(
+                        subjectId = subject.id,
+                        fallbackSubject = subject,
+                        onBack = {}
+                    )
+                }
+            }
+            pumpUi()
+
+            // All 3 units fit side-by-side in 1 row on Desktop (1280dp >= 1080dp -> 3 columns)
+            units.forEach { unit ->
+                composeTestRule.onNodeWithTag("unit_card_${unit.id}")
+                    .assertIsDisplayed()
+                    .assertHeightIsEqualTo(com.example.ui.components.SubjectCardDesignTokens.TotalHeight)
+            }
+        } finally {
+            SampleData.subjectsState.removeAll { it.id == subject.id }
+        }
     }
 }

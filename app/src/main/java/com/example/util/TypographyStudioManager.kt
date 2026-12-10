@@ -134,7 +134,8 @@ data class TypographyStudioConfig(
         "Hindi" to "Noto Sans Devanagari",
         "Tamil" to "Noto Sans Tamil",
         "Kannada" to "Noto Sans Kannada",
-        "Malayalam" to "Noto Sans Malayalam"
+        "Malayalam" to "Noto Sans Malayalam",
+        "Urdu" to "Noto Nastaliq Urdu"
     ),
     val activePreviewLanguage: String = "English",
     val titleFontSize: Float = 22f,
@@ -190,7 +191,9 @@ object TypographyStudioManager {
         AppFontItem("noto_sans_devanagari", "Noto Sans Devanagari", "Hindi", "Hindi", R.font.noto_sans_devanagari),
         AppFontItem("noto_sans_tamil", "Noto Sans Tamil", "Tamil", "Tamil", R.font.noto_sans_tamil),
         AppFontItem("noto_sans_kannada", "Noto Sans Kannada", "Kannada", "Kannada", R.font.noto_sans_kannada),
-        AppFontItem("noto_sans_malayalam", "Noto Sans Malayalam", "Malayalam", "Malayalam", R.font.noto_sans_malayalam)
+        AppFontItem("noto_sans_malayalam", "Noto Sans Malayalam", "Malayalam", "Malayalam", R.font.noto_sans_malayalam),
+        AppFontItem("noto_nastaliq_urdu", "Noto Nastaliq Urdu", "Urdu", "Urdu", R.font.noto_nastaliq_urdu),
+        AppFontItem("noto_naskh_arabic", "Noto Naskh Arabic", "Urdu", "Urdu", R.font.noto_naskh_arabic)
     )
 
     private val fontCache = mutableMapOf<String, FontFamily>()
@@ -579,6 +582,7 @@ object TypographyStudioManager {
         "Tamil" -> "அ ஆ இ • Aa 123"
         "Kannada" -> "ಅ ಆ ಇ • Aa 123"
         "Malayalam" -> "അ ആ ഇ • Aa 123"
+        "Urdu" -> "ا ب ت • اردو • 123"
         else -> "Aa Bb Cc 123"
     }
 
@@ -899,6 +903,17 @@ object TypographyStudioManager {
                 optionC = "C. വകുപ്പ് 19",
                 optionD = "D. വകുപ്പ് 21",
                 explanation = "വകുപ്പ് 14 അനുസരിച്ച് ഇന്ത്യയുടെ പ്രദേശത്ത് ഏതൊരു വ്യക്തിക്കും നിയമത്തിന് മുന്നിൽ തുല്യതയോ തുല്യമായ നിയമ പരിരക്ഷയോ നിഷേധിക്കാൻ പാടില്ല."
+            )
+            "urdu", "ur" -> MultilingualSampleContent(
+                languageName = "Urdu (اردو)",
+                heading = "بھارت کا آئین اور نظامِ سیاست",
+                paragraph = "بھارت کا آئین ملک کا اعلیٰ ترین قانون ہے، جو بنیادی سیاسی اصولوں، شہریوں کے حقوق اور فرائض کا تعین کرتا ہے۔",
+                mcqQuestion = "بھارتی آئین کا کون سا دفعہ قانون کے سامنے برابری کے بنیادی حق کی ضمانت دیتا ہے؟",
+                optionA = "A. دفعہ 12",
+                optionB = "B. دفعہ 14",
+                optionC = "C. دفعہ 19",
+                optionD = "D. دفعہ 21",
+                explanation = "دفعہ 14 کے مطابق ریاست بھارت کی حدود میں کسی بھی شخص کو قانون کے سامنے مساوات یا قانونی تحفظ سے محروم نہیں کرے گی۔"
             )
             else -> MultilingualSampleContent(
                 languageName = "English",

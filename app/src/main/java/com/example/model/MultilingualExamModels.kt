@@ -10,10 +10,68 @@ data class SupportedLanguage(
     val scriptFamily: String
 ) {
     val isRtl: Boolean
-        get() = code.trim().equals("ur", ignoreCase = true)
+        get() = isRtlLanguage(code)
 }
 
-fun isRtlLanguage(code: String): Boolean = code.trim().equals("ur", ignoreCase = true)
+fun normalizeTranslationLanguageCode(code: String?): String {
+    val clean = code?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+    return when {
+        clean.isBlank() -> "en"
+        clean == "ur" || clean == "urdu" || clean == "اردو" || clean == "um" ||
+            clean.startsWith("ur-") || clean.startsWith("ur_") -> "ur"
+        clean == "en" || clean == "english" || clean.startsWith("en-") || clean.startsWith("en_") -> "en"
+        clean == "te" || clean == "telugu" || clean.startsWith("te-") -> "te"
+        clean == "hi" || clean == "hindi" || clean.startsWith("hi-") -> "hi"
+        clean == "ta" || clean == "tamil" || clean.startsWith("ta-") -> "ta"
+        clean == "kn" || clean == "kannada" || clean.startsWith("kn-") -> "kn"
+        clean == "ml" || clean == "malayalam" || clean.startsWith("ml-") -> "ml"
+        clean == "mr" || clean == "marathi" || clean.startsWith("mr-") -> "mr"
+        clean == "bn" || clean == "bengali" || clean.startsWith("bn-") -> "bn"
+        clean == "or" || clean == "odia" || clean == "oriya" || clean.startsWith("or-") -> "or"
+        clean == "gu" || clean == "gujarati" || clean.startsWith("gu-") -> "gu"
+        clean == "as" || clean == "assamese" || clean.startsWith("as-") -> "as"
+        clean == "pa" || clean == "punjabi" || clean.startsWith("pa-") -> "pa"
+        clean == "mni" || clean == "manipuri" || clean == "mni-mtei" -> "mni"
+        else -> clean
+    }
+}
+
+fun isRtlLanguage(code: String): Boolean = normalizeTranslationLanguageCode(code) == "ur"
+
+enum class TranslationWorkflowStatus(val code: String, val label: String) {
+    PENDING("PENDING", "Pending"),
+    APPROVED("APPROVED", "Approved"),
+    REJECTED("REJECTED", "Rejected"),
+    FAILED("FAILED", "Failed");
+
+    companion object {
+        fun fromString(raw: String?, fallbackApproved: Boolean = false): TranslationWorkflowStatus {
+            return when (raw?.trim()?.uppercase(java.util.Locale.ROOT)) {
+                "APPROVED", "VERIFIED" -> APPROVED
+                "REJECTED" -> REJECTED
+                "FAILED", "ERROR" -> FAILED
+                "PENDING", "DRAFT" -> PENDING
+                else -> if (fallbackApproved) APPROVED else PENDING
+            }
+        }
+    }
+}
+
+enum class TranslationVisibilityScope(val key: String, val label: String) {
+    INDIVIDUAL_APP("INDIVIDUAL_APP", "Individual App"),
+    SELECTED_APPS("SELECTED_APPS", "Selected Apps"),
+    ALL_APPS("ALL_APPS", "All Apps")
+}
+
+data class TranslationVisibilityConfig(
+    val globalHiddenLanguages: List<String> = emptyList(),
+    val perAppHiddenLanguages: Map<String, List<String>> = emptyMap(),
+    val hideAllTranslationsGlobally: Boolean = false,
+    val hideAllTranslationsAppIds: List<String> = emptyList(),
+    val lastSelectedScope: String = TranslationVisibilityScope.INDIVIDUAL_APP.key,
+    val lastSelectedAppIds: List<String> = emptyList(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
 
 enum class ExamType(val displayName: String) {
     CENTRAL("Central Government"),
@@ -53,6 +111,9 @@ data class LocalizedQuestionContent(
     val options: Map<String, String> = emptyMap(), // Keys: "A", "B", "C", "D"
     val explanation: String = "",
     val isVerified: Boolean = false,
+    val translationStatus: String = if (isVerified) TranslationWorkflowStatus.APPROVED.code else TranslationWorkflowStatus.PENDING.code,
+    val errorMessage: String = "",
+    val rejectionReason: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun missingFields(): List<String> {
@@ -67,6 +128,31 @@ data class LocalizedQuestionContent(
 
     val isComplete: Boolean
         get() = missingFields().isEmpty()
+
+    val resolvedErrorMessage: String
+        get() = (errorMessage as String?).orEmpty().trim()
+
+    val resolvedRejectionReason: String
+        get() = (rejectionReason as String?).orEmpty().trim()
+
+    fun resolvedStatus(): TranslationWorkflowStatus {
+        val raw = (translationStatus as String?).orEmpty().trim().uppercase(java.util.Locale.ROOT)
+        return when {
+            raw == TranslationWorkflowStatus.FAILED.code || raw == "ERROR" -> TranslationWorkflowStatus.FAILED
+            raw == TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
+            raw == TranslationWorkflowStatus.APPROVED.code || raw == "VERIFIED" -> {
+                if (question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.PENDING
+            }
+            raw == TranslationWorkflowStatus.PENDING.code -> {
+                if (isVerified && question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.PENDING
+            }
+            isVerified && question.isNotBlank() && options.isNotEmpty() -> TranslationWorkflowStatus.APPROVED
+            resolvedErrorMessage.isNotBlank() -> TranslationWorkflowStatus.FAILED
+            else -> TranslationWorkflowStatus.PENDING
+        }
+    }
 }
 
 data class LanguageCompletionStatus(
@@ -203,7 +289,9 @@ data class TranslationVerificationSummary(
     val verifiedCount: Int,
     val pendingVerificationCount: Int,
     val targetLanguageCode: String,
-    val targetLanguageName: String
+    val targetLanguageName: String,
+    val rejectedCount: Int = 0,
+    val failedCount: Int = 0
 )
 
 /**
@@ -229,7 +317,7 @@ object SupportedLanguageCatalog {
     private val byCode = allLanguages.associateBy { it.code.lowercase() }
 
     fun findByCode(code: String): SupportedLanguage {
-        val normalized = code.trim().lowercase()
+        val normalized = normalizeTranslationLanguageCode(code)
         return byCode[normalized] ?: SupportedLanguage(
             code = normalized.ifBlank { "en" },
             englishName = normalized.uppercase().ifBlank { "English" },
@@ -238,5 +326,5 @@ object SupportedLanguageCatalog {
         )
     }
 
-    fun isKnownCode(code: String): Boolean = byCode.containsKey(code.trim().lowercase())
+    fun isKnownCode(code: String): Boolean = byCode.containsKey(normalizeTranslationLanguageCode(code))
 }

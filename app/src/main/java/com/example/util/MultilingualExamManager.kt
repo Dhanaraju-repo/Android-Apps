@@ -14,7 +14,11 @@ import com.example.model.Question
 import com.example.model.ResolvedLocalizedMcq
 import com.example.model.SupportedLanguage
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.TranslationVisibilityConfig
+import com.example.model.TranslationVisibilityScope
+import com.example.model.TranslationWorkflowStatus
 import com.example.model.UnifiedExamConfig
+import com.example.model.normalizeTranslationLanguageCode
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -35,7 +39,7 @@ data class MultilingualImportSummary(
 
 /**
  * Central manager for Unified Multilingual Examinations, instant language switching,
- * strict verified-content MCQ resolution, publish validation gates, JSON import/export,
+ * strict verified-content MCQ resolution, publish validation gates, app-level translation visibility,
  * and localized exam notifications.
  */
 object MultilingualExamManager {
@@ -46,6 +50,7 @@ object MultilingualExamManager {
     private const val KEY_SELECTED_LANG_PREFIX = "selected_lang_for_"
     private const val KEY_LAST_SELECTED_LANG = "last_selected_lang"
     private const val KEY_ONBOARDING_COMPLETED = "language_onboarding_completed"
+    private const val KEY_TRANSLATION_VISIBILITY_CONFIG = "translation_visibility_config_json"
 
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
@@ -60,6 +65,9 @@ object MultilingualExamManager {
 
     private val _hasCompletedOnboarding = MutableStateFlow(false)
     val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
+    private val _visibilityConfig = MutableStateFlow(TranslationVisibilityConfig())
+    val visibilityConfig: StateFlow<TranslationVisibilityConfig> = _visibilityConfig.asStateFlow()
 
     @Volatile
     private var initialized = false
@@ -109,6 +117,17 @@ object MultilingualExamManager {
             "en"
         }
 
+        val savedVisibilityJson = prefs.getString(KEY_TRANSLATION_VISIBILITY_CONFIG, null)
+        if (!savedVisibilityJson.isNullOrBlank()) {
+            try {
+                val parsedVis = gson.fromJson(savedVisibilityJson, TranslationVisibilityConfig::class.java)
+                if (parsedVis != null) {
+                    _visibilityConfig.value = parsedVis
+                }
+            } catch (_: Exception) {
+            }
+        }
+
         _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         initialized = true
     }
@@ -156,13 +175,16 @@ object MultilingualExamManager {
     }
 
     /**
-     * Returns the 3 reader languages for student MCQs and Articles:
+     * Returns the reader languages for MCQs and Articles:
      * English (primary/default) + active exam/app mother tongue + Urdu ("ur").
+     * When [respectStudentVisibility] is true (student flows), hides any language restricted
+     * by Admin Translation Visibility controls (Individual App / Selected Apps / All Apps).
      */
-    fun getReaderLanguagesForExam(examIdOrAppId: String = _activeExamId.value): List<SupportedLanguage> {
-        val secondary = getSecondaryLanguageForExam(examIdOrAppId)
-            .trim()
-            .lowercase(Locale.ROOT)
+    fun getReaderLanguagesForExam(
+        examIdOrAppId: String = _activeExamId.value,
+        respectStudentVisibility: Boolean = true
+    ): List<SupportedLanguage> {
+        val secondary = normalizeTranslationLanguageCode(getSecondaryLanguageForExam(examIdOrAppId))
             .takeIf { it.isNotBlank() && it != "en" }
         val codes = buildList {
             add("en")
@@ -170,7 +192,9 @@ object MultilingualExamManager {
                 add(secondary)
             }
             add("ur")
-        }.distinct()
+        }.distinct().filter { code ->
+            !respectStudentVisibility || isLanguageVisibleForStudent(examIdOrAppId, code)
+        }
         return codes.map { SupportedLanguageCatalog.findByCode(it) }
     }
 
@@ -293,6 +317,172 @@ object MultilingualExamManager {
     }
 
     // =========================================================================
+    // APP-LEVEL TRANSLATION VISIBILITY / HIDING CONTROLS
+    // (Individual App • Selected Apps • All Apps)
+    // =========================================================================
+
+    private fun canonicalAppVisibilityKeys(appIdOrExamId: String): Set<String> {
+        val clean = appIdOrExamId.trim()
+        if (clean.isBlank()) return emptySet()
+        val normApp = try {
+            TenantAuthManager.normalizeInternalAppId(clean).lowercase(Locale.ROOT)
+        } catch (_: Exception) {
+            clean.lowercase(Locale.ROOT)
+        }
+        val explicitExam = _unifiedExams.value.firstOrNull { exam ->
+            exam.examId.equals(clean, ignoreCase = true) ||
+                exam.legacyAppIds.any { it.equals(clean, ignoreCase = true) || it.equals(normApp, ignoreCase = true) }
+        }
+        return buildSet {
+            add(clean.lowercase(Locale.ROOT))
+            if (normApp.isNotBlank()) add(normApp)
+            if (explicitExam != null) {
+                add(explicitExam.examId.lowercase(Locale.ROOT))
+                explicitExam.legacyAppIds.forEach { legacy ->
+                    if (legacy.isNotBlank()) add(legacy.lowercase(Locale.ROOT))
+                }
+            }
+        }
+    }
+
+    fun isLanguageVisibleForStudent(appIdOrExamId: String, languageCode: String): Boolean {
+        val normLang = normalizeTranslationLanguageCode(languageCode)
+        if (normLang == "en") return true
+        val cfg = _visibilityConfig.value
+        if (cfg.hideAllTranslationsGlobally) return false
+        if (cfg.globalHiddenLanguages.any { normalizeTranslationLanguageCode(it) == normLang }) {
+            return false
+        }
+        val appKeys = canonicalAppVisibilityKeys(appIdOrExamId)
+        if (appKeys.isNotEmpty() &&
+            cfg.hideAllTranslationsAppIds.any { it.trim().lowercase(Locale.ROOT) in appKeys }
+        ) {
+            return false
+        }
+        val perAppHidden = cfg.perAppHiddenLanguages.entries
+            .filter { (key, _) -> key.trim().lowercase(Locale.ROOT) in appKeys }
+            .flatMap { it.value }
+            .map { normalizeTranslationLanguageCode(it) }
+        return "*" !in perAppHidden && normLang !in perAppHidden
+    }
+
+    fun saveTranslationVisibilityConfig(
+        context: Context?,
+        config: TranslationVisibilityConfig,
+        syncToCloud: Boolean = true
+    ) {
+        val stamped = config.copy(updatedAt = System.currentTimeMillis())
+        _visibilityConfig.value = stamped
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
+            ?.putString(KEY_TRANSLATION_VISIBILITY_CONFIG, gson.toJson(stamped))
+            ?.apply()
+        if (syncToCloud) {
+            try {
+                FirebaseSyncManager.syncTranslationVisibilityConfigToFirestore(stamped)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun applyRemoteTranslationVisibilityConfig(context: Context?, config: TranslationVisibilityConfig) {
+        if (config.updatedAt >= _visibilityConfig.value.updatedAt) {
+            saveTranslationVisibilityConfig(context, config, syncToCloud = false)
+        }
+    }
+
+    fun setLanguageVisibility(
+        context: Context?,
+        scope: TranslationVisibilityScope,
+        appIds: List<String>,
+        languageCode: String,
+        visible: Boolean
+    ) {
+        val normLang = normalizeTranslationLanguageCode(languageCode)
+        if (normLang == "en") return
+        val current = _visibilityConfig.value
+        val updated = when (scope) {
+            TranslationVisibilityScope.ALL_APPS -> {
+                val nextGlobal = current.globalHiddenLanguages
+                    .map { normalizeTranslationLanguageCode(it) }
+                    .toMutableSet()
+                if (visible) nextGlobal.remove(normLang) else nextGlobal.add(normLang)
+                current.copy(
+                    globalHiddenLanguages = nextGlobal.toList().sorted(),
+                    lastSelectedScope = scope.key
+                )
+            }
+            TranslationVisibilityScope.INDIVIDUAL_APP,
+            TranslationVisibilityScope.SELECTED_APPS -> {
+                val normalizedTargets = appIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.distinct()
+                val nextPerApp = current.perAppHiddenLanguages.toMutableMap()
+                normalizedTargets.forEach { targetApp ->
+                    val existing = nextPerApp[targetApp]
+                        ?.map { normalizeTranslationLanguageCode(it) }
+                        ?.toMutableSet()
+                        ?: mutableSetOf()
+                    if (visible) existing.remove(normLang) else existing.add(normLang)
+                    if (existing.isEmpty()) nextPerApp.remove(targetApp)
+                    else nextPerApp[targetApp] = existing.toList().sorted()
+                }
+                current.copy(
+                    perAppHiddenLanguages = nextPerApp,
+                    lastSelectedScope = scope.key,
+                    lastSelectedAppIds = if (scope == TranslationVisibilityScope.SELECTED_APPS) normalizedTargets else current.lastSelectedAppIds
+                )
+            }
+        }
+        saveTranslationVisibilityConfig(context, updated, syncToCloud = true)
+    }
+
+    fun setAllTranslationsVisibility(
+        context: Context?,
+        scope: TranslationVisibilityScope,
+        appIds: List<String>,
+        visible: Boolean
+    ) {
+        val current = _visibilityConfig.value
+        val updated = when (scope) {
+            TranslationVisibilityScope.ALL_APPS -> if (visible) {
+                current.copy(
+                    hideAllTranslationsGlobally = false,
+                    globalHiddenLanguages = emptyList(),
+                    hideAllTranslationsAppIds = emptyList(),
+                    perAppHiddenLanguages = emptyMap(),
+                    lastSelectedScope = scope.key
+                )
+            } else {
+                current.copy(
+                    hideAllTranslationsGlobally = true,
+                    lastSelectedScope = scope.key
+                )
+            }
+            TranslationVisibilityScope.INDIVIDUAL_APP,
+            TranslationVisibilityScope.SELECTED_APPS -> {
+                val normalizedTargets = appIds.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.distinct()
+                val nextApps = current.hideAllTranslationsAppIds.map { it.trim().lowercase(Locale.ROOT) }.toMutableSet()
+                val nextPerApp = current.perAppHiddenLanguages.toMutableMap()
+                if (visible) {
+                    nextApps.removeAll(normalizedTargets.toSet())
+                    normalizedTargets.forEach { target -> nextPerApp.remove(target) }
+                } else {
+                    nextApps.addAll(normalizedTargets)
+                }
+                current.copy(
+                    hideAllTranslationsAppIds = nextApps.toList().sorted(),
+                    perAppHiddenLanguages = nextPerApp,
+                    lastSelectedScope = scope.key,
+                    lastSelectedAppIds = if (scope == TranslationVisibilityScope.SELECTED_APPS) normalizedTargets else current.lastSelectedAppIds
+                )
+            }
+        }
+        saveTranslationVisibilityConfig(context, updated, syncToCloud = true)
+    }
+
+    fun resetVisibilityConfigForTesting(context: Context? = null) {
+        saveTranslationVisibilityConfig(context, TranslationVisibilityConfig(), syncToCloud = false)
+    }
+
+    // =========================================================================
     // INSTANT MCQ RESOLUTION (STRICTLY STORED CONTENT — ZERO AUTO-TRANSLATION)
     // =========================================================================
 
@@ -304,19 +494,38 @@ object MultilingualExamManager {
     fun resolveLocalizedMcq(
         question: Question,
         requestedLanguageCode: String,
-        requireVerified: Boolean = false
+        requireVerified: Boolean = false,
+        bypassVisibilityCheck: Boolean = false
     ): ResolvedLocalizedMcq {
-        val lang = requestedLanguageCode.trim().lowercase(Locale.ROOT).ifBlank { "en" }
-        val exact = question.languages[lang]
-        val isExactContentReady = exact != null && exact.question.isNotBlank() && exact.options.isNotEmpty()
-        val isExactVerified = exact?.isVerified == true && question.isVerified
+        val requestedNorm = normalizeTranslationLanguageCode(requestedLanguageCode)
+        val lang = if (!bypassVisibilityCheck && requestedNorm != "en" &&
+            !isLanguageVisibleForStudent(question.appId, requestedNorm)
+        ) {
+            "en"
+        } else {
+            requestedNorm
+        }
+        val exact = question.languages[lang] ?: question.languages.entries.firstOrNull {
+            normalizeTranslationLanguageCode(it.key) == lang
+        }?.value
+        val exactStatus = exact?.resolvedStatus()
+        val isExactRejectedOrFailed = exactStatus == TranslationWorkflowStatus.REJECTED ||
+            exactStatus == TranslationWorkflowStatus.FAILED
+        val isExactContentReady = exact != null &&
+            exact.question.isNotBlank() &&
+            exact.options.isNotEmpty() &&
+            !isExactRejectedOrFailed
+        val isExactVerified = exact != null &&
+            (exact.isVerified || exactStatus == TranslationWorkflowStatus.APPROVED) &&
+            question.isVerified &&
+            !isExactRejectedOrFailed
 
-        // Return exact language content whenever ready (auto-translated or admin-verified),
+        // Return exact language content whenever ready and not rejected/failed,
         // while strictly honoring requireVerified = true for editorial gate checks.
         if (isExactContentReady && exact != null && (!requireVerified || lang == "en" || isExactVerified)) {
             return ResolvedLocalizedMcq(
                 questionId = question.id,
-                requestedLanguageCode = lang,
+                requestedLanguageCode = requestedNorm,
                 resolvedLanguageCode = lang,
                 questionText = exact.question,
                 options = exact.options,
@@ -429,6 +638,50 @@ object MultilingualExamManager {
         )
     }
 
+    fun validateLocalizedQuestionEntry(
+        languageCode: String,
+        content: LocalizedQuestionContent,
+        sourceEnglish: LocalizedQuestionContent? = null
+    ): TranslationValidationResult {
+        val normLang = normalizeTranslationLanguageCode(languageCode)
+        if (normLang == "en") {
+            return if (content.question.isBlank() || content.options.isEmpty()) {
+                TranslationValidationResult(false, "English question and options are required.")
+            } else {
+                TranslationValidationResult(true)
+            }
+        }
+        val qCheck = EducationalTranslationEngine.validateTranslationOutput(
+            targetLanguageCode = normLang,
+            translatedText = content.question,
+            sourceText = sourceEnglish?.question.orEmpty()
+        )
+        if (!qCheck.isValid) return qCheck
+        for ((key, value) in content.options) {
+            if (value.isNotBlank()) {
+                val optCheck = EducationalTranslationEngine.validateTranslationOutput(
+                    targetLanguageCode = normLang,
+                    translatedText = value,
+                    sourceText = sourceEnglish?.options?.get(key).orEmpty()
+                )
+                if (!optCheck.isValid) {
+                    return TranslationValidationResult(false, "Option $key: ${optCheck.errorMessage}")
+                }
+            }
+        }
+        if (content.explanation.isNotBlank()) {
+            val expCheck = EducationalTranslationEngine.validateTranslationOutput(
+                targetLanguageCode = normLang,
+                translatedText = content.explanation,
+                sourceText = sourceEnglish?.explanation.orEmpty()
+            )
+            if (!expCheck.isValid) {
+                return TranslationValidationResult(false, "Explanation: ${expCheck.errorMessage}")
+            }
+        }
+        return TranslationValidationResult(true)
+    }
+
     /**
      * Updates and verifies/unverifies a question's translation and persists it immediately
      * to SampleData, Room DB, and Cloud Firestore.
@@ -439,28 +692,57 @@ object MultilingualExamManager {
         verified: Boolean,
         updatedContent: LocalizedQuestionContent? = null
     ): Question? {
-        val normalizedLang = languageCode.trim().lowercase(Locale.ROOT).ifBlank { "en" }
+        val normalizedLang = normalizeTranslationLanguageCode(languageCode)
         val currentQ = com.example.data.SampleData.questionsState.firstOrNull { it.id == questionId }
             ?: return null
 
         val currentLangContent = currentQ.languages[normalizedLang] ?: LocalizedQuestionContent()
-        val finalContent = (updatedContent ?: currentLangContent).copy(
+        val draft = updatedContent ?: currentLangContent
+        val enSource = currentQ.languages["en"] ?: LocalizedQuestionContent(
+            question = currentQ.questionText,
+            options = currentQ.options,
+            explanation = currentQ.explanation.orEmpty(),
+            isVerified = true
+        )
+
+        if (verified && normalizedLang != "en") {
+            val validation = validateLocalizedQuestionEntry(normalizedLang, draft, enSource)
+            if (!validation.isValid) {
+                val failedContent = draft.copy(
+                    isVerified = false,
+                    translationStatus = TranslationWorkflowStatus.FAILED.code,
+                    errorMessage = validation.errorMessage,
+                    updatedAt = System.currentTimeMillis()
+                )
+                val failedQ = currentQ.copy(
+                    languages = currentQ.languages.toMutableMap().apply {
+                        put("en", enSource)
+                        put(normalizedLang, failedContent)
+                    },
+                    updatedAt = System.currentTimeMillis()
+                )
+                com.example.data.SampleData.updateQuestion(failedQ)
+                return failedQ
+            }
+        }
+
+        val statusCode = when {
+            verified -> TranslationWorkflowStatus.APPROVED.code
+            draft.resolvedStatus() == TranslationWorkflowStatus.FAILED -> TranslationWorkflowStatus.FAILED.code
+            draft.resolvedStatus() == TranslationWorkflowStatus.REJECTED -> TranslationWorkflowStatus.REJECTED.code
+            else -> TranslationWorkflowStatus.PENDING.code
+        }
+        val finalContent = draft.copy(
             isVerified = verified,
+            translationStatus = statusCode,
+            errorMessage = if (verified) "" else draft.resolvedErrorMessage,
+            rejectionReason = if (verified) "" else draft.resolvedRejectionReason,
             updatedAt = System.currentTimeMillis()
         )
 
         val updatedLanguages = currentQ.languages.toMutableMap().apply {
             if (!containsKey("en") && currentQ.questionText.isNotBlank()) {
-                put(
-                    "en",
-                    LocalizedQuestionContent(
-                        question = currentQ.questionText,
-                        options = currentQ.options,
-                        explanation = currentQ.explanation.orEmpty(),
-                        isVerified = true,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                )
+                put("en", enSource)
             }
             put(normalizedLang, finalContent)
         }
@@ -477,31 +759,86 @@ object MultilingualExamManager {
         return updatedQ
     }
 
+    fun rejectTranslationForQuestion(
+        questionId: String,
+        languageCode: String,
+        rejectionReason: String = "Needs translation correction"
+    ): Question? {
+        val normalizedLang = normalizeTranslationLanguageCode(languageCode)
+        val currentQ = com.example.data.SampleData.questionsState.firstOrNull { it.id == questionId }
+            ?: return null
+        val currentLangContent = currentQ.languages[normalizedLang] ?: LocalizedQuestionContent()
+        val rejected = currentLangContent.copy(
+            isVerified = false,
+            translationStatus = TranslationWorkflowStatus.REJECTED.code,
+            rejectionReason = rejectionReason.trim().ifBlank { "Rejected during Admin review" },
+            errorMessage = "",
+            updatedAt = System.currentTimeMillis()
+        )
+        val updatedQ = currentQ.copy(
+            languages = currentQ.languages.toMutableMap().apply { put(normalizedLang, rejected) },
+            updatedAt = System.currentTimeMillis()
+        )
+        com.example.data.SampleData.updateQuestion(updatedQ)
+        return updatedQ
+    }
+
     /**
      * Batch verifies translations for multiple questions under a language and persists
-     * every verified question to Room + Firestore.
+     * every valid verified question to Room + Firestore. Invalid or corrupted translations
+     * (e.g. Hindi or untranslated English saved as Urdu) are blocked and flagged as FAILED.
      */
     fun batchVerifyTranslations(questionIds: List<String>, languageCode: String): Int {
         var count = 0
-        val normalizedLang = languageCode.trim().lowercase(Locale.ROOT)
+        val normalizedLang = normalizeTranslationLanguageCode(languageCode)
         val targetSet = questionIds.toSet()
         val snapshot = com.example.data.SampleData.questionsState.filter { it.id in targetSet }
         snapshot.forEach { q ->
             val currentLangContent = q.languages[normalizedLang]
             if (currentLangContent != null && currentLangContent.question.isNotBlank() && !currentLangContent.isVerified) {
-                val updatedLanguages = q.languages.toMutableMap().apply {
-                    put(
-                        normalizedLang,
-                        currentLangContent.copy(isVerified = true, updatedAt = System.currentTimeMillis())
+                val enSource = q.languages["en"] ?: LocalizedQuestionContent(
+                    question = q.questionText,
+                    options = q.options,
+                    explanation = q.explanation.orEmpty(),
+                    isVerified = true
+                )
+                val validation = validateLocalizedQuestionEntry(normalizedLang, currentLangContent, enSource)
+                if (validation.isValid) {
+                    val updatedLanguages = q.languages.toMutableMap().apply {
+                        put(
+                            normalizedLang,
+                            currentLangContent.copy(
+                                isVerified = true,
+                                translationStatus = TranslationWorkflowStatus.APPROVED.code,
+                                errorMessage = "",
+                                rejectionReason = "",
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    val updatedQ = q.copy(
+                        languages = updatedLanguages,
+                        isVerified = true,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    com.example.data.SampleData.updateQuestion(updatedQ)
+                    count++
+                } else {
+                    val failedLanguages = q.languages.toMutableMap().apply {
+                        put(
+                            normalizedLang,
+                            currentLangContent.copy(
+                                isVerified = false,
+                                translationStatus = TranslationWorkflowStatus.FAILED.code,
+                                errorMessage = validation.errorMessage,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    com.example.data.SampleData.updateQuestion(
+                        q.copy(languages = failedLanguages, updatedAt = System.currentTimeMillis())
                     )
                 }
-                val updatedQ = q.copy(
-                    languages = updatedLanguages,
-                    isVerified = true,
-                    updatedAt = System.currentTimeMillis()
-                )
-                com.example.data.SampleData.updateQuestion(updatedQ)
-                count++
             }
         }
         return count
@@ -509,14 +846,15 @@ object MultilingualExamManager {
 
     /**
      * Automatically translates a single English question into [targetLangCode] via
-     * [EducationalTranslationEngine.generateAutoTranslationAsync] and saves it to Room + Firestore.
+     * [EducationalTranslationEngine.generateAutoTranslationCheckedAsync] and saves it to Room + Firestore.
+     * Records explicit FAILED status & error reason if translation fails.
      */
     suspend fun autoTranslateQuestionAndSave(
         question: Question,
         targetLangCode: String = getSecondaryLanguageForExam(question.appId),
         markVerified: Boolean = false
     ): Question {
-        val normalizedTarget = targetLangCode.trim().lowercase(Locale.ROOT)
+        val normalizedTarget = normalizeTranslationLanguageCode(targetLangCode)
         if (normalizedTarget == "en" || normalizedTarget.isBlank()) return question
 
         val enContent = question.languages["en"]?.takeIf { it.question.isNotBlank() }
@@ -525,10 +863,11 @@ object MultilingualExamManager {
                 options = question.options,
                 explanation = question.explanation.orEmpty(),
                 isVerified = true,
+                translationStatus = TranslationWorkflowStatus.APPROVED.code,
                 updatedAt = System.currentTimeMillis()
             )
 
-        val translated = EducationalTranslationEngine.generateAutoTranslationAsync(
+        val translated = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(
             enContent = enContent,
             targetLanguageCode = normalizedTarget,
             markVerified = markVerified
@@ -547,9 +886,8 @@ object MultilingualExamManager {
     }
 
     /**
-     * Automatically translates all questions in [questions] that are missing a secondary-language
-     * translation (or whose secondary text is still identical to English when [includeUntranslatedEnglish] is true),
-     * saving each translated question immediately to Room + Firestore.
+     * Automatically translates all questions in [questions] that are missing, failed, rejected, or
+     * untranslated-English in the target language, saving both valid drafts and failure diagnostics.
      */
     suspend fun autoTranslateMissingQuestionsForExam(
         examIdOrAppId: String,
@@ -558,7 +896,8 @@ object MultilingualExamManager {
         targetLangCode: String? = null,
         onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
     ): Int {
-        val targetLang = targetLangCode?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+        val targetLang = targetLangCode?.let { normalizeTranslationLanguageCode(it) }
+            ?.takeIf { it.isNotBlank() }
             ?: getSecondaryLanguageForExam(examIdOrAppId)
         if (targetLang == "en") return 0
 
@@ -566,10 +905,15 @@ object MultilingualExamManager {
             val enText = q.languages["en"]?.question?.ifBlank { q.questionText } ?: q.questionText
             if (enText.isBlank()) return@filter false
             val existing = q.languages[targetLang]
+            val existingStatus = existing?.resolvedStatus()
             when {
                 existing == null || existing.question.isBlank() -> true
-                !existing.isVerified && includeUntranslatedEnglish &&
-                    existing.question.trim().equals(enText.trim(), ignoreCase = true) -> true
+                existingStatus == TranslationWorkflowStatus.FAILED ||
+                    existingStatus == TranslationWorkflowStatus.REJECTED -> true
+                !existing.isVerified && includeUntranslatedEnglish && (
+                    existing.question.trim().equals(enText.trim(), ignoreCase = true) ||
+                        (targetLang == "ur" && !EducationalTranslationEngine.validateTranslationOutput("ur", existing.question, enText).isValid)
+                    ) -> true
                 else -> false
             }
         }
@@ -578,8 +922,10 @@ object MultilingualExamManager {
         var translatedCount = 0
         candidates.forEachIndexed { index, q ->
             runCatching {
-                autoTranslateQuestionAndSave(q, targetLangCode = targetLang, markVerified = false)
-                translatedCount++
+                val updated = autoTranslateQuestionAndSave(q, targetLangCode = targetLang, markVerified = false)
+                if (updated.languages[targetLang]?.resolvedStatus() != TranslationWorkflowStatus.FAILED) {
+                    translatedCount++
+                }
             }
             onProgress(index + 1, candidates.size)
         }
@@ -587,25 +933,29 @@ object MultilingualExamManager {
     }
 
     /**
-     * Calculates statistics on verified vs pending translations for an exam or specific target language.
+     * Calculates statistics on verified, pending, rejected, and failed translations for an exam or target language.
      */
     fun getTranslationVerificationSummary(
         examIdOrAppId: String,
         questions: List<Question>,
         targetLangCode: String? = null
     ): com.example.model.TranslationVerificationSummary {
-        val targetLang = targetLangCode?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+        val targetLang = targetLangCode?.let { normalizeTranslationLanguageCode(it) }
+            ?.takeIf { it.isNotBlank() }
             ?: getSecondaryLanguageForExam(examIdOrAppId)
         val langInfo = SupportedLanguageCatalog.findByCode(targetLang)
         var verified = 0
         var pending = 0
+        var rejected = 0
+        var failed = 0
 
         questions.forEach { q ->
             val langContent = q.languages[targetLang]
-            if (langContent != null && langContent.isVerified) {
-                verified++
-            } else {
-                pending++
+            when (langContent?.resolvedStatus()) {
+                TranslationWorkflowStatus.APPROVED -> verified++
+                TranslationWorkflowStatus.REJECTED -> rejected++
+                TranslationWorkflowStatus.FAILED -> failed++
+                else -> pending++
             }
         }
 
@@ -614,7 +964,9 @@ object MultilingualExamManager {
             verifiedCount = verified,
             pendingVerificationCount = pending,
             targetLanguageCode = targetLang,
-            targetLanguageName = langInfo.nativeLabel
+            targetLanguageName = langInfo.nativeLabel,
+            rejectedCount = rejected,
+            failedCount = failed
         )
     }
 

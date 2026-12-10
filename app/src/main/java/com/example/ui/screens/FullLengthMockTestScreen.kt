@@ -1083,12 +1083,28 @@ private fun QuestionContentCard(
                 com.example.util.MultilingualExamManager.getExamById(resolvedId)
                     ?: com.example.util.MultilingualExamManager.getActiveExam()
             }
-            val readerLanguages = remember(activeExamConfig.examId) {
-                com.example.util.MultilingualExamManager.getReaderLanguagesForExam(activeExamConfig.examId)
+            val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
+            val readerLanguages = remember(activeExamConfig.examId, visibilityConfig) {
+                com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
+                    examIdOrAppId = activeExamConfig.examId,
+                    respectStudentVisibility = true
+                )
             }
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
-            val resolvedMcq = remember(question.id, question.updatedAt, selectedLangCode) {
-                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode, requireVerified = true)
+            val effectiveSelectedLangCode = remember(selectedLangCode, readerLanguages) {
+                if (readerLanguages.any { it.code.equals(selectedLangCode, ignoreCase = true) }) {
+                    selectedLangCode
+                } else {
+                    "en"
+                }
+            }
+            val resolvedMcq = remember(question.id, question.updatedAt, effectiveSelectedLangCode, visibilityConfig) {
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+                    question = question,
+                    requestedLanguageCode = effectiveSelectedLangCode,
+                    requireVerified = true,
+                    bypassVisibilityCheck = false
+                )
             }
             val context = LocalContext.current
 
@@ -1107,7 +1123,7 @@ private fun QuestionContentCard(
                 )
                 com.example.ui.components.InstantLanguageSwitcher(
                     supportedLanguages = readerLanguages,
-                    selectedLanguageCode = selectedLangCode,
+                    selectedLanguageCode = effectiveSelectedLangCode,
                     accentColor = Color(0xFF7C3AED),
                     compact = true,
                     onLanguageSelected = { newCode ->
@@ -1120,8 +1136,8 @@ private fun QuestionContentCard(
                 )
             }
 
-            if (!resolvedMcq.isExactLanguageMatch) {
-                val requestedLangName = com.example.model.SupportedLanguageCatalog.findByCode(selectedLangCode).nativeLabel
+            if (!resolvedMcq.isExactLanguageMatch && effectiveSelectedLangCode != "en") {
+                val requestedLangName = com.example.model.SupportedLanguageCatalog.findByCode(effectiveSelectedLangCode).nativeLabel
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xFFFFFBEB),
@@ -1150,9 +1166,10 @@ private fun QuestionContentCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Question Text
                     val qFontSize = if (hasCustomAppearance) appearanceSettings.questionFontSize.sp else 16.5.sp
-                    val qFontFamily = if (hasCustomAppearance) {
-                        TypographyStudioManager.resolveFontFamily(appearanceSettings.questionFontFamily)
-                    } else null
+                    val qFontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedMcq.resolvedLanguageCode)
+                        ?: if (hasCustomAppearance) {
+                            TypographyStudioManager.resolveFontFamily(appearanceSettings.questionFontFamily)
+                        } else null
                     val qFontWeight = FontWeight.Bold
                     val qFontStyle = FontStyle.Normal
                     val qLetterSpacing = 0.sp
@@ -1166,7 +1183,8 @@ private fun QuestionContentCard(
                         fontWeight = qFontWeight,
                         fontStyle = qFontStyle,
                         letterSpacing = qLetterSpacing,
-                        textColor = qTextColor
+                        textColor = qTextColor,
+                        languageCode = resolvedMcq.resolvedLanguageCode
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))
@@ -1224,6 +1242,7 @@ private fun QuestionContentCard(
                                     showFeedback = false,
                                     appearanceSettings = appearanceSettings,
                                     hasCustomAppearance = hasCustomAppearance,
+                                    languageCode = resolvedMcq.resolvedLanguageCode,
                                     onClick = {
                                         com.example.util.McqAudioHapticsManager.triggerOptionVibration(context)
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1298,13 +1317,15 @@ private fun MockTestOptionCard(
     showFeedback: Boolean,
     appearanceSettings: PracticeAppearanceSettings,
     hasCustomAppearance: Boolean,
+    languageCode: String? = null,
     onClick: () -> Unit
 ) {
     if (hasCustomAppearance) {
         val targetBorderColor = if (isSelected) Color(0xFF6D28D9) else Color(appearanceSettings.optionBorderColor)
         val targetBgColor = if (isSelected) Color(0xFFF5F3FF) else Color(appearanceSettings.optionBgColor)
         val targetTextColor = if (isSelected) Color(0xFF6D28D9) else Color(appearanceSettings.optionTextColor)
-        val optFontFamily = TypographyStudioManager.resolveFontFamily(appearanceSettings.optionFontFamily)
+        val optFontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(languageCode, preferCompactUi = true)
+            ?: TypographyStudioManager.resolveFontFamily(appearanceSettings.optionFontFamily)
         val optFontSize = appearanceSettings.optionFontSize.sp
         val optCornerRadius = appearanceSettings.optionCornerRadius.dp
 
@@ -1352,6 +1373,8 @@ private fun MockTestOptionCard(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         fontStyle = FontStyle.Normal,
                         letterSpacing = 0.sp,
+                        languageCode = languageCode,
+                        preferCompactUi = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1436,10 +1459,13 @@ private fun MockTestOptionCard(
                         highlightConfig = LocalAppConfig.current.questionHighlightConfig,
                         color = Color(0xFF1E293B),
                         fontSize = 15.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
+                        fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(languageCode, preferCompactUi = true)
+                            ?: androidx.compose.ui.text.font.FontFamily.Default,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         fontStyle = FontStyle.Normal,
                         letterSpacing = 0.sp,
+                        languageCode = languageCode,
+                        preferCompactUi = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1778,7 +1804,8 @@ private fun MockTestStyledQuestionText(
     fontWeight: FontWeight = FontWeight.Bold,
     fontStyle: FontStyle = FontStyle.Normal,
     letterSpacing: androidx.compose.ui.unit.TextUnit = 0.sp,
-    textColor: Color = Color(0xFF0F172A)
+    textColor: Color = Color(0xFF0F172A),
+    languageCode: String? = null
 ) {
     MathAndHighlightText(
         text = text,
@@ -1791,6 +1818,7 @@ private fun MockTestStyledQuestionText(
         fontStyle = fontStyle,
         letterSpacing = letterSpacing,
         color = textColor,
+        languageCode = languageCode,
         modifier = Modifier.fillMaxWidth()
     )
 }

@@ -35,6 +35,7 @@ import com.example.model.SupportedLanguageCatalog
 import com.example.ui.components.AppFhdImage
 import com.example.ui.components.InstantLanguageSwitcher
 import com.example.ui.components.LightStatusBarIcons
+import com.example.ui.theme.applyLanguageTypography
 import com.example.util.ExternalArticleUtils
 import com.example.util.MultilingualExamManager
 
@@ -53,6 +54,7 @@ fun ExternalArticleReaderScreen(
     LightStatusBarIcons()
     val context = LocalContext.current
     val activeAppId by SampleData.currentActiveAppId
+    val visibilityConfig by MultilingualExamManager.visibilityConfig.collectAsState()
     val targetUrl = remember(article.id, article.externalUrl, article.sourceUrl) {
         article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }.trim()
     }
@@ -65,16 +67,23 @@ fun ExternalArticleReaderScreen(
         ExternalArticleUtils.extractDisplayHost(targetUrl)
     }
 
-    val readerLanguages = remember(activeAppId) {
-        MultilingualExamManager.getReaderLanguagesForExam(activeAppId)
+    val readerLanguages = remember(activeAppId, visibilityConfig) {
+        MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = true)
     }
     var selectedLangCode by remember(article.id) { mutableStateOf("en") }
-
-    val effectiveLangCode = remember(article, selectedLangCode) {
-        article.resolveStudentLanguageCode(selectedLangCode)
+    LaunchedEffect(readerLanguages) {
+        if (readerLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
+            selectedLangCode = "en"
+        }
     }
-    val isPendingApproval = remember(article, selectedLangCode, effectiveLangCode) {
-        selectedLangCode != "en" && !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
+
+    val effectiveLangCode = remember(article, selectedLangCode, activeAppId, visibilityConfig) {
+        article.resolveStudentLanguageCode(selectedLangCode, appIdOverride = activeAppId)
+    }
+    val isPendingApproval = remember(article, selectedLangCode, effectiveLangCode, activeAppId, visibilityConfig) {
+        selectedLangCode != "en" &&
+            MultilingualExamManager.isLanguageVisibleForStudent(activeAppId, selectedLangCode) &&
+            !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
     }
     val displayTitle = remember(article, effectiveLangCode) {
         article.resolveLocalizedTitle(effectiveLangCode)
@@ -213,8 +222,15 @@ fun ExternalArticleReaderScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 if (isPendingApproval) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -309,21 +325,37 @@ fun ExternalArticleReaderScreen(
 
                             Text(
                                 text = displayTitle,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = CaPalette.InkPrimary,
-                                lineHeight = 26.sp,
-                                textAlign = TextAlign.Start
+                                style = applyLanguageTypography(
+                                    base = LocalTextStyle.current.copy(
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = CaPalette.InkPrimary,
+                                        lineHeight = 26.sp,
+                                        textAlign = TextAlign.Start
+                                    ),
+                                    languageCode = effectiveLangCode
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ca_external_article_title")
                             )
 
                             if (displaySummary.isNotBlank()) {
                                 HorizontalDivider(color = Color(0xFFE2E8F0))
                                 Text(
                                     text = displaySummary,
-                                    fontSize = 14.sp,
-                                    color = CaPalette.InkSecondary,
-                                    lineHeight = 22.sp,
-                                    textAlign = TextAlign.Start
+                                    style = applyLanguageTypography(
+                                        base = LocalTextStyle.current.copy(
+                                            fontSize = 14.5.sp,
+                                            color = CaPalette.InkSecondary,
+                                            lineHeight = 22.sp,
+                                            textAlign = TextAlign.Start
+                                        ),
+                                        languageCode = effectiveLangCode
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ca_external_article_summary")
                                 )
                             }
                         }
@@ -355,6 +387,7 @@ fun ExternalArticleReaderScreen(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+                }
             }
         }
     }

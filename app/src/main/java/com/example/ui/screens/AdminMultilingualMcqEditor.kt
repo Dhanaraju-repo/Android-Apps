@@ -33,9 +33,11 @@ import com.example.data.SampleData
 import com.example.model.LocalizedQuestionContent
 import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.TranslationWorkflowStatus
 import com.example.model.UnifiedExamConfig
 import com.example.model.isRtlLanguage
 import com.example.ui.components.InstantLanguageSwitcher
+import com.example.ui.theme.applyLanguageTypography
 import com.example.util.EducationalTranslationEngine
 import com.example.util.MultilingualExamManager
 import kotlinx.coroutines.launch
@@ -393,7 +395,7 @@ private fun MultilingualMcqEditorDialog(
     val coroutineScope = rememberCoroutineScope()
     var isAutoTranslating by remember { mutableStateOf(false) }
     val supportedLangs = remember(exam) {
-        MultilingualExamManager.getReaderLanguagesForExam(exam.examId)
+        MultilingualExamManager.getReaderLanguagesForExam(exam.examId, respectStudentVisibility = false)
     }
     var activeEditLang by remember { mutableStateOf(supportedLangs.first().code) }
     var previewLang by remember { mutableStateOf(supportedLangs.first().code) }
@@ -467,7 +469,7 @@ private fun MultilingualMcqEditorDialog(
         MultilingualExamManager.validateQuestion(candidateQuestion, exam, existingQuestions)
     }
     val previewResolved = remember(candidateQuestion, previewLang) {
-        MultilingualExamManager.resolveLocalizedMcq(candidateQuestion, previewLang)
+        MultilingualExamManager.resolveLocalizedMcq(candidateQuestion, previewLang, bypassVisibilityCheck = true)
     }
 
     Dialog(
@@ -592,12 +594,13 @@ private fun MultilingualMcqEditorDialog(
                                         } else {
                                             isAutoTranslating = true
                                             coroutineScope.launch {
-                                                val translated = EducationalTranslationEngine.generateAutoTranslationAsync(enSource, activeEditLang)
+                                                val translated = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(enSource, activeEditLang)
                                                 localizedDrafts[activeEditLang] = translated
                                                 isAutoTranslating = false
+                                                val ok = translated.resolvedStatus() != TranslationWorkflowStatus.FAILED
                                                 Toast.makeText(
                                                     context,
-                                                    "Auto-translated into ${activeLangMeta.nativeLabel}!",
+                                                    if (ok) "Auto-translated into ${activeLangMeta.nativeLabel}!" else translated.resolvedErrorMessage.ifBlank { "Translation failed" },
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -772,14 +775,13 @@ private fun MultilingualMcqEditorDialog(
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
                                             text = previewResolved.questionText.ifBlank { "(Empty question)" },
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            style = applyLanguageTypography(MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), previewLang),
                                             color = Color(0xFF0F172A)
                                         )
                                         listOf("A", "B", "C", "D").forEach { k ->
                                             Text(
                                                 text = "$k) ${previewResolved.options[k].orEmpty().ifBlank { "—" }}",
-                                                fontSize = 11.sp,
+                                                style = applyLanguageTypography(MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp), previewLang, preferCompactUi = true),
                                                 color = if (k == correctOption) Color(0xFF15803D) else Color(0xFF475569)
                                             )
                                         }

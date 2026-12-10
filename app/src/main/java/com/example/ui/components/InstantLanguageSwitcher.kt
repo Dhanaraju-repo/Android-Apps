@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.SupportedLanguage
+import com.example.ui.theme.applyLanguageTypography
 
 /**
  * High-contrast, 1-tap instant segmented language switcher strictly for MCQs and Articles.
@@ -93,11 +94,18 @@ fun InstantLanguageSwitcher(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                         }
+                        val labelStyle = applyLanguageTypography(
+                            base = LocalTextStyle.current.copy(
+                                color = contentColor,
+                                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            languageCode = lang.code,
+                            preferCompactUi = true
+                        )
                         Text(
                             text = lang.nativeLabel,
-                            color = contentColor,
-                            fontSize = if (compact) 11.5.sp else 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            style = labelStyle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

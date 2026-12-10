@@ -34,9 +34,11 @@ import com.example.model.SupportFaq
 import com.example.model.TenantAuthBinding
 import com.example.model.ExamContentSourceModel
 import com.example.model.TopBarConfig
+import com.example.model.TranslationVisibilityConfig
 import com.example.model.UserProfileModel
 import com.example.model.WebUrlContentModel
 import com.example.repository.AppRepository
+import com.example.repository.toEntity
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
@@ -1047,28 +1049,7 @@ object FirebaseSyncManager {
                 masterSyncScope.launch {
                     try {
                         val dao = com.example.db.AppDatabase.getDatabase(ctx).questionDao()
-                        val entities = changedForRoom.map { q ->
-                            com.example.db.QuestionEntity(
-                                id = q.id,
-                                appId = q.appId,
-                                subjectId = q.subjectId,
-                                unitId = q.unitId,
-                                topicId = q.topicId,
-                                subtopic = q.subtopic,
-                                questionText = q.questionText,
-                                options = q.options,
-                                correctOption = q.correctOption,
-                                explanation = q.explanation,
-                                setName = q.setName,
-                                difficulty = q.difficulty,
-                                language = q.language,
-                                imageUrl = q.imageUrl,
-                                year = q.year,
-                                exam = q.exam,
-                                marks = q.marks,
-                                negativeMarks = q.negativeMarks
-                            )
-                        }
+                        val entities = changedForRoom.map { q -> q.toEntity(q.appId) }
                         dao.insertQuestions(entities)
                     } catch (e: Exception) {
                         Log.w(TAG, "Room question cache persist notice: ${e.message}")
@@ -1586,6 +1567,32 @@ object FirebaseSyncManager {
             registerAdminListener("admin_ca_articles_$cleanAppId", articlesReg)
         } catch (t: Throwable) {
             Log.w(TAG, "Current affairs articles realtime listener notice: ${t.message}")
+        }
+
+        // 12b. Real-time Global Translation Visibility Config listener (global_admin_configs/translation_visibility)
+        try {
+            val visReg = firestore.collection("global_admin_configs")
+                .document("translation_visibility")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+                    val json = snapshot.getString("configJson")
+                    if (!json.isNullOrBlank()) {
+                        try {
+                            val parsed = gson.fromJson(json, TranslationVisibilityConfig::class.java)
+                            if (parsed != null) {
+                                MultilingualExamManager.applyRemoteTranslationVisibilityConfig(
+                                    config = parsed,
+                                    context = appContext
+                                )
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed parsing translation visibility config: ${e.message}")
+                        }
+                    }
+                }
+            registerAdminListener("global_translation_visibility", visReg)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Translation visibility realtime listener notice: ${t.message}")
         }
 
         // 13. Real-time Monthly Current Affairs listener (apps/{cleanAppId}/monthly_current_affairs)
@@ -2656,6 +2663,28 @@ object FirebaseSyncManager {
             null
         }
         awaitClose { reg?.remove() }
+    }
+
+    fun syncTranslationVisibilityConfigToFirestore(
+        config: TranslationVisibilityConfig,
+        onComplete: (Result<Unit>) -> Unit = {}
+    ) {
+        masterSyncScope.launch {
+            val res = runCatching {
+                val payload = mapOf(
+                    "configJson" to gson.toJson(config),
+                    "updatedAt" to config.updatedAt
+                )
+                firestore.collection("global_admin_configs")
+                    .document("translation_visibility")
+                    .set(payload, SetOptions.merge())
+                    .await()
+                Unit
+            }
+            withContext(Dispatchers.Main) {
+                onComplete(res)
+            }
+        }
     }
 
     fun fetchMediaAssetFromFirestore(

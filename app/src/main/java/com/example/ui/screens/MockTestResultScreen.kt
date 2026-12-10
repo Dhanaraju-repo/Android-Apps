@@ -547,106 +547,133 @@ fun MockTestResultScreen(
                                 }
 
                                 val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
-                                val resolvedMockMcq = remember(q.id, q.updatedAt, selectedLangCode) {
+                                val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
+                                val resolvedMockMcq = remember(q.id, q.updatedAt, selectedLangCode, visibilityConfig) {
                                     com.example.util.MultilingualExamManager.resolveLocalizedMcq(q, selectedLangCode)
                                 }
+                                val isRtlMock = com.example.model.isRtlLanguage(resolvedMockMcq.resolvedLanguageCode)
 
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = resolvedMockMcq.questionText,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF0F172A),
-                                    lineHeight = 20.sp
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val displayMockOptions = resolvedMockMcq.options.ifEmpty { q.options }
-                                    displayMockOptions.forEach { (key, text) ->
-                                        val isThisCorrect = key.equals(q.correctOption, ignoreCase = true)
-                                        val isUserChoice = key == uAns
-
-                                        val optBg = when {
-                                            isThisCorrect -> Color(0xFFF0FDF4)
-                                            isUserChoice && !isThisCorrect -> Color(0xFFFFF1F2)
-                                            else -> Color.White
-                                        }
-                                        val optBorder = when {
-                                            isThisCorrect -> Color(0xFF10B981)
-                                            isUserChoice && !isThisCorrect -> Color(0xFFEF4444)
-                                            else -> Color(0xFFE2E8F0)
-                                        }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = optBg,
-                                            border = BorderStroke(1.dp, optBorder),
+                                CompositionLocalProvider(
+                                    androidx.compose.ui.platform.LocalLayoutDirection provides
+                                        if (isRtlMock) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = resolvedMockMcq.questionText,
+                                            style = com.example.ui.theme.applyLanguageTypography(
+                                                base = LocalTextStyle.current.copy(
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF0F172A),
+                                                    lineHeight = 20.sp
+                                                ),
+                                                languageCode = resolvedMockMcq.resolvedLanguageCode
+                                            ),
                                             modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "($key)",
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.5.sp,
-                                                    color = if (isThisCorrect) Color(0xFF16A34A) else Color(0xFF475569)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = text,
-                                                    fontSize = 13.sp,
-                                                    color = Color(0xFF1E293B),
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                if (isThisCorrect) {
-                                                    Icon(
-                                                        Icons.Default.CheckCircle,
-                                                        contentDescription = "Correct",
-                                                        tint = Color(0xFF16A34A),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                } else if (isUserChoice) {
-                                                    Icon(
-                                                        Icons.Default.Cancel,
-                                                        contentDescription = "Wrong Choice",
-                                                        tint = Color(0xFFDC2626),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
+                                        )
+
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val displayMockOptions = resolvedMockMcq.options.ifEmpty { q.options }
+                                            displayMockOptions.forEach { (key, text) ->
+                                                val isThisCorrect = key.equals(q.correctOption, ignoreCase = true)
+                                                val isUserChoice = key == uAns
+
+                                                val optBg = when {
+                                                    isThisCorrect -> Color(0xFFF0FDF4)
+                                                    isUserChoice && !isThisCorrect -> Color(0xFFFFF1F2)
+                                                    else -> Color.White
+                                                }
+                                                val optBorder = when {
+                                                    isThisCorrect -> Color(0xFF10B981)
+                                                    isUserChoice && !isThisCorrect -> Color(0xFFEF4444)
+                                                    else -> Color(0xFFE2E8F0)
+                                                }
+
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = optBg,
+                                                    border = BorderStroke(1.dp, optBorder),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "($key)",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.5.sp,
+                                                            color = if (isThisCorrect) Color(0xFF16A34A) else Color(0xFF475569)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Text(
+                                                            text = text,
+                                                            style = com.example.ui.theme.applyLanguageTypography(
+                                                                base = LocalTextStyle.current.copy(
+                                                                    fontSize = 13.sp,
+                                                                    color = Color(0xFF1E293B)
+                                                                ),
+                                                                languageCode = resolvedMockMcq.resolvedLanguageCode,
+                                                                preferCompactUi = true
+                                                            ),
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        if (isThisCorrect) {
+                                                            Icon(
+                                                                Icons.Default.CheckCircle,
+                                                                contentDescription = "Correct",
+                                                                tint = Color(0xFF16A34A),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        } else if (isUserChoice) {
+                                                            Icon(
+                                                                Icons.Default.Cancel,
+                                                                contentDescription = "Wrong Choice",
+                                                                tint = Color(0xFFDC2626),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                }
 
-                                val localizedMockExplanation = resolvedMockMcq.explanation.orEmpty().ifBlank { q.explanation.orEmpty() }
-                                val hasValidExplanation = localizedMockExplanation.isNotBlank() &&
-                                        localizedMockExplanation.trim().lowercase() != "no explanation available for this question." &&
-                                        localizedMockExplanation.trim().lowercase() != "no explanation available."
+                                        val localizedMockExplanation = resolvedMockMcq.explanation.orEmpty().ifBlank { q.explanation.orEmpty() }
+                                        val hasValidExplanation = localizedMockExplanation.isNotBlank() &&
+                                                localizedMockExplanation.trim().lowercase() != "no explanation available for this question." &&
+                                                localizedMockExplanation.trim().lowercase() != "no explanation available."
 
-                                if (hasValidExplanation) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFF1F5F9),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
-                                            Text(
-                                                text = "Explanation:",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                color = Color(0xFF334155)
-                                            )
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Text(
-                                                text = localizedMockExplanation,
-                                                fontSize = 12.5.sp,
-                                                color = Color(0xFF1E293B),
-                                                lineHeight = 18.sp
-                                            )
+                                        if (hasValidExplanation) {
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFF1F5F9),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(modifier = Modifier.padding(10.dp)) {
+                                                    Text(
+                                                        text = "Explanation:",
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp,
+                                                        color = Color(0xFF334155)
+                                                    )
+                                                    Spacer(modifier = Modifier.height(3.dp))
+                                                    Text(
+                                                        text = localizedMockExplanation,
+                                                        style = com.example.ui.theme.applyLanguageTypography(
+                                                            base = LocalTextStyle.current.copy(
+                                                                fontSize = 12.5.sp,
+                                                                color = Color(0xFF1E293B),
+                                                                lineHeight = 18.sp
+                                                            ),
+                                                            languageCode = resolvedMockMcq.resolvedLanguageCode
+                                                        ),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -863,7 +863,10 @@ object CurrentAffairsDepartmentEngine {
             existingUpdatedAt = System.currentTimeMillis(),
             localizedTitles = article.localizedTitles as Map<String, String>? ?: emptyMap(),
             localizedSummaries = article.localizedSummaries as Map<String, String>? ?: emptyMap(),
-            approvedLanguages = article.approvedLanguages as Map<String, Boolean>? ?: mapOf("en" to true)
+            approvedLanguages = article.approvedLanguages as Map<String, Boolean>? ?: mapOf("en" to true),
+            translationStatuses = article.translationStatuses as Map<String, String>? ?: emptyMap(),
+            translationErrors = article.translationErrors as Map<String, String>? ?: emptyMap(),
+            translationRejectionNotes = article.translationRejectionNotes as Map<String, String>? ?: emptyMap()
         )
 
         val validation = ExternalArticleUtils.validateExternalArticle(sanitized)

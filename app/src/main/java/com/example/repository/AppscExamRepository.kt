@@ -547,7 +547,11 @@ fun Question.toEntity(appId: String): QuestionEntity {
         year = year,
         exam = exam,
         marks = marks,
-        negativeMarks = negativeMarks
+        negativeMarks = negativeMarks,
+        languages = languages,
+        isVerified = isVerified,
+        status = status,
+        updatedAt = updatedAt
     )
 }
 
@@ -577,7 +581,11 @@ fun QuestionEntity.toDomainQuestion(): Question {
         year = year,
         exam = exam,
         marks = marks,
-        negativeMarks = negativeMarks
+        negativeMarks = negativeMarks,
+        languages = languages,
+        isVerified = isVerified,
+        status = status,
+        updatedAt = updatedAt
     )
 }
 

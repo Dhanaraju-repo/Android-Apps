@@ -56,8 +56,8 @@ import com.example.ui.theme.RobotoFontFamily
  * and [SubjectStyledPdfCard]. Any change here keeps exact parity across both card types.
  */
 object SubjectCardDesignTokens {
-    const val IMAGE_HEIGHT_DP = 150
-    const val FOOTER_HEIGHT_DP = 56
+    const val IMAGE_HEIGHT_DP = 166
+    const val FOOTER_HEIGHT_DP = 40
     const val TOTAL_HEIGHT_DP = IMAGE_HEIGHT_DP + FOOTER_HEIGHT_DP // 206.dp
     const val CORNER_RADIUS_DP = 18
     const val BORDER_WIDTH_DP = 2
@@ -65,7 +65,7 @@ object SubjectCardDesignTokens {
     const val CARD_ELEVATION_DP = 4
     const val HEADER_HORIZONTAL_PADDING_DP = 12
     const val HEADER_VERTICAL_PADDING_DP = 10
-    const val FOOTER_HORIZONTAL_PADDING_DP = 12
+    const val FOOTER_HORIZONTAL_PADDING_DP = 10
     const val GRID_ITEM_SPACING_DP = 12
 
     val ImageHeight = IMAGE_HEIGHT_DP.dp
@@ -416,7 +416,7 @@ fun SubjectStyledPdfCard(
                 }
             }
 
-            // 2. Footer Strip — Exact 56.dp height & 12.dp horizontal padding matching Subject Card footer
+            // 2. Footer Strip — Exact 40.dp compact height & 10.dp horizontal padding matching Subject Card footer
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -436,8 +436,8 @@ fun SubjectStyledPdfCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(7.dp))
                                 .background(borderPrimary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -445,7 +445,7 @@ fun SubjectStyledPdfCard(
                                 imageVector = leadingIcon,
                                 contentDescription = null,
                                 tint = borderPrimary,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -458,14 +458,16 @@ fun SubjectStyledPdfCard(
                                 },
                                 color = titleColor,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 12.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${pdfDoc.fileName} • ${pdfDoc.formattedFileSize}",
                                 color = subtitleColor,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -475,15 +477,15 @@ fun SubjectStyledPdfCard(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = badgeBg
                     ) {
                         Text(
                             text = "Read PDF",
                             color = badgeText,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
                         )
                     }
                 }

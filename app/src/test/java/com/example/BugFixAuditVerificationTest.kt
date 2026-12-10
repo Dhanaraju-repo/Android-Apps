@@ -65,8 +65,8 @@ class BugFixAuditVerificationTest {
 
     @Test
     fun `card design tokens enforce identical geometry across Subject, Unit, and Topic cards`() {
-        assertEquals(150.dp, SubjectCardDesignTokens.ImageHeight)
-        assertEquals(56.dp, SubjectCardDesignTokens.FooterHeight)
+        assertEquals(166.dp, SubjectCardDesignTokens.ImageHeight)
+        assertEquals(40.dp, SubjectCardDesignTokens.FooterHeight)
         assertEquals(206.dp, SubjectCardDesignTokens.TotalHeight)
         assertEquals(18.dp, SubjectCardDesignTokens.CornerRadius)
         assertEquals(2.dp, SubjectCardDesignTokens.BorderWidth)

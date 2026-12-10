@@ -1489,6 +1489,7 @@ fun QuestionDetailPanel(
 
     // Instant Multilingual Resolution (zero reload, preserves currentIndex, selectedOption, bookmarks & timer)
     val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+    val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
     val activeExamId by com.example.util.MultilingualExamManager.activeExamId.collectAsState()
     val unifiedExams by com.example.util.MultilingualExamManager.unifiedExams.collectAsState()
     val activeExamConfig = remember(unifiedExams, activeExamId, currentQuestion.appId) {
@@ -1497,14 +1498,25 @@ fun QuestionDetailPanel(
             ?: unifiedExams.firstOrNull { it.examId == activeExamId }
             ?: com.example.util.MultilingualExamManager.getActiveExam()
     }
-    val supportedExamLanguages = remember(activeExamConfig) {
-        com.example.util.MultilingualExamManager.getReaderLanguagesForExam(activeExamConfig.examId)
+    val supportedExamLanguages = remember(activeExamConfig, visibilityConfig) {
+        com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
+            examIdOrAppId = activeExamConfig.examId,
+            respectStudentVisibility = true
+        )
     }
-    val resolvedMcq = remember(currentQuestion, selectedLangCode) {
+    val effectiveSelectedLangCode = remember(selectedLangCode, supportedExamLanguages) {
+        if (supportedExamLanguages.any { it.code.equals(selectedLangCode, ignoreCase = true) }) {
+            selectedLangCode
+        } else {
+            "en"
+        }
+    }
+    val resolvedMcq = remember(currentQuestion, effectiveSelectedLangCode, visibilityConfig) {
         com.example.util.MultilingualExamManager.resolveLocalizedMcq(
             question = currentQuestion,
-            requestedLanguageCode = selectedLangCode,
-            requireVerified = true
+            requestedLanguageCode = effectiveSelectedLangCode,
+            requireVerified = true,
+            bypassVisibilityCheck = false
         )
     }
 
@@ -1572,7 +1584,7 @@ fun QuestionDetailPanel(
 
                     com.example.ui.components.InstantLanguageSwitcher(
                         supportedLanguages = supportedExamLanguages,
-                        selectedLanguageCode = selectedLangCode,
+                        selectedLanguageCode = effectiveSelectedLangCode,
                         accentColor = Color(activeExamConfig.accentColorHex),
                         compact = true,
                         onLanguageSelected = { newCode ->
@@ -1586,8 +1598,8 @@ fun QuestionDetailPanel(
                 }
 
                 // Editorial verification notice when translation is pending admin review
-                if (!resolvedMcq.isExactLanguageMatch) {
-                    val requestedLangName = com.example.model.SupportedLanguageCatalog.findByCode(selectedLangCode).nativeLabel
+                if (!resolvedMcq.isExactLanguageMatch && effectiveSelectedLangCode != "en") {
+                    val requestedLangName = com.example.model.SupportedLanguageCatalog.findByCode(effectiveSelectedLangCode).nativeLabel
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Color(0xFFFFFBEB),
@@ -1608,11 +1620,11 @@ fun QuestionDetailPanel(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = if (selectedLangCode == "te") {
+                                text = if (effectiveSelectedLangCode == "te") {
                                     "ఈ ప్రశ్నకు తెలుగు అనువాదం అడ్మిన్ పరిశీలనలో ఉంది. అడ్మిన్ వెరిఫై చేసిన తర్వాత మాత్రమే కనపడుతుంది (ప్రస్తుతం ధృవీకరించిన ఇంగ్లీషులో ప్రదర్శిస్తున్నాము)."
-                                } else if (selectedLangCode == "hi") {
+                                } else if (effectiveSelectedLangCode == "hi") {
                                     "इस प्रश्न का हिंदी अनुवाद एडमिन समीक्षा में है। एडमिन सत्यापन के बाद ही उपलब्ध होगा (वर्तमान में अंग्रेजी में प्रदर्शित)।"
-                                } else if (selectedLangCode == "ur") {
+                                } else if (effectiveSelectedLangCode == "ur") {
                                     "اس سوال کا اردو ترجمہ ایڈمن کی تصدیق کے بعد دستیاب ہوگا (فی الحال انگریزی میں دکھایا جا رہا ہے)۔"
                                 } else {
                                     "Verified $requestedLangName translation pending Admin verification — displaying verified English content."
@@ -1702,10 +1714,12 @@ fun QuestionDetailPanel(
                             highlightConfig = LocalAppConfig.current.questionHighlightConfig,
                             color = qCardTextColor,
                             fontSize = (pa.questionFontSize * questionFontSizeScale).sp,
-                            fontFamily = getFontFamily(pa.questionFontFamily),
+                            fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedMcq.resolvedLanguageCode)
+                                ?: getFontFamily(pa.questionFontFamily),
                             fontWeight = FontWeight.Bold,
                             fontStyle = FontStyle.Normal,
                             letterSpacing = 0.sp,
+                            languageCode = resolvedMcq.resolvedLanguageCode,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1894,11 +1908,16 @@ fun QuestionDetailPanel(
                                                 location = if (isSets) HighlightLocation.SETS_OPTION else HighlightLocation.SUBTOPICS_OPTION,
                                                 highlightConfig = LocalAppConfig.current.questionHighlightConfig,
                                                 fontSize = pa.optionFontSize.sp,
-                                                fontFamily = getFontFamily(pa.optionFontFamily),
+                                                fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(
+                                                    languageCode = resolvedMcq.resolvedLanguageCode,
+                                                    preferCompactUi = true
+                                                ) ?: getFontFamily(pa.optionFontFamily),
                                                 fontWeight = FontWeight.Bold,
                                                 fontStyle = FontStyle.Normal,
                                                 letterSpacing = 0.sp,
                                                 color = animatedTextColor,
+                                                languageCode = resolvedMcq.resolvedLanguageCode,
+                                                preferCompactUi = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
@@ -2082,11 +2101,13 @@ fun QuestionDetailPanel(
                                     explanationText = resolvedExplanation ?: "No explanation available for this question.",
                                     highlights = currentQuestion.explanationHighlights,
                                     fontSize = pa.explanationFontSize.sp,
-                                    fontFamily = getFontFamily(pa.explanationFontFamily),
+                                    fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedMcq.resolvedLanguageCode)
+                                        ?: getFontFamily(pa.explanationFontFamily),
                                     fontWeight = FontWeight.Normal,
                                     fontStyle = FontStyle.Normal,
                                     letterSpacing = 0.sp,
                                     textColor = Color(pa.explanationTextColor),
+                                    languageCode = resolvedMcq.resolvedLanguageCode,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

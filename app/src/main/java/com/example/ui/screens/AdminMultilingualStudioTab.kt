@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.SampleData
 import com.example.model.*
 import com.example.util.ExamConsolidationMigrationEngine
+import com.example.util.FirebaseSyncManager
 import com.example.util.MultilingualExamManager
 import java.text.SimpleDateFormat
 import java.util.*
@@ -42,8 +43,9 @@ import java.util.*
  * 0 -> Translate & Verify (Default unified translation workspace for EN, Mother Tongue, Urdu)
  * 1 -> MCQs & JSON (Question catalog creation, validation & JSON import/export)
  * 2 -> Unified Exams (Exam config, mother tongue binding & visibility)
- * 3 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
- * 4 -> Migration & Audit (Safe legacy consolidation & rollback)
+ * 3 -> Visibility (App-level language visibility controls for Individual, Selected, or All apps)
+ * 4 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
+ * 5 -> Migration & Audit (Safe legacy consolidation & rollback)
  */
 @Composable
 fun AdminMultilingualStudioTab() {
@@ -52,6 +54,7 @@ fun AdminMultilingualStudioTab() {
         "Translate & Verify",
         "MCQs & JSON",
         "Exams",
+        "Visibility",
         "Alerts",
         "Migration"
     )
@@ -144,8 +147,239 @@ fun AdminMultilingualStudioTab() {
                 0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 1 })
                 1 -> AdminMultilingualMcqPanel()
                 2 -> AdminUnifiedExamsPanel()
-                3 -> AdminLocalizedAlertsPanel()
-                4 -> AdminMigrationAuditPanel()
+                3 -> AdminTranslationVisibilityPanel()
+                4 -> AdminLocalizedAlertsPanel()
+                5 -> AdminMigrationAuditPanel()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTranslationVisibilityPanel() {
+    val context = LocalContext.current
+    val visibilityCfg by MultilingualExamManager.visibilityConfig.collectAsState()
+    val apps = SampleData.appsListState
+    var selectedScope by remember { mutableStateOf(TranslationVisibilityScope.INDIVIDUAL_APP) }
+    var selectedIndividualAppId by remember(apps) {
+        mutableStateOf(SampleData.currentActiveAppId.value.ifBlank { apps.firstOrNull()?.id.orEmpty() })
+    }
+    var selectedMultiAppIds by remember { mutableStateOf(setOf<String>()) }
+
+    val activeTargetAppIds = remember(selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
+        when (selectedScope) {
+            TranslationVisibilityScope.INDIVIDUAL_APP -> listOfNotNull(selectedIndividualAppId.takeIf { it.isNotBlank() })
+            TranslationVisibilityScope.SELECTED_APPS -> selectedMultiAppIds.toList()
+            TranslationVisibilityScope.ALL_APPS -> emptyList()
+        }
+    }
+
+    val motherLangCodeForSingle = remember(selectedIndividualAppId) {
+        MultilingualExamManager.getSecondaryLanguageForExam(selectedIndividualAppId)
+    }
+
+    val urduVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
+        when (selectedScope) {
+            TranslationVisibilityScope.ALL_APPS -> !visibilityCfg.hideAllTranslationsGlobally && ("ur" !in visibilityCfg.globalHiddenLanguages)
+            TranslationVisibilityScope.INDIVIDUAL_APP -> MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, "ur")
+            TranslationVisibilityScope.SELECTED_APPS -> {
+                selectedMultiAppIds.firstOrNull()?.let {
+                    MultilingualExamManager.isLanguageVisibleForStudent(it, "ur")
+                } ?: true
+            }
+        }
+    }
+
+    val motherVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, motherLangCodeForSingle) {
+        when (selectedScope) {
+            TranslationVisibilityScope.ALL_APPS -> !visibilityCfg.hideAllTranslationsGlobally && (motherLangCodeForSingle !in visibilityCfg.globalHiddenLanguages)
+            TranslationVisibilityScope.INDIVIDUAL_APP -> MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, motherLangCodeForSingle)
+            TranslationVisibilityScope.SELECTED_APPS -> true
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("admin_translation_visibility_panel"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Student Translation Visibility Controls",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0F172A)
+                    )
+                    Text(
+                        text = "Hide or show Urdu and regional translations for students per individual app, selected apps, or all apps. Admin review & editing remain accessible.",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF475569),
+                        lineHeight = 16.sp
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            TranslationVisibilityScope.INDIVIDUAL_APP to "Individual App",
+                            TranslationVisibilityScope.SELECTED_APPS to "Selected Apps",
+                            TranslationVisibilityScope.ALL_APPS to "All Apps"
+                        ).forEach { (scopeType, label) ->
+                            FilterChip(
+                                selected = selectedScope == scopeType,
+                                onClick = { selectedScope = scopeType },
+                                label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.testTag("visibility_scope_${scopeType.name}")
+                            )
+                        }
+                    }
+
+                    if (selectedScope == TranslationVisibilityScope.INDIVIDUAL_APP) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(apps, key = { it.id }) { app ->
+                                FilterChip(
+                                    selected = selectedIndividualAppId == app.id,
+                                    onClick = { selectedIndividualAppId = app.id },
+                                    label = { Text(app.shortName.ifBlank { app.name }, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    } else if (selectedScope == TranslationVisibilityScope.SELECTED_APPS) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Select target apps (${selectedMultiAppIds.size} selected):", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            apps.forEach { app ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedMultiAppIds = if (app.id in selectedMultiAppIds) {
+                                                selectedMultiAppIds - app.id
+                                            } else {
+                                                selectedMultiAppIds + app.id
+                                            }
+                                        }
+                                ) {
+                                    Checkbox(
+                                        checked = app.id in selectedMultiAppIds,
+                                        onCheckedChange = { checked ->
+                                            selectedMultiAppIds = if (checked) selectedMultiAppIds + app.id else selectedMultiAppIds - app.id
+                                        }
+                                    )
+                                    Text("${app.name} (${app.id})", fontSize = 11.5.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Color(0xFFE2E8F0))
+
+                    // Toggle Urdu Visibility
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Show Urdu (اردو) to Students", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (urduVisibleForScope) "Students can switch to Urdu" else "Urdu hidden from student UI",
+                                fontSize = 11.sp,
+                                color = if (urduVisibleForScope) Color(0xFF059669) else Color(0xFFDC2626)
+                            )
+                        }
+                        Switch(
+                            checked = urduVisibleForScope,
+                            onCheckedChange = { visible ->
+                                if (selectedScope == TranslationVisibilityScope.SELECTED_APPS && activeTargetAppIds.isEmpty()) {
+                                    Toast.makeText(context, "Select at least one app first.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    MultilingualExamManager.setLanguageVisibility(
+                                        context = context,
+                                        scope = selectedScope,
+                                        appIds = activeTargetAppIds,
+                                        languageCode = "ur",
+                                        visible = visible
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("visibility_toggle_ur")
+                        )
+                    }
+
+                    if (selectedScope != TranslationVisibilityScope.SELECTED_APPS && motherLangCodeForSingle != "en" && motherLangCodeForSingle != "ur") {
+                        val motherMeta = SupportedLanguageCatalog.findByCode(motherLangCodeForSingle)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Show ${motherMeta.englishName} (${motherMeta.nativeLabel}) to Students", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (motherVisibleForScope) "Visible to students" else "Hidden for selected scope",
+                                    fontSize = 11.sp,
+                                    color = if (motherVisibleForScope) Color(0xFF059669) else Color(0xFFDC2626)
+                                )
+                            }
+                            Switch(
+                                checked = motherVisibleForScope,
+                                onCheckedChange = { visible ->
+                                    MultilingualExamManager.setLanguageVisibility(
+                                        context = context,
+                                        scope = selectedScope,
+                                        appIds = activeTargetAppIds,
+                                        languageCode = motherLangCodeForSingle,
+                                        visible = visible
+                                    )
+                                },
+                                modifier = Modifier.testTag("visibility_toggle_mother")
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (selectedScope == TranslationVisibilityScope.SELECTED_APPS && activeTargetAppIds.isEmpty()) {
+                                    Toast.makeText(context, "Select at least one app first.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    MultilingualExamManager.setAllTranslationsVisibility(
+                                        context = context,
+                                        scope = selectedScope,
+                                        appIds = activeTargetAppIds,
+                                        visible = false
+                                    )
+                                    Toast.makeText(context, "Non-English translations hidden for selected scope.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("visibility_hide_all_non_en")
+                        ) {
+                            Text("Hide Non-English", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = {
+                                MultilingualExamManager.setAllTranslationsVisibility(
+                                    context = context,
+                                    scope = selectedScope,
+                                    appIds = activeTargetAppIds,
+                                    visible = true
+                                )
+                                Toast.makeText(context, "Translations enabled for selected scope.", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            modifier = Modifier.weight(1f).testTag("visibility_show_all_btn")
+                        ) {
+                            Text("Show All Translations", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -212,7 +446,7 @@ private fun AdminUnifiedExamsPanel() {
         items(filteredExams, key = { it.examId }) { exam ->
             val accent = Color(exam.accentColorHex)
             val readerLangs = remember(exam.examId) {
-                MultilingualExamManager.getReaderLanguagesForExam(exam.examId)
+                MultilingualExamManager.getReaderLanguagesForExam(exam.examId, respectStudentVisibility = false)
             }
             Surface(
                 shape = RoundedCornerShape(14.dp),

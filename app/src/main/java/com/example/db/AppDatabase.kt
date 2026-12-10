@@ -34,7 +34,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CulturalCarouselEntity::class,
         DownloadedMaterialEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -75,6 +75,34 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Question bank multilingual & status columns
+                db.execSQL("ALTER TABLE question_bank ADD COLUMN languages TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE question_bank ADD COLUMN isVerified INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE question_bank ADD COLUMN status TEXT NOT NULL DEFAULT 'published'")
+                db.execSQL("ALTER TABLE question_bank ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+
+                // Current affairs external URL, localized translations, and verification status columns
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN year TEXT NOT NULL DEFAULT '2026'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN keyPoints TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN articleType TEXT NOT NULL DEFAULT 'INTERNAL'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN externalUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN normalizedExternalUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN sourceWebsiteName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN language TEXT NOT NULL DEFAULT 'English'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN localizedTitles TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN localizedSummaries TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN localizedContents TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN localizedKeyPoints TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN approvedLanguages TEXT NOT NULL DEFAULT '{\"en\":true}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN translationStatuses TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN translationErrors TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE current_affairs ADD COLUMN translationRejectionNotes TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -87,7 +115,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_17_18)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
                     .build()
                 INSTANCE = instance
                 instance

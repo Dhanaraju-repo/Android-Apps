@@ -40,7 +40,7 @@ fun UploadedEntityImageOnly(
     contentDescription: String,
     cacheBustKey: String,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit
+    contentScale: ContentScale = ContentScale.Crop
 ) {
     val rev = SampleData.subjectUpdateRevision.intValue
     AppFhdImage(
@@ -48,18 +48,17 @@ fun UploadedEntityImageOnly(
         imageRes = null,
         contentDescription = contentDescription,
         title = contentDescription,
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         contentScale = contentScale,
-        preserveAspectRatio = true,
+        preserveAspectRatio = contentScale == ContentScale.Fit,
         cacheBustKey = "${cacheBustKey}_${rev}_${imageUrl.orEmpty().hashCode()}"
     )
 }
 
 /**
  * Renders an uploaded-image Subject, Unit, or Topic card with:
- * 1. Top 150.dp unobstructed admin-uploaded image (+ optional lock icon in top-right)
- * 2. Bottom 56.dp statistics footer strip displaying ExactCardCountRow with full contrast,
- *    matching text-based containers consistently across mobile and tablet layouts.
+ * 1. Top edge-to-edge unobstructed admin-uploaded image filling the full ImageHeight (166.dp)
+ * 2. Bottom compact 40.dp statistics footer strip displaying single-line stat pills in ExactCardCountRow
  */
 @Composable
 fun UploadedEntityCardLayout(
@@ -72,7 +71,7 @@ fun UploadedEntityCardLayout(
     downloadContentDescription: String = "Download",
     statsFooterContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit
+    contentScale: ContentScale = ContentScale.Crop
 ) {
     val subjectPalette = EntityColorScheme.Subjects
     val footerBrush = remember {
@@ -89,14 +88,14 @@ fun UploadedEntityCardLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(SubjectCardDesignTokens.ImageHeight)
-                .background(Color(0xFFF8FAFC))
+                .background(footerBrush)
         ) {
             UploadedEntityImageOnly(
                 imageUrl = imageUrl,
                 contentDescription = contentDescription,
                 cacheBustKey = cacheBustKey,
                 contentScale = contentScale,
-                modifier = Modifier.matchParentSize()
+                modifier = Modifier.fillMaxSize()
             )
             UploadedImageCornerActionIcon(
                 isLocked = isLocked,

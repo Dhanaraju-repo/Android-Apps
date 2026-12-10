@@ -178,98 +178,162 @@ fun ExactCardCountRow(
     setsCount: Int = 0,
     customStats: List<CompactDashboardStat>? = null
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (!customStats.isNullOrEmpty()) {
-            customStats.forEach { stat ->
-                val isMcq = stat.isMcq || stat.label.equals("MCQs", ignoreCase = true)
-                val icon = stat.icon ?: when (stat.label.lowercase()) {
-                    "units" -> Icons.Default.MenuBook
-                    "topics" -> Icons.Default.Layers
-                    "sets" -> Icons.Default.Assignment
-                    "subtopics" -> Icons.Default.Category
-                    "mcqs" -> Icons.Default.Quiz
-                    "pdf", "pdfs", "document" -> Icons.Default.PictureAsPdf
-                    "web url", "resource", "link", "links" -> Icons.Default.Link
-                    else -> Icons.Default.Category
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isNarrow = maxWidth < 310.dp
+        val isCompact = maxWidth < 350.dp
+        val itemCount = customStats?.size ?: when (level) {
+            HeaderLevel.SUBJECT -> 4
+            HeaderLevel.UNIT -> 3
+            HeaderLevel.TOPIC -> 3
+            else -> 3
+        }
+        val rowSpacing = when {
+            isNarrow && itemCount >= 4 -> 3.5.dp
+            isCompact && itemCount >= 4 -> 4.5.dp
+            else -> 6.dp
+        }
+        val pillHorizontalPad = when {
+            isNarrow && itemCount >= 4 -> 3.dp
+            isCompact -> 4.dp
+            else -> 6.dp
+        }
+        val iconSize = when {
+            isNarrow && itemCount >= 4 -> 10.dp
+            isCompact -> 11.dp
+            else -> 12.dp
+        }
+        val valueFontSp = when {
+            isNarrow && itemCount >= 4 -> 11.sp
+            isCompact -> 11.5.sp
+            else -> 12.5.sp
+        }
+        val labelFontSp = when {
+            isNarrow && itemCount >= 4 -> 8.5.sp
+            isCompact -> 9.sp
+            else -> 9.8.sp
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!customStats.isNullOrEmpty()) {
+                customStats.forEach { stat ->
+                    val isMcq = stat.isMcq || stat.label.equals("MCQs", ignoreCase = true)
+                    val icon = stat.icon ?: when (stat.label.lowercase()) {
+                        "units" -> Icons.Default.MenuBook
+                        "topics" -> Icons.Default.Layers
+                        "sets" -> Icons.Default.Assignment
+                        "subtopics" -> Icons.Default.Category
+                        "mcqs" -> Icons.Default.Quiz
+                        "pdf", "pdfs", "document" -> Icons.Default.PictureAsPdf
+                        "web url", "resource", "link", "links" -> Icons.Default.Link
+                        else -> Icons.Default.Category
+                    }
+                    ExactCardStatBox(
+                        icon = icon,
+                        label = stat.label,
+                        value = stat.value,
+                        color = stat.color,
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        customIconContent = if (isMcq) {
+                            {
+                                PremiumMcqSheetIcon(
+                                    tint = stat.color,
+                                    modifier = Modifier.size(iconSize)
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                if (level == HeaderLevel.SUBJECT) {
+                    ExactCardStatBox(
+                        icon = Icons.Default.MenuBook,
+                        label = "Units",
+                        value = "$unitsCount",
+                        color = Color(0xFF2563EB), // Blue
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (level == HeaderLevel.SUBJECT || level == HeaderLevel.UNIT) {
+                    ExactCardStatBox(
+                        icon = Icons.Default.Layers,
+                        label = "Topics",
+                        value = "$topicsCount",
+                        color = Color(0xFF7C3AED), // Purple
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (level == HeaderLevel.TOPIC) {
+                    ExactCardStatBox(
+                        icon = Icons.Default.Assignment,
+                        label = "Sets",
+                        value = "$setsCount",
+                        color = com.example.ui.theme.EntityColorScheme.Tests.border,
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExactCardStatBox(
+                        icon = Icons.Default.Category,
+                        label = "Subtopics",
+                        value = "$subtopicsCount",
+                        color = Color(0xFF7C3AED),
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    ExactCardStatBox(
+                        icon = Icons.Default.Assignment,
+                        label = "Sets",
+                        value = "${if (setsCount > 0) setsCount else subtopicsCount}",
+                        color = com.example.ui.theme.EntityColorScheme.Tests.border,
+                        iconSizeDp = iconSize,
+                        valueFontSize = valueFontSp,
+                        labelFontSize = labelFontSp,
+                        horizontalPadding = pillHorizontalPad,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 ExactCardStatBox(
-                    icon = icon,
-                    label = stat.label,
-                    value = stat.value,
-                    color = stat.color,
-                    customIconContent = if (isMcq) {
-                        {
-                            PremiumMcqSheetIcon(
-                                tint = stat.color,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    } else {
-                        null
+                    icon = Icons.Default.Quiz,
+                    label = "MCQs",
+                    value = "$mcqsCount",
+                    color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                    iconSizeDp = iconSize,
+                    valueFontSize = valueFontSp,
+                    labelFontSize = labelFontSp,
+                    horizontalPadding = pillHorizontalPad,
+                    customIconContent = {
+                        PremiumMcqSheetIcon(
+                            tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                            modifier = Modifier.size(iconSize)
+                        )
                     },
                     modifier = Modifier.weight(1f)
                 )
             }
-        } else {
-            if (level == HeaderLevel.SUBJECT) {
-                ExactCardStatBox(
-                    icon = Icons.Default.MenuBook,
-                    label = "Units",
-                    value = "$unitsCount",
-                    color = Color(0xFF2563EB), // Blue
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (level == HeaderLevel.SUBJECT || level == HeaderLevel.UNIT) {
-                ExactCardStatBox(
-                    icon = Icons.Default.Layers,
-                    label = "Topics",
-                    value = "$topicsCount",
-                    color = Color(0xFF7C3AED), // Purple
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (level == HeaderLevel.TOPIC) {
-                ExactCardStatBox(
-                    icon = Icons.Default.Assignment,
-                    label = "Sets",
-                    value = "$setsCount",
-                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
-                    modifier = Modifier.weight(1f)
-                )
-                ExactCardStatBox(
-                    icon = Icons.Default.Category,
-                    label = "Subtopics",
-                    value = "$subtopicsCount",
-                    color = Color(0xFF7C3AED),
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                ExactCardStatBox(
-                    icon = Icons.Default.Assignment,
-                    label = "Sets",
-                    value = "${if (setsCount > 0) setsCount else subtopicsCount}",
-                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            ExactCardStatBox(
-                icon = Icons.Default.Quiz,
-                label = "MCQs",
-                value = "$mcqsCount",
-                color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-                customIconContent = {
-                    PremiumMcqSheetIcon(
-                        tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-                        modifier = Modifier.size(12.dp)
-                    )
-                },
-                modifier = Modifier.weight(1f)
-            )
         }
     }
 }
@@ -281,50 +345,56 @@ fun ExactCardStatBox(
     value: String,
     color: Color,
     modifier: Modifier = Modifier,
+    iconSizeDp: androidx.compose.ui.unit.Dp = 12.dp,
+    valueFontSize: androidx.compose.ui.unit.TextUnit = 12.5.sp,
+    labelFontSize: androidx.compose.ui.unit.TextUnit = 9.8.sp,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 6.dp,
     customIconContent: (@Composable () -> Unit)? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color.White.copy(alpha = 0.95f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.55f)),
         shadowElevation = 1.dp,
-        modifier = modifier
+        modifier = modifier.height(28.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = horizontalPadding, vertical = 2.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                if (customIconContent != null) {
-                    customIconContent()
-                } else {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    ),
-                    color = color
+            if (customIconContent != null) {
+                customIconContent()
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(iconSizeDp)
                 )
             }
-            Spacer(modifier = Modifier.height(1.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = label.uppercase(),
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = valueFontSize
+                ),
+                color = color,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 8.5.sp
+                    fontSize = labelFontSize
                 ),
-                color = color.copy(alpha = 0.9f)
+                color = color.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

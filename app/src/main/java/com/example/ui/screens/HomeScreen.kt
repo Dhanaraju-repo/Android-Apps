@@ -452,16 +452,31 @@ fun HomeScreen(
                     }
                 }
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter
                 ) {
+                    val subjectColumns = when {
+                        maxWidth >= 1080.dp -> 3
+                        maxWidth >= 600.dp -> 2
+                        else -> 1
+                    }
+                    val homeHorizontalPad = when {
+                        maxWidth >= 1024.dp -> 24.dp
+                        maxWidth >= 600.dp -> 20.dp
+                        else -> 16.dp
+                    }
                     LazyColumn(
                         state = homeLazyListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1260.dp),
+                        contentPadding = PaddingValues(horizontal = homeHorizontalPad, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (subjectColumns > 1) com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing else 8.dp
+                        )
                     ) {
 
                         // 1. Promotional & Festival Posters Single Auto-sliding Banner (Top of Home Screen with Light Parallax)
@@ -729,317 +744,50 @@ fun HomeScreen(
                                 }
                             }
                         } else {
-                            val questionsCountSignature = SampleData.activeQuestionSignature()
-                            val subtopicsCountSignature = SampleData.dynamicSubtopicCounts.size
-                            itemsIndexed(
-                                items = sortedFilteredDisplaySubjects,
-                                key = { _, subject -> subject.id },
-                                contentType = { _, _ -> "subject_card" }
-                            ) { subIndex, subject ->
-                                val questionCount = remember(subject.id, subject.appId, questionsCountSignature) {
-                                    SampleData.getQuestionsCountForSubject(subject.id, subject.appId)
+                            if (subjectColumns == 1) {
+                                itemsIndexed(
+                                    items = sortedFilteredDisplaySubjects,
+                                    key = { _, subject -> subject.id },
+                                    contentType = { _, _ -> "subject_card" }
+                                ) { subIndex, subject ->
+                                    HomeSubjectCardItem(
+                                        subject = subject,
+                                        subIndex = subIndex,
+                                        currentAppId = currentAppId,
+                                        onNavigateToSubject = onNavigateToSubject,
+                                        onNavigateToSubscription = onNavigateToSubscription,
+                                        onNavigateToPdfViewer = onNavigateToPdfViewer,
+                                        onPracticeDirectMcqs = onPracticeDirectMcqs
+                                    )
                                 }
-                                val isZeroMcq = remember(questionCount) {
-                                    questionCount == 0
-                                }
-                                val unitCount = remember(subject.id, subject.units) { subject.units.size }
-                                val topicCount = remember(subject.id, subject.units) { subject.units.sumOf { it.topics.size } }
-                                val subtopicCount = remember(subject.id, subject.units, subtopicsCountSignature) {
-                                    subject.units.sumOf { unit ->
-                                        unit.topics.sumOf { topic ->
-                                            SampleData.getSubtopicCount(subject.appId, topic.id, topic.subtopics)
-                                        }
-                                    }
-                                }
-                                val subjectDashboardStats = remember(
-                                    subject,
-                                    currentAppId,
-                                    SampleData.subjectUpdateRevision.intValue,
-                                    subtopicsCountSignature,
-                                    SampleData.pdfDocumentsState.size,
-                                    SampleData.webUrlContentsState.size
-                                ) {
-                                    com.example.util.ContentStatisticsEngine.buildSubjectDashboardStats(subject, currentAppId)
-                                }
-                                val richGradient = remember(subject.id, subject.name) {
-                                    com.example.ui.theme.PremiumCardColorSystem.getGradientForSubject(subject.name, subject.id)
-                                }
-                                val openSubjectFullScreen = {
-                                    if (!SampleData.hasAccessToSubject(subject.id, currentAppId)) {
-                                        Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
-                                        onNavigateToSubscription()
-                                    } else {
-                                        when (val navTarget = com.example.util.ContentStatisticsEngine.resolveSubjectCardNavigation(subject, currentAppId)) {
-                                            is com.example.util.DirectStudentNavigationTarget.OpenPdfDirectly -> {
-                                                if (onNavigateToPdfViewer != null) {
-                                                    onNavigateToPdfViewer(
-                                                        navTarget.pdf.pdfUrl,
-                                                        navTarget.pdf.title,
-                                                        subject.id,
-                                                        "",
-                                                        "",
-                                                        subject
-                                                    )
-                                                } else {
-                                                    onNavigateToSubject(subject)
-                                                }
-                                            }
-                                            is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
-                                                com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
-                                                    context,
-                                                    navTarget.urlContent.normalizedUrl.ifBlank { navTarget.urlContent.url }
+                            } else {
+                                val subjectRows = sortedFilteredDisplaySubjects.chunked(subjectColumns)
+                                itemsIndexed(
+                                    items = subjectRows,
+                                    key = { rowIndex, row -> "subject_row_${row.first().id}_$rowIndex" },
+                                    contentType = { _, _ -> "subject_card_row" }
+                                ) { rowIndex, rowSubjects ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        rowSubjects.forEachIndexed { colIndex, subject ->
+                                            key(subject.id) {
+                                                HomeSubjectCardItem(
+                                                    subject = subject,
+                                                    subIndex = rowIndex * subjectColumns + colIndex,
+                                                    currentAppId = currentAppId,
+                                                    onNavigateToSubject = onNavigateToSubject,
+                                                    onNavigateToSubscription = onNavigateToSubscription,
+                                                    onNavigateToPdfViewer = onNavigateToPdfViewer,
+                                                    onPracticeDirectMcqs = onPracticeDirectMcqs,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                             }
-                                            is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
-                                                val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)
-                                                if (onPracticeDirectMcqs != null && subjectDirectMcqs.isNotEmpty()) {
-                                                    onPracticeDirectMcqs(
-                                                        subject,
-                                                        "",
-                                                        "${subject.name.ifBlank { "Subject" }} • Practice MCQs",
-                                                        subjectDirectMcqs
-                                                    )
-                                                } else {
-                                                    onNavigateToSubject(subject)
-                                                }
-                                            }
-                                            is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {
-                                                Toast.makeText(context, navTarget.message, Toast.LENGTH_SHORT).show()
-                                                onNavigateToSubject(subject)
-                                            }
-                                            else -> {
-                                                onNavigateToSubject(subject)
-                                            }
                                         }
-                                    }
-                                }
-
-                                val posterGoldBrush = remember {
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            Color(0xFFFFD700),
-                                            Color(0xFFFFFBEB),
-                                            Color(0xFFF59E0B),
-                                            Color(0xFFD4AF37),
-                                            Color(0xFFFEF3C7),
-                                            Color(0xFFFFD700)
-                                        ),
-                                        start = Offset(0f, 0f),
-                                        end = Offset(1000f, 1000f)
-                                    )
-                                }
-                                val subjectAppearance = com.example.util.UserPersonalSettingsManager.resolveCardAppearance(
-                                    context = context,
-                                    category = "subject",
-                                    adminDefault = SampleData.cardBorderConfigState.value.subjectAppearance
-                                )
-                                val subjectCardShape = RoundedCornerShape(subjectAppearance.cardCornerRadiusDp.dp)
-                                val subjectBorderColor = com.example.ui.theme.EntityColorScheme.resolveEntityBorderColor(
-                                    category = "SUBJECT",
-                                    configuredHex = subjectAppearance.borderColorHex
-                                )
-                                val hasUploadedSubjectImage = com.example.ui.theme.hasUploadedImageUrl(subject.imageUrl)
-                                val isFirstSubjectFree = SampleData.isSubjectCompletelyFree(subject.id, currentAppId)
-                                val hasAccess = SampleData.hasAccessToSubject(subject.id, currentAppId)
-                                val isSubjectDownloaded = com.example.util.OfflineSyncManager.isSubjectDownloaded(subject.id)
-                                val onDownloadSubjectClick = {
-                                    val profile = SampleData.userProfileState.value
-                                    val isSubscribed = profile.isProSubscribed || profile.expiresAt > System.currentTimeMillis()
-                                    if (!isSubscribed && !isFirstSubjectFree) {
-                                        Toast.makeText(context, "Active Subscription required to download MCQs for offline practice.", Toast.LENGTH_LONG).show()
-                                        onNavigateToSubscription()
-                                    } else {
-                                        com.example.util.OfflineSyncManager.downloadSubject(
-                                            context = context,
-                                            subject = subject,
-                                            onComplete = {
-                                                Toast.makeText(context, "${subject.name} downloaded offline!", Toast.LENGTH_SHORT).show()
-                                            }
-                                        )
-                                    }
-                                }
-
-                                Card(
-                                    shape = subjectCardShape,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .applyCardBackgroundShadow(subjectAppearance, subjectCardShape)
-                                        .testTag("subject_card_${subject.id}")
-                                        .homeSmoothReveal(
-                                            index = 5 + subIndex,
-                                            target = com.example.model.AnimatableTarget.SUBJECT_CARDS
-                                        )
-                                        .dashboardPressAnimation(
-                                            target = com.example.model.AnimatableTarget.SUBJECT_CARDS,
-                                            onClick = { openSubjectFullScreen() }
-                                        ),
-                                    border = BorderStroke(
-                                        subjectAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
-                                        subjectBorderColor
-                                    ),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(subjectAppearance)),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = Color.Transparent
-                                    )
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(com.example.ui.components.SubjectCardDesignTokens.TotalHeight)
-                                            .clip(subjectCardShape)
-                                    ) {
-                                        if (hasUploadedSubjectImage) {
-                                            com.example.ui.components.UploadedEntityCardLayout(
-                                                imageUrl = subject.imageUrl,
-                                                contentDescription = subject.name,
-                                                cacheBustKey = "subj_${subject.id}",
-                                                isLocked = !hasAccess && !isFirstSubjectFree,
-                                                isDownloaded = isSubjectDownloaded,
-                                                onDownloadClick = onDownloadSubjectClick,
-                                                downloadContentDescription = "Download Subject",
-                                                statsFooterContent = {
-                                                    com.example.ui.components.ExactCardCountRow(
-                                                        unitsCount = unitCount,
-                                                        topicsCount = topicCount,
-                                                        subtopicsCount = subtopicCount,
-                                                        mcqsCount = questionCount,
-                                                        level = com.example.ui.components.HeaderLevel.SUBJECT,
-                                                        customStats = subjectDashboardStats
-                                                    )
-                                                },
-                                                modifier = Modifier.matchParentSize()
-                                            )
-                                        } else {
-                                            com.example.ui.components.UniqueSolidEntityContainer(
-                                                entityId = subject.id,
-                                                entityName = subject.name,
-                                                modifier = Modifier.matchParentSize()
-                                            )
-
-                                            Column(modifier = Modifier.fillMaxSize()) {
-                                                // 1. Header overlay area preserving exact SubjectCardDesignTokens.ImageHeight (150.dp)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(com.example.ui.components.SubjectCardDesignTokens.ImageHeight),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .padding(
-                                                                horizontal = com.example.ui.components.SubjectCardDesignTokens.HeaderHorizontalPadding,
-                                                                vertical = com.example.ui.components.SubjectCardDesignTokens.HeaderVerticalPadding
-                                                            ),
-                                                        verticalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.End,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                if (isFirstSubjectFree) {
-                                                                    Surface(
-                                                                        shape = RoundedCornerShape(8.dp),
-                                                                        color = Color(0xFF16A34A)
-                                                                    ) {
-                                                                        Row(
-                                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                                            verticalAlignment = Alignment.CenterVertically
-                                                                        ) {
-                                                                            Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                                            Text(
-                                                                                text = "100% FREE",
-                                                                                color = Color.White,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                fontSize = 10.sp
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                } else if (!hasAccess) {
-                                                                    Surface(
-                                                                        shape = RoundedCornerShape(8.dp),
-                                                                        color = Color(0xFFDC2626)
-                                                                    ) {
-                                                                        Row(
-                                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                                            verticalAlignment = Alignment.CenterVertically
-                                                                        ) {
-                                                                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                                            Text(
-                                                                                text = "LOCKED (PRO)",
-                                                                                color = Color.White,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                fontSize = 10.sp
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                } else {
-                                                                    Surface(
-                                                                        shape = RoundedCornerShape(8.dp),
-                                                                        color = Color(0xFF2563EB)
-                                                                    ) {
-                                                                        Row(
-                                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                                            verticalAlignment = Alignment.CenterVertically
-                                                                        ) {
-                                                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                                            Text(
-                                                                                text = "PRO UNLOCKED",
-                                                                                color = Color.White,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                fontSize = 10.sp
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-
-                                                        com.example.ui.components.CardTitleBadge(
-                                                            text = subject.name,
-                                                            appearance = subjectAppearance.copy(
-                                                                fontColorHex = "#FFFFFF",
-                                                                titleBackgroundEnabled = false,
-                                                                titleBackgroundShadowEnabled = false,
-                                                                titleBorderEnabled = false,
-                                                                textHighlightEnabled = false,
-                                                                autoContrastEnabled = false,
-                                                                shadowEnabled = false
-                                                            ),
-                                                            maxLines = 2,
-                                                            typographyCategory = com.example.util.FontCustomizationCategory.SUBJECTS,
-                                                            allowTextShadow = false
-                                                        )
-                                                    }
-                                                }
-
-                                                // 2. Footer Strip matching SubjectCardDesignTokens.FooterHeight (56.dp)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(com.example.ui.components.SubjectCardDesignTokens.FooterHeight)
-                                                        .background(Color.Transparent)
-                                                        .padding(horizontal = com.example.ui.components.SubjectCardDesignTokens.FooterHorizontalPadding),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    com.example.ui.components.ExactCardCountRow(
-                                                        unitsCount = unitCount,
-                                                        topicsCount = topicCount,
-                                                        subtopicsCount = subtopicCount,
-                                                        mcqsCount = questionCount,
-                                                        level = com.example.ui.components.HeaderLevel.SUBJECT,
-                                                        customStats = subjectDashboardStats
-                                                    )
-                                                }
-                                            }
+                                        repeat(subjectColumns - rowSubjects.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -1132,6 +880,310 @@ fun HomeScreen(
         ReportIssueDialog(
             onDismiss = { showReportIssueDialog = false }
         )
+    }
+}
+
+@Composable
+private fun HomeSubjectCardItem(
+    subject: Subject,
+    subIndex: Int,
+    currentAppId: String,
+    onNavigateToSubject: (Subject) -> Unit,
+    onNavigateToSubscription: () -> Unit,
+    onNavigateToPdfViewer: ((pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackSubject: Subject?) -> Unit)? = null,
+    onPracticeDirectMcqs: ((subject: Subject, unitId: String, title: String, questions: List<com.example.model.Question>) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val questionsCountSignature = SampleData.activeQuestionSignature()
+    val subtopicsCountSignature = SampleData.dynamicSubtopicCounts.size
+
+    val questionCount = remember(subject.id, subject.appId, questionsCountSignature) {
+        SampleData.getQuestionsCountForSubject(subject.id, subject.appId)
+    }
+    val unitCount = remember(subject.id, subject.units) { subject.units.size }
+    val topicCount = remember(subject.id, subject.units) { subject.units.sumOf { it.topics.size } }
+    val subtopicCount = remember(subject.id, subject.units, subtopicsCountSignature) {
+        subject.units.sumOf { unit ->
+            unit.topics.sumOf { topic ->
+                SampleData.getSubtopicCount(subject.appId, topic.id, topic.subtopics)
+            }
+        }
+    }
+    val subjectDashboardStats = remember(
+        subject,
+        currentAppId,
+        SampleData.subjectUpdateRevision.intValue,
+        subtopicsCountSignature,
+        SampleData.pdfDocumentsState.size,
+        SampleData.webUrlContentsState.size
+    ) {
+        com.example.util.ContentStatisticsEngine.buildSubjectDashboardStats(subject, currentAppId)
+    }
+    val openSubjectFullScreen = {
+        if (!SampleData.hasAccessToSubject(subject.id, currentAppId)) {
+            Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
+            onNavigateToSubscription()
+        } else {
+            when (val navTarget = com.example.util.ContentStatisticsEngine.resolveSubjectCardNavigation(subject, currentAppId)) {
+                is com.example.util.DirectStudentNavigationTarget.OpenPdfDirectly -> {
+                    if (onNavigateToPdfViewer != null) {
+                        onNavigateToPdfViewer(
+                            navTarget.pdf.pdfUrl,
+                            navTarget.pdf.title,
+                            subject.id,
+                            "",
+                            "",
+                            subject
+                        )
+                    } else {
+                        onNavigateToSubject(subject)
+                    }
+                }
+                is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
+                    com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                        context,
+                        navTarget.urlContent.normalizedUrl.ifBlank { navTarget.urlContent.url }
+                    )
+                }
+                is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
+                    val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)
+                    if (onPracticeDirectMcqs != null && subjectDirectMcqs.isNotEmpty()) {
+                        onPracticeDirectMcqs(
+                            subject,
+                            "",
+                            "${subject.name.ifBlank { "Subject" }} • Practice MCQs",
+                            subjectDirectMcqs
+                        )
+                    } else {
+                        onNavigateToSubject(subject)
+                    }
+                }
+                is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {
+                    Toast.makeText(context, navTarget.message, Toast.LENGTH_SHORT).show()
+                    onNavigateToSubject(subject)
+                }
+                else -> {
+                    onNavigateToSubject(subject)
+                }
+            }
+        }
+    }
+
+    val subjectAppearance = com.example.util.UserPersonalSettingsManager.resolveCardAppearance(
+        context = context,
+        category = "subject",
+        adminDefault = SampleData.cardBorderConfigState.value.subjectAppearance
+    )
+    val subjectCardShape = RoundedCornerShape(subjectAppearance.cardCornerRadiusDp.dp)
+    val subjectBorderColor = com.example.ui.theme.EntityColorScheme.resolveEntityBorderColor(
+        category = "SUBJECT",
+        configuredHex = subjectAppearance.borderColorHex
+    )
+    val hasUploadedSubjectImage = com.example.ui.theme.hasUploadedImageUrl(subject.imageUrl)
+    val isFirstSubjectFree = SampleData.isSubjectCompletelyFree(subject.id, currentAppId)
+    val hasAccess = SampleData.hasAccessToSubject(subject.id, currentAppId)
+    val isSubjectDownloaded = com.example.util.OfflineSyncManager.isSubjectDownloaded(subject.id)
+    val onDownloadSubjectClick = {
+        val profile = SampleData.userProfileState.value
+        val isSubscribed = profile.isProSubscribed || profile.expiresAt > System.currentTimeMillis()
+        if (!isSubscribed && !isFirstSubjectFree) {
+            Toast.makeText(context, "Active Subscription required to download MCQs for offline practice.", Toast.LENGTH_LONG).show()
+            onNavigateToSubscription()
+        } else {
+            com.example.util.OfflineSyncManager.downloadSubject(
+                context = context,
+                subject = subject,
+                onComplete = {
+                    Toast.makeText(context, "${subject.name} downloaded offline!", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+
+    Card(
+        shape = subjectCardShape,
+        modifier = modifier
+            .fillMaxWidth()
+            .applyCardBackgroundShadow(subjectAppearance, subjectCardShape)
+            .testTag("subject_card_${subject.id}")
+            .homeSmoothReveal(
+                index = 5 + subIndex,
+                target = com.example.model.AnimatableTarget.SUBJECT_CARDS
+            )
+            .dashboardPressAnimation(
+                target = com.example.model.AnimatableTarget.SUBJECT_CARDS,
+                onClick = { openSubjectFullScreen() }
+            ),
+        border = BorderStroke(
+            subjectAppearance.borderThicknessDp.coerceAtLeast(1.8f).dp,
+            subjectBorderColor
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = com.example.ui.components.cardElevationDp(subjectAppearance)),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.Transparent
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(com.example.ui.components.SubjectCardDesignTokens.TotalHeight)
+                .clip(subjectCardShape)
+        ) {
+            if (hasUploadedSubjectImage) {
+                com.example.ui.components.UploadedEntityCardLayout(
+                    imageUrl = subject.imageUrl,
+                    contentDescription = subject.name,
+                    cacheBustKey = "subj_${subject.id}",
+                    isLocked = !hasAccess && !isFirstSubjectFree,
+                    isDownloaded = isSubjectDownloaded,
+                    onDownloadClick = onDownloadSubjectClick,
+                    downloadContentDescription = "Download Subject",
+                    statsFooterContent = {
+                        com.example.ui.components.ExactCardCountRow(
+                            unitsCount = unitCount,
+                            topicsCount = topicCount,
+                            subtopicsCount = subtopicCount,
+                            mcqsCount = questionCount,
+                            level = com.example.ui.components.HeaderLevel.SUBJECT,
+                            customStats = subjectDashboardStats
+                        )
+                    },
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                com.example.ui.components.UniqueSolidEntityContainer(
+                    entityId = subject.id,
+                    entityName = subject.name,
+                    modifier = Modifier.matchParentSize()
+                )
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // 1. Header overlay area preserving exact SubjectCardDesignTokens.ImageHeight (166.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(com.example.ui.components.SubjectCardDesignTokens.ImageHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    horizontal = com.example.ui.components.SubjectCardDesignTokens.HeaderHorizontalPadding,
+                                    vertical = com.example.ui.components.SubjectCardDesignTokens.HeaderVerticalPadding
+                                ),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (isFirstSubjectFree) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFF16A34A)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "100% FREE",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    } else if (!hasAccess) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFFDC2626)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "LOCKED (PRO)",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFF2563EB)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "PRO UNLOCKED",
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            com.example.ui.components.CardTitleBadge(
+                                text = subject.name,
+                                appearance = subjectAppearance.copy(
+                                    fontColorHex = "#FFFFFF",
+                                    titleBackgroundEnabled = false,
+                                    titleBackgroundShadowEnabled = false,
+                                    titleBorderEnabled = false,
+                                    textHighlightEnabled = false,
+                                    autoContrastEnabled = false,
+                                    shadowEnabled = false
+                                ),
+                                maxLines = 2,
+                                typographyCategory = com.example.util.FontCustomizationCategory.SUBJECTS,
+                                allowTextShadow = false
+                            )
+                        }
+                    }
+
+                    // 2. Compact Bottom Statistics Strip matching SubjectCardDesignTokens.FooterHeight (40.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(com.example.ui.components.SubjectCardDesignTokens.FooterHeight)
+                            .background(Color.Transparent)
+                            .padding(horizontal = com.example.ui.components.SubjectCardDesignTokens.FooterHorizontalPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        com.example.ui.components.ExactCardCountRow(
+                            unitsCount = unitCount,
+                            topicsCount = topicCount,
+                            subtopicsCount = subtopicCount,
+                            mcqsCount = questionCount,
+                            level = com.example.ui.components.HeaderLevel.SUBJECT,
+                            customStats = subjectDashboardStats
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1942,6 +1994,22 @@ fun HomeUnitPreviewCard(
         val unitMcqCount = remember(unit.id, subject.id, subject.appId, questionsCountSignature) {
             SampleData.getQuestionsCountForUnit(subject.id, unit.id, subject.appId)
         }
+        val unitDashboardStats = remember(
+            subject.id,
+            unit,
+            subject.appId,
+            questionsCountSignature,
+            SampleData.dynamicSubtopicCounts.size,
+            SampleData.pdfDocumentsState.size,
+            SampleData.webUrlContentsState.size,
+            SampleData.subjectUpdateRevision.intValue
+        ) {
+            com.example.util.ContentStatisticsEngine.buildUnitDashboardStats(
+                subject = subject,
+                unit = unit,
+                appId = subject.appId
+            )
+        }
         Column(modifier = Modifier.fillMaxWidth()) {
             val unitClipShape = if (isUnitExpanded) {
                 RoundedCornerShape(
@@ -1976,7 +2044,8 @@ fun HomeUnitPreviewCard(
                                 topicsCount = unit.topics.size,
                                 subtopicsCount = unitSubtopicsCount,
                                 mcqsCount = unitMcqCount,
-                                level = com.example.ui.components.HeaderLevel.UNIT
+                                level = com.example.ui.components.HeaderLevel.UNIT,
+                                customStats = unitDashboardStats
                             )
                         },
                         modifier = Modifier.matchParentSize()
@@ -1989,7 +2058,7 @@ fun HomeUnitPreviewCard(
                     )
 
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Unit Banner overlay area matching exact SubjectCardDesignTokens.ImageHeight (150.dp)
+                        // Unit Banner overlay area matching exact SubjectCardDesignTokens.ImageHeight (166.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2032,7 +2101,7 @@ fun HomeUnitPreviewCard(
                             }
                         }
 
-                        // Footer Strip matching SubjectCardDesignTokens.FooterHeight (56.dp)
+                        // Compact Footer Strip matching SubjectCardDesignTokens.FooterHeight (40.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2045,7 +2114,8 @@ fun HomeUnitPreviewCard(
                                 topicsCount = unit.topics.size,
                                 subtopicsCount = unitSubtopicsCount,
                                 mcqsCount = unitMcqCount,
-                                level = com.example.ui.components.HeaderLevel.UNIT
+                                level = com.example.ui.components.HeaderLevel.UNIT,
+                                customStats = unitDashboardStats
                             )
                         }
                     }
@@ -2085,9 +2155,6 @@ fun HomeUnitPreviewCard(
                         key(topic.id) {
                             val isSubjectFree = com.example.data.SampleData.isSubjectCompletelyFree(subject.id)
                             val isTopicLocked = !isSubjectFree && (isLocked || (!com.example.data.SampleData.isUserPremium() && (unit.unitNumber > 1 || topicIndex > 0)))
-                            val topicGradient = remember(topic.id, topic.name) {
-                                com.example.ui.theme.PremiumCardColorSystem.getGradientForTopic(topicIndex, topic.name, subject.name)
-                            }
                             val topicAppearance = com.example.util.UserPersonalSettingsManager.resolveCardAppearance(
                                 context = unitContext,
                                 category = "topic",
@@ -2105,6 +2172,24 @@ fun HomeUnitPreviewCard(
                             }
                             val topicMcqsCount = remember(topic.id, subject.id, unit.id, subject.appId, activeQuestionSig) {
                                 SampleData.getQuestionsCountForTopic(subject.id, unit.id, topic.id, subject.appId)
+                            }
+                            val topicDashboardStats = remember(
+                                topic.id,
+                                subject.id,
+                                subject.appId,
+                                unit.id,
+                                activeQuestionSig,
+                                SampleData.dynamicSubtopicCounts.size,
+                                SampleData.pdfDocumentsState.size,
+                                SampleData.webUrlContentsState.size,
+                                SampleData.subjectUpdateRevision.intValue
+                            ) {
+                                com.example.util.ContentStatisticsEngine.buildTopicDashboardStats(
+                                    subject = subject,
+                                    unit = unit,
+                                    topic = topic,
+                                    appId = subject.appId
+                                )
                             }
 
                             com.example.ui.components.CascadeItem(
@@ -2149,7 +2234,8 @@ fun HomeUnitPreviewCard(
                                                     com.example.ui.components.ExactCardCountRow(
                                                         subtopicsCount = topicSubtopicsCount,
                                                         mcqsCount = topicMcqsCount,
-                                                        level = com.example.ui.components.HeaderLevel.TOPIC
+                                                        level = com.example.ui.components.HeaderLevel.TOPIC,
+                                                        customStats = topicDashboardStats
                                                     )
                                                 },
                                                 modifier = Modifier.matchParentSize()
@@ -2215,7 +2301,8 @@ fun HomeUnitPreviewCard(
                                                     com.example.ui.components.ExactCardCountRow(
                                                         subtopicsCount = topicSubtopicsCount,
                                                         mcqsCount = topicMcqsCount,
-                                                        level = com.example.ui.components.HeaderLevel.TOPIC
+                                                        level = com.example.ui.components.HeaderLevel.TOPIC,
+                                                        customStats = topicDashboardStats
                                                     )
                                                 }
                                             }

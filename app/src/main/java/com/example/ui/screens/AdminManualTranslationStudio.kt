@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,9 +37,13 @@ import com.example.data.SampleData
 import com.example.model.LocalizedQuestionContent
 import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.TranslationWorkflowStatus
 import com.example.model.isRtlLanguage
+import com.example.ui.theme.UrduNastaliqFontFamily
+import com.example.ui.theme.applyLanguageTypography
 import com.example.util.EducationalTranslationEngine
 import com.example.util.MultilingualExamManager
+import com.example.util.TenantAuthManager
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -72,7 +77,7 @@ fun AdminManualTranslationStudio(
         SupportedLanguageCatalog.findByCode(motherLangCode)
     }
 
-    var filterStatus by remember { mutableStateOf("ALL") } // "ALL", "PENDING", "VERIFIED"
+    var filterStatus by remember { mutableStateOf("ALL") } // "ALL", "PENDING", "VERIFIED", "REJECTED", "FAILED"
     var searchQuery by remember { mutableStateOf("") }
     var examDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -94,7 +99,9 @@ fun AdminManualTranslationStudio(
             .toSet()
         allQuestions.filter { q ->
             val appLower = q.appId.lowercase(Locale.ROOT)
+            val normLower = TenantAuthManager.normalizeInternalAppId(q.appId).lowercase(Locale.ROOT)
             appLower in validIds ||
+                normLower in validIds ||
                 MultilingualExamManager.resolveUnifiedExamIdForApp(q.appId)
                     .equals(selectedExam.examId, ignoreCase = true)
         }
@@ -111,10 +118,12 @@ fun AdminManualTranslationStudio(
     val filteredQuestions = remember(examQuestions, activeTargetLang, filterStatus, searchQuery) {
         examQuestions.filter { q ->
             val langContent = q.languages[activeTargetLang]
-            val isVerified = langContent != null && langContent.isVerified
+            val workflowStatus = langContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING
             val statusMatches = when (filterStatus) {
-                "PENDING" -> !isVerified
-                "VERIFIED" -> isVerified
+                "PENDING" -> workflowStatus == TranslationWorkflowStatus.PENDING
+                "VERIFIED" -> workflowStatus == TranslationWorkflowStatus.APPROVED
+                "REJECTED" -> workflowStatus == TranslationWorkflowStatus.REJECTED
+                "FAILED" -> workflowStatus == TranslationWorkflowStatus.FAILED
                 else -> true
             }
             val query = searchQuery.trim().lowercase(Locale.ROOT)
@@ -297,7 +306,7 @@ fun AdminManualTranslationStudio(
 
                     // Row 3: Combined Filter Count Pills + Progress + Batch Buttons
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -314,13 +323,25 @@ fun AdminManualTranslationStudio(
                             onClick = { filterStatus = "PENDING" }
                         )
                         StudioStatusFilterChip(
-                            label = "Verified ${summary.verifiedCount}",
+                            label = "Approved ${summary.verifiedCount}",
                             selected = filterStatus == "VERIFIED",
                             activeBg = Color(0xFF059669),
                             onClick = { filterStatus = "VERIFIED" }
                         )
+                        StudioStatusFilterChip(
+                            label = "Rejected ${summary.rejectedCount}",
+                            selected = filterStatus == "REJECTED",
+                            activeBg = Color(0xFFDC2626),
+                            onClick = { filterStatus = "REJECTED" }
+                        )
+                        StudioStatusFilterChip(
+                            label = "Failed ${summary.failedCount}",
+                            selected = filterStatus == "FAILED",
+                            activeBg = Color(0xFF991B1B),
+                            onClick = { filterStatus = "FAILED" }
+                        )
 
-                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         FilledTonalButton(
                             onClick = {
@@ -344,7 +365,7 @@ fun AdminManualTranslationStudio(
                                             if (translatedCount > 0) {
                                                 "Auto-translated $translatedCount MCQs into ${targetLangInfo.nativeLabel}"
                                             } else {
-                                                "All MCQs already have ${targetLangInfo.englishName} text."
+                                                "No untranslated/failed MCQs updated — check Failed tab for diagnostics."
                                             },
                                             Toast.LENGTH_SHORT
                                         ).show()
@@ -371,7 +392,7 @@ fun AdminManualTranslationStudio(
                             )
                         }
 
-                        if (summary.pendingVerificationCount > 0) {
+                        if (summary.pendingVerificationCount > 0 || summary.failedCount > 0 || summary.rejectedCount > 0) {
                             Button(
                                 onClick = { showBatchConfirmDialog = true },
                                 enabled = !isAutoTranslatingBatch,
@@ -443,16 +464,19 @@ fun AdminManualTranslationStudio(
                                 }
                             },
                             onToggleVerify = { q, verified ->
-                                MultilingualExamManager.verifyTranslationForQuestion(
+                                val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
                                     questionId = q.id,
                                     languageCode = activeTargetLang,
                                     verified = verified
                                 )
-                                Toast.makeText(
-                                    context,
-                                    if (verified) "Verified ${q.id} (${targetLangInfo.nativeLabel})" else "Marked ${q.id} as draft",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                val resultEntry = resultQ?.languages?.get(activeTargetLang)
+                                val msg = when {
+                                    verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
+                                        resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
+                                    verified -> "Approved ${q.id} (${targetLangInfo.nativeLabel})"
+                                    else -> "Marked ${q.id} as pending"
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         )
                     }
@@ -485,20 +509,32 @@ fun AdminManualTranslationStudio(
                                         }
                                     },
                                     onClose = null,
+                                    onReject = { langCode, reason ->
+                                        MultilingualExamManager.rejectTranslationForQuestion(
+                                            questionId = activeDesktopQuestion.id,
+                                            languageCode = langCode,
+                                            rejectionReason = reason
+                                        )
+                                        Toast.makeText(context, "Marked translation Rejected.", Toast.LENGTH_SHORT).show()
+                                    },
                                     onSave = { langCode, updatedContent, markVerified, advanceNext ->
-                                        MultilingualExamManager.verifyTranslationForQuestion(
+                                        val resQ = MultilingualExamManager.verifyTranslationForQuestion(
                                             questionId = activeDesktopQuestion.id,
                                             languageCode = langCode,
                                             verified = markVerified,
                                             updatedContent = updatedContent
                                         )
+                                        val resEntry = resQ?.languages?.get(langCode)
+                                        val approvedOk = !markVerified || resEntry?.resolvedStatus() == TranslationWorkflowStatus.APPROVED
                                         val langLabel = SupportedLanguageCatalog.findByCode(langCode).nativeLabel
                                         Toast.makeText(
                                             context,
-                                            if (markVerified) "$langLabel verified & live!" else "Saved $langLabel draft.",
+                                            if (!approvedOk) resEntry?.resolvedErrorMessage.orEmpty().ifBlank { "Validation failed" }
+                                            else if (markVerified) "$langLabel approved & live!"
+                                            else "Saved $langLabel draft.",
                                             Toast.LENGTH_SHORT
                                         ).show()
-                                        if (advanceNext) {
+                                        if (advanceNext && approvedOk) {
                                             filteredQuestions.getOrNull(selectedIndex + 1)?.let {
                                                 selectedQuestionId = it.id
                                             }
@@ -545,26 +581,30 @@ fun AdminManualTranslationStudio(
                                         markVerified = false
                                     )
                                     translatingQuestionId = null
-                                    val ok = !updated.languages[activeTargetLang]?.question.isNullOrBlank()
+                                    val entry = updated.languages[activeTargetLang]
+                                    val ok = entry != null && entry.resolvedStatus() != TranslationWorkflowStatus.FAILED
                                     Toast.makeText(
                                         context,
-                                        if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else "Could not translate.",
+                                        if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else entry?.resolvedErrorMessage ?: "Could not translate.",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
                             }
                         },
                         onToggleVerify = { q, verified ->
-                            MultilingualExamManager.verifyTranslationForQuestion(
+                            val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
                                 questionId = q.id,
                                 languageCode = activeTargetLang,
                                 verified = verified
                             )
-                            Toast.makeText(
-                                context,
-                                if (verified) "${targetLangInfo.nativeLabel} verified & live!" else "Marked as draft",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val resultEntry = resultQ?.languages?.get(activeTargetLang)
+                            val msg = when {
+                                verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
+                                    resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
+                                verified -> "${targetLangInfo.nativeLabel} approved & live!"
+                                else -> "Marked as pending"
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         }
                     )
                 }
@@ -605,27 +645,39 @@ fun AdminManualTranslationStudio(
                             }
                         },
                         onClose = { openMobileEditor = false },
+                        onReject = { langCode, reason ->
+                            MultilingualExamManager.rejectTranslationForQuestion(
+                                questionId = mobileEditingQuestion.id,
+                                languageCode = langCode,
+                                rejectionReason = reason
+                            )
+                            Toast.makeText(context, "Marked translation Rejected.", Toast.LENGTH_SHORT).show()
+                        },
                         onSave = { langCode, updatedContent, markVerified, advanceNext ->
-                            MultilingualExamManager.verifyTranslationForQuestion(
+                            val resQ = MultilingualExamManager.verifyTranslationForQuestion(
                                 questionId = mobileEditingQuestion.id,
                                 languageCode = langCode,
                                 verified = markVerified,
                                 updatedContent = updatedContent
                             )
+                            val resEntry = resQ?.languages?.get(langCode)
+                            val approvedOk = !markVerified || resEntry?.resolvedStatus() == TranslationWorkflowStatus.APPROVED
                             val langLabel = SupportedLanguageCatalog.findByCode(langCode).nativeLabel
                             Toast.makeText(
                                 context,
-                                if (markVerified) "$langLabel verified & live!" else "Saved $langLabel draft.",
+                                if (!approvedOk) resEntry?.resolvedErrorMessage.orEmpty().ifBlank { "Validation failed" }
+                                else if (markVerified) "$langLabel approved & live!"
+                                else "Saved $langLabel draft.",
                                 Toast.LENGTH_SHORT
                             ).show()
-                            if (advanceNext) {
+                            if (advanceNext && approvedOk) {
                                 val nextQ = filteredQuestions.getOrNull(currentIdx + 1)
                                 if (nextQ != null) {
                                     selectedQuestionId = nextQ.id
                                 } else {
                                     openMobileEditor = false
                                 }
-                            } else {
+                            } else if (approvedOk) {
                                 openMobileEditor = false
                             }
                         }
@@ -757,7 +809,8 @@ private fun TranslationQuestionListPane(
         } else {
             items(questions, key = { it.id }) { question ->
                 val targetContent = question.languages[activeTargetLang]
-                val isVerified = targetContent != null && targetContent.isVerified
+                val targetStatus = targetContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING
+                val isVerified = targetStatus == TranslationWorkflowStatus.APPROVED
                 val isSelected = selectedQuestionId == question.id
                 val motherContent = question.languages[motherLangCode]
                 val urduContent = question.languages["ur"]
@@ -771,6 +824,7 @@ private fun TranslationQuestionListPane(
                         color = when {
                             isSelected -> Color(0xFF2563EB)
                             isVerified -> Color(0xFFA7F3D0)
+                            targetStatus == TranslationWorkflowStatus.FAILED || targetStatus == TranslationWorkflowStatus.REJECTED -> Color(0xFFFCA5A5)
                             else -> Color(0xFFFDE68A)
                         }
                     ),
@@ -825,13 +879,15 @@ private fun TranslationQuestionListPane(
                                     StudioLangMiniBadge(
                                         label = motherLangInfo.code.uppercase(Locale.ROOT),
                                         verified = motherContent?.isVerified == true,
-                                        hasDraft = !motherContent?.question.isNullOrBlank()
+                                        hasDraft = !motherContent?.question.isNullOrBlank(),
+                                        status = motherContent?.resolvedStatus()
                                     )
                                 }
                                 StudioLangMiniBadge(
                                     label = "UR",
                                     verified = urduContent?.isVerified == true,
-                                    hasDraft = !urduContent?.question.isNullOrBlank()
+                                    hasDraft = !urduContent?.question.isNullOrBlank(),
+                                    status = urduContent?.resolvedStatus()
                                 )
                             }
                         }
@@ -861,14 +917,23 @@ private fun TranslationQuestionListPane(
                                     text = "${targetLangInfo.nativeLabel}: ${
                                         targetContent?.question?.takeIf { it.isNotBlank() } ?: "No draft yet"
                                     }",
-                                    fontSize = 11.5.sp,
+                                    style = applyLanguageTypography(MaterialTheme.typography.bodySmall, activeTargetLang, preferCompactUi = true),
                                     color = if (targetContent?.question.isNullOrBlank()) Color(0xFF94A3B8) else Color(0xFF0F172A),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    lineHeight = 16.sp,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
+                        }
+
+                        val issueMsg = targetContent?.resolvedErrorMessage?.ifBlank { targetContent.resolvedRejectionReason }.orEmpty()
+                        if ((targetStatus == TranslationWorkflowStatus.FAILED || targetStatus == TranslationWorkflowStatus.REJECTED) && issueMsg.isNotBlank()) {
+                            Text(
+                                text = "${targetStatus.label}: $issueMsg",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFFB91C1C),
+                                fontWeight = FontWeight.Medium
+                            )
                         }
 
                         // Compact Actions Row
@@ -946,10 +1011,13 @@ private fun TranslationQuestionListPane(
 private fun StudioLangMiniBadge(
     label: String,
     verified: Boolean,
-    hasDraft: Boolean
+    hasDraft: Boolean,
+    status: TranslationWorkflowStatus? = null
 ) {
     val (bg, fg) = when {
-        verified -> Color(0xFFDCFCE7) to Color(0xFF166534)
+        status == TranslationWorkflowStatus.FAILED || status == TranslationWorkflowStatus.REJECTED ->
+            Color(0xFFFEE2E2) to Color(0xFF991B1B)
+        verified || status == TranslationWorkflowStatus.APPROVED -> Color(0xFFDCFCE7) to Color(0xFF166534)
         hasDraft -> Color(0xFFFEF3C7) to Color(0xFF92400E)
         else -> Color(0xFFF1F5F9) to Color(0xFF64748B)
     }
@@ -959,6 +1027,8 @@ private fun StudioLangMiniBadge(
     ) {
         Text(
             text = when {
+                status == TranslationWorkflowStatus.FAILED -> "$label !"
+                status == TranslationWorkflowStatus.REJECTED -> "$label ✕"
                 verified -> "$label ✓"
                 hasDraft -> "$label •"
                 else -> label
@@ -986,6 +1056,7 @@ fun UnifiedTranslationWorkspacePane(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onClose: (() -> Unit)?,
+    onReject: ((langCode: String, reason: String) -> Unit)? = null,
     onSave: (langCode: String, updatedContent: LocalizedQuestionContent, markVerified: Boolean, advanceNext: Boolean) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -1006,7 +1077,8 @@ fun UnifiedTranslationWorkspacePane(
                 question = question.questionText,
                 options = question.options,
                 explanation = question.explanation.orEmpty(),
-                isVerified = true
+                isVerified = true,
+                translationStatus = TranslationWorkflowStatus.APPROVED.code
             )
         } else {
             LocalizedQuestionContent()
@@ -1020,10 +1092,16 @@ fun UnifiedTranslationWorkspacePane(
     var draftOptionD by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["D"].orEmpty()) }
     var draftExplanation by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.explanation) }
     var isVerifiedState by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.isVerified) }
+    var statusState by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.resolvedStatus()) }
+    var errorBanner by remember(question.id, activeLangCode) {
+        mutableStateOf(existingForLang.resolvedErrorMessage.ifBlank { existingForLang.resolvedRejectionReason }.takeIf { it.isNotBlank() })
+    }
+    var rejectionReasonInput by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.resolvedRejectionReason) }
     var isAutoTranslating by remember(question.id, activeLangCode) { mutableStateOf(false) }
     var showEnglishRef by remember(question.id) { mutableStateOf(true) }
 
-    fun buildCurrentDraft(verifiedFlag: Boolean): LocalizedQuestionContent {
+    fun buildCurrentDraft(verifiedFlag: Boolean, statusOverride: TranslationWorkflowStatus? = null): LocalizedQuestionContent {
+        val finalStatus = statusOverride ?: if (verifiedFlag) TranslationWorkflowStatus.APPROVED else statusState
         return LocalizedQuestionContent(
             question = draftQuestionText.trim(),
             options = mapOf(
@@ -1034,6 +1112,9 @@ fun UnifiedTranslationWorkspacePane(
             ),
             explanation = draftExplanation.trim(),
             isVerified = verifiedFlag,
+            translationStatus = finalStatus.code,
+            errorMessage = if (finalStatus == TranslationWorkflowStatus.FAILED) errorBanner.orEmpty() else "",
+            rejectionReason = if (finalStatus == TranslationWorkflowStatus.REJECTED) rejectionReasonInput.trim() else "",
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -1083,10 +1164,14 @@ fun UnifiedTranslationWorkspacePane(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Ans: Option ${question.correctOption} • ${if (isVerifiedState) "Verified ✓" else "Draft / Pending"}",
+                                text = "Ans: Option ${question.correctOption} • ${statusState.label}",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isVerifiedState) Color(0xFF059669) else Color(0xFFB45309)
+                                color = when (statusState) {
+                                    TranslationWorkflowStatus.APPROVED -> Color(0xFF059669)
+                                    TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFDC2626)
+                                    TranslationWorkflowStatus.PENDING -> Color(0xFFB45309)
+                                }
                             )
                         }
                     }
@@ -1233,13 +1318,24 @@ fun UnifiedTranslationWorkspacePane(
                                         options = question.options,
                                         explanation = question.explanation.orEmpty()
                                     )
-                                    val draft = EducationalTranslationEngine.generateAutoTranslationAsync(enContent, activeLangCode)
-                                    draftQuestionText = draft.question
-                                    draftOptionA = draft.options["A"].orEmpty()
-                                    draftOptionB = draft.options["B"].orEmpty()
-                                    draftOptionC = draft.options["C"].orEmpty()
-                                    draftOptionD = draft.options["D"].orEmpty()
-                                    draftExplanation = draft.explanation
+                                    val draft = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(
+                                        enContent = enContent,
+                                        targetLanguageCode = activeLangCode,
+                                        markVerified = false
+                                    )
+                                    if (draft.resolvedStatus() == TranslationWorkflowStatus.FAILED) {
+                                        statusState = TranslationWorkflowStatus.FAILED
+                                        errorBanner = draft.resolvedErrorMessage.ifBlank { "Translation failed." }
+                                    } else {
+                                        draftQuestionText = draft.question
+                                        draftOptionA = draft.options["A"].orEmpty()
+                                        draftOptionB = draft.options["B"].orEmpty()
+                                        draftOptionC = draft.options["C"].orEmpty()
+                                        draftOptionD = draft.options["D"].orEmpty()
+                                        draftExplanation = draft.explanation
+                                        statusState = TranslationWorkflowStatus.PENDING
+                                        errorBanner = null
+                                    }
                                     isAutoTranslating = false
                                 }
                             }
@@ -1257,20 +1353,47 @@ fun UnifiedTranslationWorkspacePane(
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isAutoTranslating) "Translating..." else "Auto-Draft", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(if (isAutoTranslating) "Translating..." else "Translate / Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            // RTL-aware Text Inputs (Urdu gets RTL direction automatically)
+            errorBanner?.let { errMsg ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_workspace_error_banner")
+                ) {
+                    Text(
+                        text = errMsg,
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF991B1B),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            // RTL-aware Text Inputs (Urdu gets RTL direction & Nastaliq font automatically)
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isRtlActive) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
+                val fieldStyle = if (isRtlActive) {
+                    applyLanguageTypography(MaterialTheme.typography.bodyMedium, activeLangCode, preferCompactUi = false)
+                } else {
+                    LocalTextStyle.current
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = draftQuestionText,
-                        onValueChange = { draftQuestionText = it },
+                        onValueChange = {
+                            draftQuestionText = it
+                            if (statusState == TranslationWorkflowStatus.FAILED) statusState = TranslationWorkflowStatus.PENDING
+                            errorBanner = null
+                        },
                         label = { Text("Question (${activeLangInfo.nativeLabel})") },
+                        textStyle = fieldStyle,
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1282,6 +1405,7 @@ fun UnifiedTranslationWorkspacePane(
                             value = draftOptionA,
                             onValueChange = { draftOptionA = it },
                             label = { Text("Option A") },
+                            textStyle = fieldStyle,
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1291,6 +1415,7 @@ fun UnifiedTranslationWorkspacePane(
                             value = draftOptionB,
                             onValueChange = { draftOptionB = it },
                             label = { Text("Option B") },
+                            textStyle = fieldStyle,
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1303,6 +1428,7 @@ fun UnifiedTranslationWorkspacePane(
                             value = draftOptionC,
                             onValueChange = { draftOptionC = it },
                             label = { Text("Option C") },
+                            textStyle = fieldStyle,
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1312,6 +1438,7 @@ fun UnifiedTranslationWorkspacePane(
                             value = draftOptionD,
                             onValueChange = { draftOptionD = it },
                             label = { Text("Option D") },
+                            textStyle = fieldStyle,
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -1323,12 +1450,48 @@ fun UnifiedTranslationWorkspacePane(
                         value = draftExplanation,
                         onValueChange = { draftExplanation = it },
                         label = { Text("Explanation (${activeLangInfo.nativeLabel})") },
+                        textStyle = fieldStyle,
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_draft_explanation_input")
                     )
                 }
+            }
+
+            if (isRtlActive && draftQuestionText.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFAF5FF),
+                    border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_workspace_urdu_rtl_preview")
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "اردو پیش نظارہ",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = UrduNastaliqFontFamily,
+                                color = Color(0xFF7C3AED)
+                            )
+                            Text(
+                                text = draftQuestionText,
+                                style = applyLanguageTypography(MaterialTheme.typography.bodyLarge, "ur")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeLangCode != "en") {
+                OutlinedTextField(
+                    value = rejectionReasonInput,
+                    onValueChange = { rejectionReasonInput = it },
+                    label = { Text("Rejection Note (if rejecting)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("admin_workspace_reject_note_input")
+                )
             }
 
             // Verification Checkbox
@@ -1374,31 +1537,68 @@ fun UnifiedTranslationWorkspacePane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedButton(
-                    onClick = { onSave(activeLangCode, buildCurrentDraft(false), false, false) },
+                    onClick = { onSave(activeLangCode, buildCurrentDraft(false, TranslationWorkflowStatus.PENDING), false, false) },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .weight(0.42f)
+                        .weight(0.32f)
                         .testTag("admin_save_draft_unverified_btn")
                 ) {
-                    Text("Save Draft", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Draft", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+                if (activeLangCode != "en" && onReject != null) {
+                    OutlinedButton(
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                        onClick = {
+                            val note = rejectionReasonInput.trim().ifBlank { "Needs translation correction" }
+                            statusState = TranslationWorkflowStatus.REJECTED
+                            isVerifiedState = false
+                            onReject(activeLangCode, note)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(0.28f)
+                            .testTag("admin_reject_translation_btn")
+                    ) {
+                        Text("Reject", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Button(
-                    onClick = { onSave(activeLangCode, buildCurrentDraft(true), true, hasNext) },
+                    onClick = {
+                        val candidate = buildCurrentDraft(true, TranslationWorkflowStatus.APPROVED)
+                        if (activeLangCode != "en") {
+                            val enSource = question.languages["en"] ?: LocalizedQuestionContent(
+                                question = question.questionText,
+                                options = question.options,
+                                explanation = question.explanation.orEmpty()
+                            )
+                            val check = MultilingualExamManager.validateLocalizedQuestionEntry(activeLangCode, candidate, enSource)
+                            if (!check.isValid) {
+                                statusState = TranslationWorkflowStatus.FAILED
+                                errorBanner = check.errorMessage
+                                isVerifiedState = false
+                                return@Button
+                            }
+                        }
+                        errorBanner = null
+                        statusState = TranslationWorkflowStatus.APPROVED
+                        isVerifiedState = true
+                        onSave(activeLangCode, candidate, true, hasNext)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .weight(0.58f)
+                        .weight(0.45f)
                         .testTag("admin_confirm_verify_and_publish_btn")
                 ) {
-                    Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (hasNext) "Save & Verify Next" else "Save & Verify",
-                        fontSize = 12.sp,
+                        text = if (hasNext) "Verify & Next" else "Verify & Save",
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1439,6 +1639,16 @@ fun AdminTranslationReviewDialog(
                 onPrev = {},
                 onNext = {},
                 onClose = onDismiss,
+                onReject = { _, reason ->
+                    onSave(
+                        (question.languages[targetLangCode] ?: LocalizedQuestionContent()).copy(
+                            isVerified = false,
+                            translationStatus = TranslationWorkflowStatus.REJECTED.code,
+                            rejectionReason = reason
+                        ),
+                        false
+                    )
+                },
                 onSave = { _, updatedContent, markVerified, _ ->
                     onSave(updatedContent, markVerified)
                 }

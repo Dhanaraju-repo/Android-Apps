@@ -181,8 +181,8 @@ class PdfArchitectureUpdateTest {
 
     @Test
     fun `SubjectStyledPdfCard and default PdfCardAppearanceConfig match exact Subject Card dimensions`() {
-        assertEquals(150, SubjectCardDesignTokens.IMAGE_HEIGHT_DP)
-        assertEquals(56, SubjectCardDesignTokens.FOOTER_HEIGHT_DP)
+        assertEquals(166, SubjectCardDesignTokens.IMAGE_HEIGHT_DP)
+        assertEquals(40, SubjectCardDesignTokens.FOOTER_HEIGHT_DP)
         assertEquals(206, SubjectCardDesignTokens.TOTAL_HEIGHT_DP)
         assertEquals(18, SubjectCardDesignTokens.CORNER_RADIUS_DP)
         assertEquals(2, SubjectCardDesignTokens.BORDER_WIDTH_DP)

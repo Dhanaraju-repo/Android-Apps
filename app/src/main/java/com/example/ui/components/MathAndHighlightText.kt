@@ -19,12 +19,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.HighlightLocation
 import com.example.model.HighlightRange
 import com.example.model.QuestionHighlightConfig
+import com.example.ui.theme.UrduNaskhFontFamily
+import com.example.ui.theme.UrduNastaliqFontFamily
+import com.example.ui.theme.applyLanguageTypography
 import com.example.util.MathAndHighlightParser
 import com.example.util.MathElement
 
@@ -40,6 +44,8 @@ fun MathAndHighlightText(
     fontStyle: FontStyle = FontStyle.Normal,
     letterSpacing: TextUnit = 0.sp,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    languageCode: String? = null,
+    preferCompactUi: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (text.isBlank()) return
@@ -87,7 +93,9 @@ fun MathAndHighlightText(
                     fontWeight = fontWeight,
                     fontStyle = fontStyle,
                     letterSpacing = letterSpacing,
-                    color = color
+                    color = color,
+                    languageCode = languageCode,
+                    preferCompactUi = preferCompactUi
                 )
             }
         }
@@ -102,19 +110,23 @@ private fun RenderFlowMathRow(
     fontWeight: FontWeight,
     fontStyle: FontStyle = FontStyle.Normal,
     letterSpacing: TextUnit = 0.sp,
-    color: Color
+    color: Color,
+    languageCode: String? = null,
+    preferCompactUi: Boolean = false
 ) {
     val allTextSegments = remember(elements) {
         elements.isNotEmpty() && elements.all { it is MathElement.TextSegment }
     }
+    val isUrduFont = fontFamily == UrduNastaliqFontFamily ||
+        fontFamily == UrduNaskhFontFamily ||
+        languageCode?.trim()?.lowercase()?.let { it == "ur" || it == "urdu" } == true
+    val effectiveLang = if (isUrduFont) "ur" else languageCode
 
     if (allTextSegments) {
         val fullText = remember(elements) {
             elements.joinToString("") { (it as MathElement.TextSegment).text }
         }
-
-        Text(
-            text = fullText,
+        val baseStyle = TextStyle(
             fontSize = fontSize,
             fontFamily = fontFamily,
             fontWeight = fontWeight,
@@ -122,9 +134,17 @@ private fun RenderFlowMathRow(
             color = color,
             lineHeight = (fontSize.value * 1.50f).sp,
             letterSpacing = letterSpacing,
-            style = TextStyle(
-                platformStyle = PlatformTextStyle(includeFontPadding = true)
-            ),
+            platformStyle = PlatformTextStyle(includeFontPadding = true)
+        )
+        val styled = applyLanguageTypography(
+            base = baseStyle,
+            languageCode = effectiveLang,
+            preferCompactUi = preferCompactUi
+        )
+
+        Text(
+            text = fullText,
+            style = styled,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 1.dp)
@@ -144,7 +164,9 @@ private fun RenderFlowMathRow(
                     fontWeight = fontWeight,
                     fontStyle = fontStyle,
                     letterSpacing = letterSpacing,
-                    color = color
+                    color = color,
+                    languageCode = effectiveLang,
+                    preferCompactUi = preferCompactUi
                 )
             }
         }
@@ -182,12 +204,13 @@ private fun RenderMathElement(
     fontWeight: FontWeight,
     fontStyle: FontStyle = FontStyle.Normal,
     letterSpacing: TextUnit = 0.sp,
-    color: Color
+    color: Color,
+    languageCode: String? = null,
+    preferCompactUi: Boolean = false
 ) {
     when (element) {
         is MathElement.TextSegment -> {
-            Text(
-                text = element.text,
+            val baseStyle = TextStyle(
                 fontSize = fontSize,
                 fontFamily = fontFamily,
                 fontWeight = fontWeight,
@@ -195,9 +218,16 @@ private fun RenderMathElement(
                 color = color,
                 lineHeight = (fontSize.value * 1.50f).sp,
                 letterSpacing = letterSpacing,
-                style = TextStyle(
-                    platformStyle = PlatformTextStyle(includeFontPadding = true)
-                ),
+                platformStyle = PlatformTextStyle(includeFontPadding = true)
+            )
+            val styled = applyLanguageTypography(
+                base = baseStyle,
+                languageCode = languageCode,
+                preferCompactUi = preferCompactUi
+            )
+            Text(
+                text = element.text,
+                style = styled,
                 modifier = Modifier.padding(vertical = 1.dp)
             )
         }

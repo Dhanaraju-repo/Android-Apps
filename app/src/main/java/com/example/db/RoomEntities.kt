@@ -104,7 +104,15 @@ data class QuestionEntity(
     val year: String? = null,
     val exam: String? = null,
     val marks: Double = 1.0,
-    val negativeMarks: Double = 0.33
+    val negativeMarks: Double = 0.33,
+    @ColumnInfo(defaultValue = "'{}'")
+    val languages: Map<String, com.example.model.LocalizedQuestionContent> = emptyMap(),
+    @ColumnInfo(defaultValue = "1")
+    val isVerified: Boolean = true,
+    @ColumnInfo(defaultValue = "'published'")
+    val status: String = "published",
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = 0L
 )
 
 @Entity(tableName = "generated_mock_tests")
@@ -266,6 +274,12 @@ data class CurrentAffairsEntity(
     val content: String = "",
     val date: String = "",
     val month: String = "",
+    @ColumnInfo(defaultValue = "'2026'")
+    val year: String = "2026",
+    @ColumnInfo(defaultValue = "''")
+    val summary: String = "",
+    @ColumnInfo(defaultValue = "'[]'")
+    val keyPoints: List<String> = emptyList(),
     val category: String = "AP Current Affairs",
     val sourceUrl: String? = null,
     val imageUrl: String? = null,
@@ -273,6 +287,32 @@ data class CurrentAffairsEntity(
     val publishedDate: String = "",
     val status: String = "PUBLISHED",
     val isSharedMultiApp: Boolean = false,
+    @ColumnInfo(defaultValue = "'INTERNAL'")
+    val articleType: String = "INTERNAL",
+    @ColumnInfo(defaultValue = "''")
+    val externalUrl: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val normalizedExternalUrl: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val sourceWebsiteName: String = "",
+    @ColumnInfo(defaultValue = "'English'")
+    val language: String = "English",
+    @ColumnInfo(defaultValue = "'{}'")
+    val localizedTitles: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{}'")
+    val localizedSummaries: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{}'")
+    val localizedContents: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{}'")
+    val localizedKeyPoints: Map<String, List<String>> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{\"en\":true}'")
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+    @ColumnInfo(defaultValue = "'{}'")
+    val translationStatuses: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{}'")
+    val translationErrors: Map<String, String> = emptyMap(),
+    @ColumnInfo(defaultValue = "'{}'")
+    val translationRejectionNotes: Map<String, String> = emptyMap(),
     val lastUpdated: Long = System.currentTimeMillis()
 )
 
@@ -298,33 +338,55 @@ data class UserRoleEntity(
 )
 
 fun CurrentAffairsEntity.toDomain(): com.example.model.CurrentAffair {
+    val isExternal = articleType.equals("EXTERNAL", ignoreCase = true)
     return com.example.model.CurrentAffair(
         id = id,
         appId = appId,
         mappedAppIds = mappedAppIds,
         month = month.ifBlank { date },
+        year = year.ifBlank { "2026" },
         category = category,
         title = title,
-        content = content.ifBlank { description },
+        content = if (isExternal) "" else content.ifBlank { description },
+        keyPoints = if (isExternal) emptyList() else keyPoints,
         sourceUrl = sourceUrl,
         imageUrl = imageUrl,
         explanation = explanation,
         publishedDate = publishedDate.ifBlank { date },
         status = status,
-        isSharedMultiApp = isSharedMultiApp
+        isSharedMultiApp = isSharedMultiApp,
+        summary = summary,
+        updatedAt = lastUpdated,
+        articleType = articleType.ifBlank { "INTERNAL" },
+        externalUrl = externalUrl,
+        normalizedExternalUrl = normalizedExternalUrl,
+        sourceWebsiteName = sourceWebsiteName,
+        language = language.ifBlank { "English" },
+        localizedTitles = localizedTitles,
+        localizedSummaries = localizedSummaries,
+        localizedContents = localizedContents,
+        localizedKeyPoints = localizedKeyPoints,
+        approvedLanguages = approvedLanguages.ifEmpty { mapOf("en" to true) },
+        translationStatuses = translationStatuses,
+        translationErrors = translationErrors,
+        translationRejectionNotes = translationRejectionNotes
     )
 }
 
 fun com.example.model.CurrentAffair.toEntity(): CurrentAffairsEntity {
+    val isExternal = articleType.equals("EXTERNAL", ignoreCase = true)
     return CurrentAffairsEntity(
         id = id,
         appId = appId,
         mappedAppIds = mappedAppIds,
         title = title,
-        description = content.take(120),
-        content = content,
+        description = (if (isExternal) summary else content).take(120),
+        content = if (isExternal) "" else content,
         date = publishedDate.ifBlank { month },
         month = month,
+        year = year,
+        summary = summary,
+        keyPoints = if (isExternal) emptyList() else keyPoints,
         category = category,
         sourceUrl = sourceUrl,
         imageUrl = imageUrl,
@@ -332,7 +394,20 @@ fun com.example.model.CurrentAffair.toEntity(): CurrentAffairsEntity {
         publishedDate = publishedDate,
         status = status,
         isSharedMultiApp = isSharedMultiApp,
-        lastUpdated = System.currentTimeMillis()
+        articleType = articleType,
+        externalUrl = externalUrl,
+        normalizedExternalUrl = normalizedExternalUrl,
+        sourceWebsiteName = sourceWebsiteName,
+        language = language,
+        localizedTitles = localizedTitles as Map<String, String>? ?: emptyMap(),
+        localizedSummaries = localizedSummaries as Map<String, String>? ?: emptyMap(),
+        localizedContents = localizedContents as Map<String, String>? ?: emptyMap(),
+        localizedKeyPoints = localizedKeyPoints as Map<String, List<String>>? ?: emptyMap(),
+        approvedLanguages = (approvedLanguages as Map<String, Boolean>?) ?: mapOf("en" to true),
+        translationStatuses = translationStatuses as Map<String, String>? ?: emptyMap(),
+        translationErrors = translationErrors as Map<String, String>? ?: emptyMap(),
+        translationRejectionNotes = translationRejectionNotes as Map<String, String>? ?: emptyMap(),
+        lastUpdated = updatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
     )
 }
 

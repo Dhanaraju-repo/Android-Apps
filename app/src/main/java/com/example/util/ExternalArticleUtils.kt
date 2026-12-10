@@ -46,6 +46,7 @@ object ExternalArticleUtils {
         "English",
         "Telugu",
         "Hindi",
+        "Urdu",
         "Kannada",
         "Tamil",
         "Marathi",
@@ -197,22 +198,41 @@ object ExternalArticleUtils {
         existingUpdatedAt: Long = System.currentTimeMillis(),
         localizedTitles: Map<String, String> = emptyMap(),
         localizedSummaries: Map<String, String> = emptyMap(),
-        approvedLanguages: Map<String, Boolean> = mapOf("en" to true)
+        approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+        translationStatuses: Map<String, String> = emptyMap(),
+        translationErrors: Map<String, String> = emptyMap(),
+        translationRejectionNotes: Map<String, String> = emptyMap()
     ): CurrentAffair {
         val cleanUrl = externalUrl.trim()
         val cleanAppId = appId.trim()
         val cleanTitle = title.trim()
         val cleanSummary = summary.trim()
         val normalizedStatus = if (status.trim().equals("DRAFT", ignoreCase = true)) "DRAFT" else "PUBLISHED"
-        val mergedTitles = localizedTitles.toMutableMap().apply {
+        val mergedTitles = localizedTitles.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap().apply {
             if (cleanTitle.isNotBlank()) put("en", cleanTitle)
         }
-        val mergedSummaries = localizedSummaries.toMutableMap().apply {
+        val mergedSummaries = localizedSummaries.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap().apply {
             if (cleanSummary.isNotBlank()) put("en", cleanSummary)
         }
-        val mergedApprovals = approvedLanguages.toMutableMap().apply {
+        val mergedApprovals = approvedLanguages.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v
+        }.toMutableMap().apply {
             if (!containsKey("en")) put("en", true)
         }
+        val mergedStatuses = translationStatuses.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap()
+        val mergedErrors = translationErrors.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap()
+        val mergedRejections = translationRejectionNotes.entries.associate { (k, v) ->
+            com.example.model.normalizeTranslationLanguageCode(k) to v.trim()
+        }.filterValues { it.isNotBlank() }.toMutableMap()
+
         return CurrentAffair(
             id = id,
             appId = cleanAppId,
@@ -242,7 +262,10 @@ object ExternalArticleUtils {
             language = language.trim().ifBlank { "English" },
             localizedTitles = mergedTitles,
             localizedSummaries = mergedSummaries,
-            approvedLanguages = mergedApprovals
+            approvedLanguages = mergedApprovals,
+            translationStatuses = mergedStatuses,
+            translationErrors = mergedErrors,
+            translationRejectionNotes = mergedRejections
         )
     }
 

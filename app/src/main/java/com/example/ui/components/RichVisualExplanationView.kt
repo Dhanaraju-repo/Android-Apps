@@ -34,6 +34,7 @@ fun RichVisualExplanationView(
     fontStyle: FontStyle = FontStyle.Normal,
     letterSpacing: TextUnit = 0.sp,
     textColor: Color = Color(0xFF1E293B),
+    languageCode: String? = null,
     modifier: Modifier = Modifier
 ) {
     val lowerText = remember(explanationText) { explanationText.lowercase() }
@@ -76,6 +77,7 @@ fun RichVisualExplanationView(
             fontStyle = fontStyle,
             letterSpacing = letterSpacing,
             color = textColor,
+            languageCode = languageCode,
             modifier = Modifier.fillMaxWidth()
         )
     }

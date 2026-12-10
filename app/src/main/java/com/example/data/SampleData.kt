@@ -2061,6 +2061,14 @@ object SampleData {
     fun deleteCurrentAffairLocalOnly(id: String) {
         currentAffairsState.removeAll { it.id == id }
         persistCurrentAffairsToDisk()
+        val ctx = appContext
+        if (ctx != null) {
+            sampleDataBackgroundScope.launch {
+                try {
+                    AppDatabase.getDatabase(ctx).currentAffairsDao().deleteById(id)
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     fun upsertMonthlyCurrentAffairsLocalOnly(model: MonthlyCurrentAffairsModel) {
@@ -3719,6 +3727,12 @@ object SampleData {
         val snapshot = try { currentAffairsState.toList() } catch (_: Exception) { return }
         sampleDataBackgroundScope.launch {
             CatalogPersistenceStore.saveCurrentAffairsArticles(ctx, snapshot)
+            try {
+                if (snapshot.isNotEmpty()) {
+                    AppDatabase.getDatabase(ctx).currentAffairsDao()
+                        .insertCurrentAffairs(snapshot.map { it.toEntity() })
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -3758,6 +3772,15 @@ object SampleData {
                 val diskWallpapers = CatalogPersistenceStore.loadAppWallpapers(ctx)
                 val diskMonthlyCa = CatalogPersistenceStore.loadMonthlyCurrentAffairs(ctx)
                 val diskArticles = CatalogPersistenceStore.loadCurrentAffairsArticles(ctx)
+                val roomArticles = try {
+                    db.currentAffairsDao().getAll().firstOrNull().orEmpty().map { it.toDomain() }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val mergedDiskArticles = (diskArticles + roomArticles)
+                    .groupBy { it.id }
+                    .values
+                    .mapNotNull { versions -> versions.maxByOrNull { it.updatedAt } }
                 val diskQuotes = CatalogPersistenceStore.loadLoginQuotations(ctx)
                 val diskBgs = CatalogPersistenceStore.loadLoginBackgrounds(ctx)
 
@@ -3838,9 +3861,9 @@ object SampleData {
                             val ids = monthlyCurrentAffairsState.mapTo(HashSet()) { it.id }
                             monthlyCurrentAffairsState.addAll(diskMonthlyCa.filter { it.id !in ids })
                         }
-                        if (diskArticles.isNotEmpty()) {
+                        if (mergedDiskArticles.isNotEmpty()) {
                             val ids = currentAffairsState.mapTo(HashSet()) { it.id }
-                            currentAffairsState.addAll(diskArticles.filter { it.id !in ids })
+                            currentAffairsState.addAll(mergedDiskArticles.filter { it.id !in ids })
                         }
                         if (diskQuotes.isNotEmpty()) {
                             val ids = loginQuotationsState.mapTo(HashSet()) { it.id }

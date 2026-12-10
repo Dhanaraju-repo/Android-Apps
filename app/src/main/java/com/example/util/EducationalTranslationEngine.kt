@@ -1,21 +1,59 @@
 package com.example.util
 
 import com.example.model.LocalizedQuestionContent
+import com.example.model.TranslationWorkflowStatus
+import com.example.model.normalizeTranslationLanguageCode
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 
+data class TranslationValidationResult(
+    val isValid: Boolean,
+    val errorMessage: String = ""
+)
+
+data class TranslationOutcome(
+    val translatedText: String,
+    val status: TranslationWorkflowStatus,
+    val errorMessage: String = ""
+) {
+    val isSuccess: Boolean
+        get() = status != TranslationWorkflowStatus.FAILED && translatedText.isNotBlank()
+}
+
+data class ArticleTranslationOutcome(
+    val title: String,
+    val summary: String,
+    val content: String,
+    val keyPoints: List<String>,
+    val status: TranslationWorkflowStatus,
+    val errorMessage: String = ""
+) {
+    val isSuccess: Boolean
+        get() = status != TranslationWorkflowStatus.FAILED && title.isNotBlank()
+}
+
 /**
  * High-quality educational translation engine for Indian competitive exams.
- * Supports automatic online translation from English (primary language) into each app's
- * mother tongue (Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi, Bengali, Odia,
- * Gujarati, Assamese, Punjabi, etc.) with an instant offline glossary fallback.
+ * - Supports chunked long-content translation preserving paragraphs, headings, quotes, and bullets.
+ * - Strictly validates Urdu output to guarantee native Arabic/Nastaliq Urdu script and reject
+ *   Hindi (Devanagari), Roman Urdu, empty strings, truncation, or untranslated English.
  */
 object EducationalTranslationEngine {
+
+    // Test hook allowing deterministic verification of chunking, formatting preservation,
+    // failure/retry handling, and script validation without requiring live internet.
+    @Volatile
+    internal var remoteSegmentTranslatorOverride: (suspend (text: String, targetLangCode: String) -> Result<String>)? = null
+
+    private const val MAX_CHUNK_CHARS = 700
+    private val MARKDOWN_LINE_REGEX = Regex("^((?:#{1,6}\\s+|>\\s+|[-*•]\\s+|\\d+[.)]\\s+))(.*)$")
+    private val SENTENCE_SPLIT_REGEX = Regex("(?<=[.!?۔؟])\\s+")
 
     // Common examination question patterns in Telugu
     private val teluguQuestionPhrases = listOf(
@@ -167,6 +205,10 @@ object EducationalTranslationEngine {
         "False" to "غلط",
         "New Delhi" to "نئی دہلی",
         "Hyderabad" to "حیدرآباد",
+        "Mumbai" to "ممبئی",
+        "Chennai" to "چنئی",
+        "Kolkata" to "کولکتہ",
+        "Bengaluru" to "بنگلورو",
         "President" to "صدر",
         "Prime Minister" to "وزیر اعظم",
         "Governor" to "گورنر",
@@ -297,15 +339,115 @@ object EducationalTranslationEngine {
         "panchayat raj" to "پنچایتی راج"
     )
 
+    // =========================================================================
+    // URDU SCRIPT & QUALITY VALIDATION
+    // =========================================================================
+
+    fun isArabicUrduChar(ch: Char): Boolean {
+        val code = ch.code
+        return code in 0x0600..0x06FF ||
+            code in 0x0750..0x077F ||
+            code in 0x08A0..0x08FF ||
+            code in 0xFB50..0xFDFF ||
+            code in 0xFE70..0xFEFF
+    }
+
+    fun isDevanagariChar(ch: Char): Boolean = ch.code in 0x0900..0x097F
+
+    fun containsUrduArabicScript(text: String): Boolean = text.any { isArabicUrduChar(it) }
+
+    fun containsDevanagariHindi(text: String): Boolean = text.any { isDevanagariChar(it) }
+
+    fun validateTranslationOutput(
+        targetLanguageCode: String,
+        translatedText: String,
+        sourceText: String = ""
+    ): TranslationValidationResult {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        val clean = translatedText.trim()
+        val cleanSource = sourceText.trim()
+
+        if (clean.isBlank()) {
+            return TranslationValidationResult(
+                isValid = false,
+                errorMessage = "Translation output is empty."
+            )
+        }
+
+        if (normLang == "en") {
+            return TranslationValidationResult(isValid = true)
+        }
+
+        if (normLang == "ur") {
+            if (containsDevanagariHindi(clean)) {
+                return TranslationValidationResult(
+                    isValid = false,
+                    errorMessage = "Invalid Urdu output: Hindi (Devanagari) characters detected instead of native Urdu script."
+                )
+            }
+            val sourceHasLatinWords = cleanSource.any { it in 'A'..'Z' || it in 'a'..'z' }
+            val urduCharCount = clean.count { isArabicUrduChar(it) }
+            val latinCharCount = clean.count { it in 'A'..'Z' || it in 'a'..'z' }
+
+            if ((cleanSource.isBlank() || sourceHasLatinWords) && urduCharCount == 0) {
+                return TranslationValidationResult(
+                    isValid = false,
+                    errorMessage = "Invalid Urdu output: native Urdu (Arabic/Nastaliq) script is required; Roman Urdu or untranslated English is rejected."
+                )
+            }
+            if (cleanSource.length >= 8 && sourceHasLatinWords && clean.equals(cleanSource, ignoreCase = true)) {
+                return TranslationValidationResult(
+                    isValid = false,
+                    errorMessage = "Invalid Urdu output: returned untranslated English text."
+                )
+            }
+            if (latinCharCount > 0 && (urduCharCount + latinCharCount) >= 10) {
+                val urduRatio = urduCharCount.toFloat() / (urduCharCount + latinCharCount).toFloat()
+                if (urduRatio < 0.35f) {
+                    return TranslationValidationResult(
+                        isValid = false,
+                        errorMessage = "Invalid Urdu output: incomplete translation containing mostly untranslated English or Roman Urdu."
+                    )
+                }
+            }
+            if (cleanSource.length >= 120) {
+                val minExpectedLength = (cleanSource.length * 0.15).toInt().coerceAtLeast(18)
+                if (clean.length < minExpectedLength) {
+                    return TranslationValidationResult(
+                        isValid = false,
+                        errorMessage = "Invalid Urdu output: translation appears truncated or incomplete for long content."
+                    )
+                }
+            }
+            return TranslationValidationResult(isValid = true)
+        }
+
+        // Generic validation for other regional mother tongues
+        if (cleanSource.length >= 16 &&
+            cleanSource.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+            clean.equals(cleanSource, ignoreCase = true)
+        ) {
+            return TranslationValidationResult(
+                isValid = false,
+                errorMessage = "Translation returned untranslated English text."
+            )
+        }
+        return TranslationValidationResult(isValid = true)
+    }
+
+    // =========================================================================
+    // OFFLINE GLOSSARY & PHRASE TRANSLATION HELPERS
+    // =========================================================================
+
     fun translateQuestion(text: String, targetLanguageCode: String): String {
         val clean = text.trim()
         if (clean.isBlank()) return ""
 
-        when (targetLanguageCode.lowercase(Locale.ROOT)) {
+        when (normalizeTranslationLanguageCode(targetLanguageCode)) {
             "te" -> {
                 for ((regex, replacement) in teluguQuestionPhrases) {
                     if (regex.containsMatchIn(clean)) {
-                        return clean.replace(regex, replacement)
+                        return applyVocabulary(clean.replace(regex, replacement), teluguVocab)
                     }
                 }
                 return applyVocabulary(clean, teluguVocab)
@@ -313,7 +455,7 @@ object EducationalTranslationEngine {
             "hi" -> {
                 for ((regex, replacement) in hindiQuestionPhrases) {
                     if (regex.containsMatchIn(clean)) {
-                        return clean.replace(regex, replacement)
+                        return applyVocabulary(clean.replace(regex, replacement), hindiVocab)
                     }
                 }
                 return applyVocabulary(clean, hindiVocab)
@@ -321,7 +463,7 @@ object EducationalTranslationEngine {
             "ur" -> {
                 for ((regex, replacement) in urduQuestionPhrases) {
                     if (regex.containsMatchIn(clean)) {
-                        return clean.replace(regex, replacement)
+                        return applyVocabulary(clean.replace(regex, replacement), urduVocab)
                     }
                 }
                 return applyVocabulary(clean, urduVocab)
@@ -333,7 +475,7 @@ object EducationalTranslationEngine {
     fun translateOption(optionText: String, targetLanguageCode: String): String {
         val clean = optionText.trim()
         if (clean.isBlank()) return ""
-        val lang = targetLanguageCode.lowercase(Locale.ROOT)
+        val lang = normalizeTranslationLanguageCode(targetLanguageCode)
 
         val glossary = when (lang) {
             "te" -> teluguOptionGlossary
@@ -360,7 +502,7 @@ object EducationalTranslationEngine {
     fun translateExplanation(explanationText: String, targetLanguageCode: String): String {
         val clean = explanationText.trim()
         if (clean.isBlank()) return ""
-        val lang = targetLanguageCode.lowercase(Locale.ROOT)
+        val lang = normalizeTranslationLanguageCode(targetLanguageCode)
 
         val vocab = when (lang) {
             "te" -> teluguVocab
@@ -392,12 +534,13 @@ object EducationalTranslationEngine {
 
     /**
      * Synchronous offline draft generator using educational phrase templates & subject glossary.
+     * For Urdu, incomplete/untranslated outputs are NOT treated as valid completed Urdu.
      */
     fun generateDraftContent(
         enContent: LocalizedQuestionContent,
         targetLanguageCode: String
     ): LocalizedQuestionContent {
-        val targetLang = targetLanguageCode.trim().lowercase(Locale.ROOT)
+        val targetLang = normalizeTranslationLanguageCode(targetLanguageCode)
         if (targetLang == "en" || targetLang.isBlank()) return enContent
 
         val translatedQuestion = translateQuestion(enContent.question, targetLang)
@@ -406,116 +549,455 @@ object EducationalTranslationEngine {
         }
         val translatedExplanation = translateExplanation(enContent.explanation, targetLang)
 
+        if (targetLang == "ur") {
+            val qValidation = validateTranslationOutput("ur", translatedQuestion, enContent.question)
+            if (!qValidation.isValid) {
+                return LocalizedQuestionContent(
+                    question = "",
+                    options = emptyMap(),
+                    explanation = "",
+                    isVerified = false,
+                    translationStatus = TranslationWorkflowStatus.FAILED.code,
+                    errorMessage = "Online Urdu translation required (${qValidation.errorMessage})",
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+            val cleanOptions = translatedOptions.mapValues { (key, value) ->
+                val src = enContent.options[key].orEmpty()
+                if (validateTranslationOutput("ur", value, src).isValid) value else ""
+            }
+            val cleanExplanation = if (enContent.explanation.isBlank() ||
+                validateTranslationOutput("ur", translatedExplanation, enContent.explanation).isValid
+            ) {
+                translatedExplanation
+            } else {
+                ""
+            }
+            return LocalizedQuestionContent(
+                question = translatedQuestion,
+                options = cleanOptions,
+                explanation = cleanExplanation,
+                isVerified = false,
+                translationStatus = TranslationWorkflowStatus.PENDING.code,
+                errorMessage = "",
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+
         return LocalizedQuestionContent(
             question = translatedQuestion.ifBlank { enContent.question },
             options = if (translatedOptions.isNotEmpty()) translatedOptions else enContent.options,
             explanation = translatedExplanation.ifBlank { enContent.explanation },
             isVerified = false,
+            translationStatus = TranslationWorkflowStatus.PENDING.code,
             updatedAt = System.currentTimeMillis()
         )
     }
 
+    // =========================================================================
+    // CHUNKED LONG-CONTENT TRANSLATION WITH FORMATTING PRESERVATION & RETRIES
+    // =========================================================================
+
+    private fun splitSegmentToSafeChunks(segment: String, maxChunkChars: Int = MAX_CHUNK_CHARS): List<String> {
+        val clean = segment.trim()
+        if (clean.isBlank()) return emptyList()
+        if (clean.length <= maxChunkChars) return listOf(clean)
+
+        val chunks = mutableListOf<String>()
+        val sentences = clean.split(SENTENCE_SPLIT_REGEX)
+        val current = StringBuilder()
+
+        fun flushCurrent() {
+            if (current.isNotEmpty()) {
+                chunks.add(current.toString().trim())
+                current.clear()
+            }
+        }
+
+        for (sentence in sentences) {
+            val piece = sentence.trim()
+            if (piece.isBlank()) continue
+            if (piece.length > maxChunkChars) {
+                flushCurrent()
+                // Split extra-long single sentence cleanly by words without truncating
+                val words = piece.split(Regex("\\s+"))
+                val wordBuf = StringBuilder()
+                for (w in words) {
+                    if (wordBuf.isNotEmpty() && wordBuf.length + 1 + w.length > maxChunkChars) {
+                        chunks.add(wordBuf.toString().trim())
+                        wordBuf.clear()
+                    }
+                    if (wordBuf.isNotEmpty()) wordBuf.append(' ')
+                    wordBuf.append(w)
+                }
+                if (wordBuf.isNotEmpty()) {
+                    chunks.add(wordBuf.toString().trim())
+                }
+            } else {
+                if (current.isNotEmpty() && current.length + 1 + piece.length > maxChunkChars) {
+                    flushCurrent()
+                }
+                if (current.isNotEmpty()) current.append(' ')
+                current.append(piece)
+            }
+        }
+        flushCurrent()
+        return chunks
+    }
+
+    private suspend fun translateSingleSegmentRemote(
+        segment: String,
+        apiLangCode: String,
+        maxRetries: Int = 2
+    ): Result<String> {
+        val clean = segment.trim()
+        if (clean.isBlank()) return Result.success("")
+        var lastError: Throwable? = null
+
+        for (attempt in 0..maxRetries) {
+            val attemptResult = runCatching {
+                val override = remoteSegmentTranslatorOverride
+                if (override != null) {
+                    override(clean, apiLangCode).getOrThrow()
+                } else {
+                    performGoogleTranslateHttpRequest(clean, apiLangCode)
+                }
+            }
+            if (attemptResult.isSuccess) {
+                val parsed = attemptResult.getOrNull().orEmpty().trim()
+                if (parsed.isNotBlank()) {
+                    return Result.success(parsed)
+                }
+                lastError = IllegalStateException("Translation service returned empty output.")
+            } else {
+                lastError = attemptResult.exceptionOrNull()
+            }
+            if (attempt < maxRetries) {
+                delay(250L * (attempt + 1))
+            }
+        }
+        return Result.failure(lastError ?: IllegalStateException("Translation request failed."))
+    }
+
+    private fun performGoogleTranslateHttpRequest(cleanText: String, apiLangCode: String): String {
+        val encoded = URLEncoder.encode(cleanText, "UTF-8")
+        val endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$apiLangCode&dt=t&q=$encoded"
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 7000
+            readTimeout = 9000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
+            setRequestProperty("Accept-Charset", "UTF-8")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException("Translation HTTP $code")
+            }
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val parsed = parseGoogleTranslateResponse(body)
+            if (parsed.isBlank()) {
+                throw IllegalStateException("Empty response parsed from translation service.")
+            }
+            parsed
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /**
-     * Translates arbitrary English text to any supported Indian mother tongue via Google Translate
-     * HTTPS endpoint on Dispatchers.IO, automatically falling back to the local educational glossary
-     * if the device is offline or the remote service is unavailable.
+     * Translates arbitrary English text (including long multi-paragraph articles with headings,
+     * blockquotes, and bullet lists) into [targetLanguageCode], validating output before success.
+     */
+    suspend fun translateTextCheckedAsync(
+        text: String,
+        targetLanguageCode: String,
+        maxRetries: Int = 2
+    ): TranslationOutcome = withContext(Dispatchers.IO) {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        val trimmed = text.trim()
+        if (trimmed.isBlank()) {
+            return@withContext TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+        }
+        if (normLang == "en") {
+            return@withContext TranslationOutcome(trimmed, TranslationWorkflowStatus.APPROVED, "")
+        }
+
+        val apiLang = normalizeTranslateApiCode(normLang)
+        val lines = text.replace("\r\n", "\n").split("\n")
+        val translatedLines = ArrayList<String>(lines.size)
+
+        for (rawLine in lines) {
+            val lineTrimmed = rawLine.trim()
+            if (lineTrimmed.isBlank()) {
+                translatedLines.add("")
+                continue
+            }
+            val markerMatch = MARKDOWN_LINE_REGEX.matchEntire(rawLine.trimStart())
+            val prefix = markerMatch?.groupValues?.getOrNull(1).orEmpty()
+            val bodyText = (markerMatch?.groupValues?.getOrNull(2) ?: lineTrimmed).trim()
+
+            if (bodyText.isBlank()) {
+                translatedLines.add(rawLine)
+                continue
+            }
+
+            val chunks = splitSegmentToSafeChunks(bodyText, MAX_CHUNK_CHARS)
+            val translatedParts = ArrayList<String>(chunks.size)
+            for (chunk in chunks) {
+                val res = translateSingleSegmentRemote(chunk, apiLang, maxRetries = maxRetries)
+                if (res.isFailure) {
+                    val err = res.exceptionOrNull()?.message ?: "Translation network failure."
+                    return@withContext TranslationOutcome(
+                        translatedText = "",
+                        status = TranslationWorkflowStatus.FAILED,
+                        errorMessage = err
+                    )
+                }
+                translatedParts.add(res.getOrThrow())
+            }
+            val joinedBody = translatedParts.joinToString(" ").trim()
+            translatedLines.add(
+                if (prefix.isNotBlank()) "$prefix$joinedBody" else joinedBody
+            )
+        }
+
+        val assembled = translatedLines.joinToString("\n").trim()
+        val validation = validateTranslationOutput(normLang, assembled, trimmed)
+        if (!validation.isValid) {
+            return@withContext TranslationOutcome(
+                translatedText = "",
+                status = TranslationWorkflowStatus.FAILED,
+                errorMessage = validation.errorMessage
+            )
+        }
+
+        TranslationOutcome(
+            translatedText = assembled,
+            status = TranslationWorkflowStatus.PENDING,
+            errorMessage = ""
+        )
+    }
+
+    /**
+     * Backward-compatible async translator returning translated text or `""` when translation fails validation.
+     * Never returns raw untranslated English or Hindi text when translating into Urdu.
      */
     suspend fun translateTextAsync(
         text: String,
         targetLanguageCode: String,
-        fallbackTranslator: (String) -> String = { translateQuestion(it, targetLanguageCode) }
+        fallbackTranslator: ((String) -> String)? = null
     ): String = withContext(Dispatchers.IO) {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
         val clean = text.trim()
-        val lang = normalizeTranslateApiCode(targetLanguageCode)
-        if (clean.isBlank() || lang == "en") return@withContext clean
+        if (clean.isBlank() || normLang == "en") return@withContext clean
 
-        val remote = runCatching {
-            val encoded = URLEncoder.encode(clean, "UTF-8")
-            val endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=$lang&dt=t&q=$encoded"
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 6000
-                setRequestProperty("User-Agent", "Mozilla/5.0")
-            }
-            try {
-                if (conn.responseCode !in 200..299) {
-                    throw IllegalStateException("HTTP ${conn.responseCode}")
-                }
-                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                parseGoogleTranslateResponse(body)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
-
-        if (!remote.isNullOrBlank()) {
-            remote.trim()
-        } else {
-            fallbackTranslator(clean).ifBlank { clean }
+        val outcome = translateTextCheckedAsync(clean, normLang)
+        if (outcome.isSuccess) {
+            return@withContext outcome.translatedText
         }
+
+        if (fallbackTranslator != null) {
+            val fallbackCandidate = fallbackTranslator(clean).trim()
+            if (validateTranslationOutput(normLang, fallbackCandidate, clean).isValid) {
+                return@withContext fallbackCandidate
+            }
+        }
+        ""
+    }
+
+    /**
+     * Translates an entire article (Title, optional Summary, optional Content, optional KeyPoints)
+     * into [targetLanguageCode], preserving long paragraphs and markdown headings.
+     */
+    suspend fun translateArticleIntoLanguageAsync(
+        title: String,
+        summary: String,
+        content: String,
+        keyPoints: List<String> = emptyList(),
+        targetLanguageCode: String
+    ): ArticleTranslationOutcome = withContext(Dispatchers.IO) {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en") {
+            return@withContext ArticleTranslationOutcome(
+                title = title.trim(),
+                summary = summary.trim(),
+                content = content.trim(),
+                keyPoints = keyPoints,
+                status = TranslationWorkflowStatus.APPROVED
+            )
+        }
+
+        val titleRes = if (title.isNotBlank()) {
+            translateTextCheckedAsync(title, normLang)
+        } else {
+            TranslationOutcome("", TranslationWorkflowStatus.FAILED, "Source English title is blank.")
+        }
+        if (!titleRes.isSuccess) {
+            return@withContext ArticleTranslationOutcome(
+                title = "",
+                summary = "",
+                content = "",
+                keyPoints = emptyList(),
+                status = TranslationWorkflowStatus.FAILED,
+                errorMessage = titleRes.errorMessage.ifBlank { "Title translation failed." }
+            )
+        }
+
+        val summaryRes = if (summary.isNotBlank()) {
+            translateTextCheckedAsync(summary, normLang)
+        } else {
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+        }
+        if (summary.isNotBlank() && !summaryRes.isSuccess) {
+            return@withContext ArticleTranslationOutcome(
+                title = titleRes.translatedText,
+                summary = "",
+                content = "",
+                keyPoints = emptyList(),
+                status = TranslationWorkflowStatus.FAILED,
+                errorMessage = "Summary translation failed: ${summaryRes.errorMessage}"
+            )
+        }
+
+        val contentRes = if (content.isNotBlank()) {
+            translateTextCheckedAsync(content, normLang)
+        } else {
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+        }
+        if (content.isNotBlank() && !contentRes.isSuccess) {
+            return@withContext ArticleTranslationOutcome(
+                title = titleRes.translatedText,
+                summary = summaryRes.translatedText,
+                content = "",
+                keyPoints = emptyList(),
+                status = TranslationWorkflowStatus.FAILED,
+                errorMessage = "Body translation failed: ${contentRes.errorMessage}"
+            )
+        }
+
+        val translatedPoints = mutableListOf<String>()
+        for (kp in keyPoints) {
+            if (kp.isBlank()) continue
+            val kpRes = translateTextCheckedAsync(kp, normLang)
+            if (!kpRes.isSuccess) {
+                return@withContext ArticleTranslationOutcome(
+                    title = titleRes.translatedText,
+                    summary = summaryRes.translatedText,
+                    content = contentRes.translatedText,
+                    keyPoints = emptyList(),
+                    status = TranslationWorkflowStatus.FAILED,
+                    errorMessage = "Key point translation failed: ${kpRes.errorMessage}"
+                )
+            }
+            translatedPoints.add(kpRes.translatedText)
+        }
+
+        ArticleTranslationOutcome(
+            title = titleRes.translatedText,
+            summary = summaryRes.translatedText,
+            content = contentRes.translatedText,
+            keyPoints = translatedPoints,
+            status = TranslationWorkflowStatus.PENDING,
+            errorMessage = ""
+        )
     }
 
     /**
      * Full automatic translation of an English MCQ (question, options A-D, explanation)
-     * into the app's secondary mother tongue.
+     * returning a validated [LocalizedQuestionContent] with explicit `PENDING` or `FAILED` status.
      */
-    suspend fun generateAutoTranslationAsync(
+    suspend fun generateAutoTranslationCheckedAsync(
         enContent: LocalizedQuestionContent,
         targetLanguageCode: String,
         markVerified: Boolean = false
     ): LocalizedQuestionContent = withContext(Dispatchers.IO) {
-        val targetLang = targetLanguageCode.trim().lowercase(Locale.ROOT)
+        val targetLang = normalizeTranslationLanguageCode(targetLanguageCode)
         if (targetLang == "en" || targetLang.isBlank()) {
-            return@withContext enContent.copy(updatedAt = System.currentTimeMillis())
+            return@withContext enContent.copy(
+                translationStatus = TranslationWorkflowStatus.APPROVED.code,
+                errorMessage = "",
+                updatedAt = System.currentTimeMillis()
+            )
         }
 
-        val translatedQuestion = translateTextAsync(
-            text = enContent.question,
-            targetLanguageCode = targetLang,
-            fallbackTranslator = { translateQuestion(it, targetLang) }
-        )
+        val qOutcome = translateTextCheckedAsync(enContent.question, targetLang)
+        if (!qOutcome.isSuccess) {
+            return@withContext LocalizedQuestionContent(
+                question = "",
+                options = emptyMap(),
+                explanation = "",
+                isVerified = false,
+                translationStatus = TranslationWorkflowStatus.FAILED.code,
+                errorMessage = qOutcome.errorMessage.ifBlank { "Question translation failed." },
+                updatedAt = System.currentTimeMillis()
+            )
+        }
 
         val translatedOptions = linkedMapOf<String, String>()
-        listOf("A", "B", "C", "D").forEach { key ->
+        val orderedKeys = (listOf("A", "B", "C", "D") + enContent.options.keys).distinct()
+        for (key in orderedKeys) {
             val raw = enContent.options[key].orEmpty()
             if (raw.isNotBlank()) {
-                translatedOptions[key] = translateTextAsync(
-                    text = raw,
-                    targetLanguageCode = targetLang,
-                    fallbackTranslator = { translateOption(it, targetLang) }
-                )
-            }
-        }
-        // Preserve any non-standard keys if present
-        enContent.options.forEach { (k, v) ->
-            if (!translatedOptions.containsKey(k) && v.isNotBlank()) {
-                translatedOptions[k] = translateTextAsync(
-                    text = v,
-                    targetLanguageCode = targetLang,
-                    fallbackTranslator = { translateOption(it, targetLang) }
-                )
+                val optOutcome = translateTextCheckedAsync(raw, targetLang)
+                if (!optOutcome.isSuccess) {
+                    return@withContext LocalizedQuestionContent(
+                        question = qOutcome.translatedText,
+                        options = translatedOptions,
+                        explanation = "",
+                        isVerified = false,
+                        translationStatus = TranslationWorkflowStatus.FAILED.code,
+                        errorMessage = "Option $key translation failed: ${optOutcome.errorMessage}",
+                        updatedAt = System.currentTimeMillis()
+                    )
+                }
+                translatedOptions[key] = optOutcome.translatedText
             }
         }
 
         val translatedExplanation = if (enContent.explanation.isNotBlank()) {
-            translateTextAsync(
-                text = enContent.explanation,
-                targetLanguageCode = targetLang,
-                fallbackTranslator = { translateExplanation(it, targetLang) }
-            )
+            val expOutcome = translateTextCheckedAsync(enContent.explanation, targetLang)
+            if (!expOutcome.isSuccess) {
+                return@withContext LocalizedQuestionContent(
+                    question = qOutcome.translatedText,
+                    options = translatedOptions,
+                    explanation = "",
+                    isVerified = false,
+                    translationStatus = TranslationWorkflowStatus.FAILED.code,
+                    errorMessage = "Explanation translation failed: ${expOutcome.errorMessage}",
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+            expOutcome.translatedText
         } else {
             ""
         }
 
+        val effectiveVerified = markVerified &&
+            qOutcome.translatedText.isNotBlank() &&
+            translatedOptions.isNotEmpty()
         LocalizedQuestionContent(
-            question = translatedQuestion.ifBlank { enContent.question },
-            options = if (translatedOptions.isNotEmpty()) translatedOptions else enContent.options,
-            explanation = translatedExplanation.ifBlank { enContent.explanation },
-            isVerified = markVerified,
+            question = qOutcome.translatedText,
+            options = translatedOptions,
+            explanation = translatedExplanation,
+            isVerified = effectiveVerified,
+            translationStatus = if (effectiveVerified) {
+                TranslationWorkflowStatus.APPROVED.code
+            } else {
+                TranslationWorkflowStatus.PENDING.code
+            },
+            errorMessage = "",
+            rejectionReason = "",
             updatedAt = System.currentTimeMillis()
         )
     }
+
+    suspend fun generateAutoTranslationAsync(
+        enContent: LocalizedQuestionContent,
+        targetLanguageCode: String,
+        markVerified: Boolean = false
+    ): LocalizedQuestionContent =
+        generateAutoTranslationCheckedAsync(enContent, targetLanguageCode, markVerified)
 
     internal fun parseGoogleTranslateResponse(rawJson: String): String {
         val root = JsonParser.parseString(rawJson)
@@ -534,10 +1016,11 @@ object EducationalTranslationEngine {
     }
 
     private fun normalizeTranslateApiCode(code: String): String {
-        return when (val normalized = code.trim().lowercase(Locale.ROOT)) {
+        return when (val normalized = normalizeTranslationLanguageCode(code)) {
             "mni" -> "mni-Mtei"
             "" -> "en"
             else -> normalized
         }
     }
 }
+

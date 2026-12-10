@@ -108,4 +108,26 @@ class Converters {
         val type = object : TypeToken<List<com.example.model.UnitModel>>() {}.type
         return gson.fromJson(value, type) ?: emptyList()
     }
+
+    @TypeConverter
+    fun fromLocalizedQuestionMap(value: Map<String, com.example.model.LocalizedQuestionContent>): String {
+        return gson.toJson(value)
+    }
+
+    @TypeConverter
+    fun toLocalizedQuestionMap(value: String): Map<String, com.example.model.LocalizedQuestionContent> {
+        val type = object : TypeToken<Map<String, com.example.model.LocalizedQuestionContent>>() {}.type
+        return gson.fromJson(value, type) ?: emptyMap()
+    }
+
+    @TypeConverter
+    fun fromBooleanMap(value: Map<String, Boolean>): String {
+        return gson.toJson(value)
+    }
+
+    @TypeConverter
+    fun toBooleanMap(value: String): Map<String, Boolean> {
+        val type = object : TypeToken<Map<String, Boolean>>() {}.type
+        return gson.fromJson(value, type) ?: emptyMap()
+    }
 }

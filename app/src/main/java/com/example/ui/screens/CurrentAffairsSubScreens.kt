@@ -56,6 +56,7 @@ import com.example.model.parseHexColor
 import com.example.ui.components.AppFhdImage
 import com.example.ui.components.InstantLanguageSwitcher
 import com.example.ui.components.LightStatusBarIcons
+import com.example.ui.theme.applyLanguageTypography
 import com.example.util.CurrentAffairsDepartmentEngine
 import com.example.util.MultilingualExamManager
 import com.example.util.PdfUploadMetricsCalculator
@@ -1021,17 +1022,25 @@ fun CurrentAffairsArticleDetailScreen(
 
     val context = LocalContext.current
     val activeAppId by SampleData.currentActiveAppId
+    val visibilityConfig by MultilingualExamManager.visibilityConfig.collectAsState()
     var isBookmarked by remember(article.id) { mutableStateOf(false) }
 
-    val readerLanguages = remember(activeAppId) {
-        MultilingualExamManager.getReaderLanguagesForExam(activeAppId)
+    val readerLanguages = remember(activeAppId, visibilityConfig) {
+        MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = true)
     }
     var selectedLangCode by remember(article.id) { mutableStateOf("en") }
-    val effectiveLangCode = remember(article, selectedLangCode) {
-        article.resolveStudentLanguageCode(selectedLangCode)
+    LaunchedEffect(readerLanguages) {
+        if (readerLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
+            selectedLangCode = "en"
+        }
     }
-    val isPendingApproval = remember(selectedLangCode, effectiveLangCode) {
-        selectedLangCode != "en" && !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
+    val effectiveLangCode = remember(article, selectedLangCode, activeAppId, visibilityConfig) {
+        article.resolveStudentLanguageCode(selectedLangCode, appIdOverride = activeAppId)
+    }
+    val isPendingApproval = remember(selectedLangCode, effectiveLangCode, activeAppId, visibilityConfig) {
+        selectedLangCode != "en" &&
+            MultilingualExamManager.isLanguageVisibleForStudent(activeAppId, selectedLangCode) &&
+            !effectiveLangCode.equals(selectedLangCode, ignoreCase = true)
     }
     val displayTitle = remember(article, effectiveLangCode) {
         article.resolveLocalizedTitle(effectiveLangCode)
@@ -1210,14 +1219,28 @@ fun CurrentAffairsArticleDetailScreen(
             CompositionLocalProvider(
                 LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                        .align(Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     Text(
                         text = displayTitle,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CaPalette.InkPrimary,
-                        lineHeight = 28.sp,
-                        textAlign = TextAlign.Start
+                        style = applyLanguageTypography(
+                            base = LocalTextStyle.current.copy(
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CaPalette.InkPrimary,
+                                lineHeight = 28.sp,
+                                textAlign = TextAlign.Start
+                            ),
+                            languageCode = effectiveLangCode
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ca_article_detail_title")
                     )
 
                     Text(
@@ -1249,10 +1272,16 @@ fun CurrentAffairsArticleDetailScreen(
                                 )
                                 Text(
                                     text = displaySummary,
-                                    fontSize = 13.5.sp,
-                                    color = CaPalette.InkPrimary,
-                                    lineHeight = 20.sp,
-                                    textAlign = TextAlign.Start
+                                    style = applyLanguageTypography(
+                                        base = LocalTextStyle.current.copy(
+                                            fontSize = 14.sp,
+                                            color = CaPalette.InkPrimary,
+                                            lineHeight = 21.sp,
+                                            textAlign = TextAlign.Start
+                                        ),
+                                        languageCode = effectiveLangCode
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -1265,7 +1294,11 @@ fun CurrentAffairsArticleDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Box(modifier = Modifier.padding(16.dp)) {
-                            RichFormattedText(rawText = displayContent, baseColor = CaPalette.InkPrimary)
+                            RichFormattedText(
+                                rawText = displayContent,
+                                baseColor = CaPalette.InkPrimary,
+                                languageCode = effectiveLangCode
+                            )
                         }
                     }
 
@@ -1302,10 +1335,16 @@ fun CurrentAffairsArticleDetailScreen(
                                         )
                                         Text(
                                             text = point,
-                                            fontSize = 13.5.sp,
-                                            color = CaPalette.InkPrimary,
-                                            lineHeight = 20.sp,
-                                            textAlign = TextAlign.Start
+                                            style = applyLanguageTypography(
+                                                base = LocalTextStyle.current.copy(
+                                                    fontSize = 14.sp,
+                                                    color = CaPalette.InkPrimary,
+                                                    lineHeight = 21.sp,
+                                                    textAlign = TextAlign.Start
+                                                ),
+                                                languageCode = effectiveLangCode
+                                            ),
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
@@ -2153,69 +2192,102 @@ fun CurrentAffairsQuickStudyScreen(
 @Composable
 fun RichFormattedText(
     rawText: String,
-    baseColor: Color = CaPalette.InkPrimary
+    baseColor: Color = CaPalette.InkPrimary,
+    languageCode: String = "en"
 ) {
     val lines = remember(rawText) { rawText.lines() }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        lines.forEach { rawLine ->
-            val trimmed = rawLine.trim()
-            when {
-                trimmed.isEmpty() -> Spacer(modifier = Modifier.height(2.dp))
-                trimmed.startsWith("## ") -> {
-                    Text(
-                        text = trimmed.removePrefix("## ").trim(),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CaPalette.EmeraldDeep,
-                        lineHeight = 22.sp
-                    )
-                }
-                trimmed.startsWith("> ") -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CaPalette.WarmSurface)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
+    val isRtl = com.example.model.isRtlLanguage(languageCode)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            lines.forEach { rawLine ->
+                val trimmed = rawLine.trim()
+                when {
+                    trimmed.isEmpty() -> Spacer(modifier = Modifier.height(2.dp))
+                    trimmed.startsWith("## ") -> {
+                        Text(
+                            text = trimmed.removePrefix("## ").trim(),
+                            style = applyLanguageTypography(
+                                base = LocalTextStyle.current.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = CaPalette.EmeraldDeep,
+                                    lineHeight = 22.sp
+                                ),
+                                languageCode = languageCode
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    trimmed.startsWith("> ") -> {
+                        Row(
                             modifier = Modifier
-                                .width(3.dp)
-                                .height(20.dp)
-                                .background(CaPalette.ChampagneGold)
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CaPalette.WarmSurface)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(20.dp)
+                                    .background(CaPalette.ChampagneGold)
+                            )
+                            Text(
+                                text = trimmed.removePrefix("> ").trim(),
+                                style = applyLanguageTypography(
+                                    base = LocalTextStyle.current.copy(
+                                        fontSize = 13.5.sp,
+                                        fontStyle = FontStyle.Italic,
+                                        color = CaPalette.InkSecondary,
+                                        lineHeight = 20.sp
+                                    ),
+                                    languageCode = languageCode
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    trimmed.startsWith("• ") || trimmed.startsWith("- ") -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text("•", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CaPalette.Emerald)
+                            Text(
+                                text = parseInlineBold(trimmed.drop(2).trim()),
+                                style = applyLanguageTypography(
+                                    base = LocalTextStyle.current.copy(
+                                        fontSize = 14.sp,
+                                        color = baseColor,
+                                        lineHeight = 21.sp
+                                    ),
+                                    languageCode = languageCode
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    else -> {
                         Text(
-                            text = trimmed.removePrefix("> ").trim(),
-                            fontSize = 13.5.sp,
-                            fontStyle = FontStyle.Italic,
-                            color = CaPalette.InkSecondary,
-                            lineHeight = 20.sp
+                            text = parseInlineBold(rawLine),
+                            style = applyLanguageTypography(
+                                base = LocalTextStyle.current.copy(
+                                    fontSize = 14.sp,
+                                    color = baseColor,
+                                    lineHeight = 22.sp
+                                ),
+                                languageCode = languageCode
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-                trimmed.startsWith("• ") || trimmed.startsWith("- ") -> {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Text("•", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CaPalette.Emerald)
-                        Text(
-                            text = parseInlineBold(trimmed.drop(2).trim()),
-                            fontSize = 14.sp,
-                            color = baseColor,
-                            lineHeight = 21.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                else -> {
-                    Text(
-                        text = parseInlineBold(rawLine),
-                        fontSize = 14.sp,
-                        color = baseColor,
-                        lineHeight = 22.sp
-                    )
                 }
             }
         }

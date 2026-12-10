@@ -11,12 +11,14 @@ import org.junit.Test
 class TypographyStudioManagerTest {
 
     @Test
-    fun availableFonts_containsExactly14UniqueIntegratedFonts() {
+    fun availableFonts_containsAllIntegratedFontsIncludingUrdu() {
         val fonts = TypographyStudioManager.availableFonts
-        assertEquals("Font Studio must expose strictly the 14 integrated bundled fonts", 14, fonts.size)
-        assertEquals("All 14 font IDs must be unique", 14, fonts.map { it.id }.toSet().size)
-        assertEquals("All 14 font display names must be unique", 14, fonts.map { it.displayName }.toSet().size)
+        assertEquals("Font Studio must expose strictly the 16 integrated bundled fonts", 16, fonts.size)
+        assertEquals("All 16 font IDs must be unique", 16, fonts.map { it.id }.toSet().size)
+        assertEquals("All 16 font display names must be unique", 16, fonts.map { it.displayName }.toSet().size)
         assertTrue("Every integrated font must map to a bundled font resource", fonts.all { it.resId != null })
+        assertTrue(fonts.any { it.id == "noto_nastaliq_urdu" && it.language == "Urdu" })
+        assertTrue(fonts.any { it.id == "noto_naskh_arabic" && it.language == "Urdu" })
     }
 
     @Test

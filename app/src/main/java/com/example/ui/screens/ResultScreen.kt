@@ -1170,9 +1170,11 @@ fun ResultScreen(
                         val userAns = userAnswers[reviewQ.id] ?: userAnswers[reviewQ.questionText] ?: userAnswers[originalIdx.toString()]
                         val isUserCorrect = userAns != null && userAns.equals(reviewQ.correctOption, ignoreCase = true)
                         val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
-                        val resolvedReviewMcq = remember(reviewQ.id, reviewQ.updatedAt, selectedLangCode) {
+                        val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
+                        val resolvedReviewMcq = remember(reviewQ.id, reviewQ.updatedAt, selectedLangCode, visibilityConfig) {
                             com.example.util.MultilingualExamManager.resolveLocalizedMcq(reviewQ, selectedLangCode)
                         }
+                        val isRtlReview = com.example.model.isRtlLanguage(resolvedReviewMcq.resolvedLanguageCode)
 
                         Column(
                             modifier = Modifier
@@ -1209,136 +1211,161 @@ fun ResultScreen(
                                 }
                             }
 
-                            // Question Card
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                border = BorderStroke(1.5.dp, Color(0xFFE2E8F0)),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            CompositionLocalProvider(
+                                androidx.compose.ui.platform.LocalLayoutDirection provides
+                                    if (isRtlReview) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
                             ) {
-                                Column(modifier = Modifier.padding(20.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (userAns == null) Color(0xFF64748B) else if (isUserCorrect) Color(0xFF16A34A) else Color(0xFFDC2626)
-                                    ) {
-                                        Text(
-                                            text = if (userAns == null) "NOT ANSWERED" else if (isUserCorrect) "CORRECT ANSWER" else "INCORRECT SELECTION",
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = "QUESTION ${originalIdx + 1}",
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF881337),
-                                        letterSpacing = 1.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = resolvedReviewMcq.questionText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 17.sp,
-                                        color = Color(0xFF0F172A),
-                                        lineHeight = 24.sp
-                                    )
-                                }
-                            }
-
-                            // Options
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                val displayReviewOptions = resolvedReviewMcq.options.ifEmpty { reviewQ.options }
-                                displayReviewOptions.forEach { (key, value) ->
-                                    val rawOptionValue = reviewQ.options[key].orEmpty()
-                                    val isCorrectOption = key.equals(reviewQ.correctOption, ignoreCase = true) ||
-                                        value.equals(reviewQ.correctOption, ignoreCase = true) ||
-                                        rawOptionValue.equals(reviewQ.correctOption, ignoreCase = true)
-                                    val isUserSelection = key.equals(userAns, ignoreCase = true) ||
-                                        value.equals(userAns, ignoreCase = true) ||
-                                        (rawOptionValue.isNotBlank() && rawOptionValue.equals(userAns, ignoreCase = true))
-
-                                    val borderCol = when {
-                                        isCorrectOption -> Color(0xFF16A34A)
-                                        isUserSelection && !isCorrectOption -> Color(0xFFDC2626)
-                                        else -> Color(0xFFE2E8F0)
-                                    }
-                                    val bgCol = when {
-                                        isCorrectOption -> Color(0xFFF0FDF4)
-                                        isUserSelection && !isCorrectOption -> Color(0xFFFEF2F2)
-                                        else -> Color.White
-                                    }
-
-                                    Surface(
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    // Question Card
+                                    Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = bgCol,
-                                        border = BorderStroke(if (isCorrectOption || isUserSelection) 2.dp else 1.dp, borderCol),
-                                        shadowElevation = if (isCorrectOption || isUserSelection) 1.dp else 0.dp
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                                        border = BorderStroke(1.5.dp, Color(0xFFE2E8F0)),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
+                                        Column(modifier = Modifier.padding(20.dp)) {
                                             Surface(
-                                                shape = CircleShape,
-                                                color = if (isCorrectOption) Color(0xFF16A34A) else if (isUserSelection) Color(0xFFDC2626) else Color(0xFFF1F5F9),
-                                                modifier = Modifier.size(28.dp)
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (userAns == null) Color(0xFF64748B) else if (isUserCorrect) Color(0xFF16A34A) else Color(0xFFDC2626)
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = if (userAns == null) "NOT ANSWERED" else if (isUserCorrect) "CORRECT ANSWER" else "INCORRECT SELECTION",
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Black
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(14.dp))
+                                            Text(
+                                                text = "QUESTION ${originalIdx + 1}",
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF881337),
+                                                letterSpacing = 1.sp
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = resolvedReviewMcq.questionText,
+                                                style = com.example.ui.theme.applyLanguageTypography(
+                                                    base = LocalTextStyle.current.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 17.sp,
+                                                        color = Color(0xFF0F172A),
+                                                        lineHeight = 24.sp
+                                                    ),
+                                                    languageCode = resolvedReviewMcq.resolvedLanguageCode
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+
+                                    // Options
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        val displayReviewOptions = resolvedReviewMcq.options.ifEmpty { reviewQ.options }
+                                        displayReviewOptions.forEach { (key, value) ->
+                                            val rawOptionValue = reviewQ.options[key].orEmpty()
+                                            val isCorrectOption = key.equals(reviewQ.correctOption, ignoreCase = true) ||
+                                                value.equals(reviewQ.correctOption, ignoreCase = true) ||
+                                                rawOptionValue.equals(reviewQ.correctOption, ignoreCase = true)
+                                            val isUserSelection = key.equals(userAns, ignoreCase = true) ||
+                                                value.equals(userAns, ignoreCase = true) ||
+                                                (rawOptionValue.isNotBlank() && rawOptionValue.equals(userAns, ignoreCase = true))
+
+                                            val borderCol = when {
+                                                isCorrectOption -> Color(0xFF16A34A)
+                                                isUserSelection && !isCorrectOption -> Color(0xFFDC2626)
+                                                else -> Color(0xFFE2E8F0)
+                                            }
+                                            val bgCol = when {
+                                                isCorrectOption -> Color(0xFFF0FDF4)
+                                                isUserSelection && !isCorrectOption -> Color(0xFFFEF2F2)
+                                                else -> Color.White
+                                            }
+
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = bgCol,
+                                                border = BorderStroke(if (isCorrectOption || isUserSelection) 2.dp else 1.dp, borderCol),
+                                                shadowElevation = if (isCorrectOption || isUserSelection) 1.dp else 0.dp
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(14.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = if (isCorrectOption) Color(0xFF16A34A) else if (isUserSelection) Color(0xFFDC2626) else Color(0xFFF1F5F9),
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = key,
+                                                                color = if (isCorrectOption || isUserSelection) Color.White else Color(0xFF475569),
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.Black
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.width(14.dp))
                                                     Text(
-                                                        text = key,
-                                                        color = if (isCorrectOption || isUserSelection) Color.White else Color(0xFF475569),
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.Black
+                                                        text = value,
+                                                        style = com.example.ui.theme.applyLanguageTypography(
+                                                            base = LocalTextStyle.current.copy(
+                                                                fontSize = 15.sp,
+                                                                fontWeight = if (isCorrectOption || isUserSelection) FontWeight.Bold else FontWeight.Medium,
+                                                                color = if (isCorrectOption) Color(0xFF064E3B) else if (isUserSelection && !isCorrectOption) Color(0xFF7F1D1D) else Color(0xFF1E293B)
+                                                            ),
+                                                            languageCode = resolvedReviewMcq.resolvedLanguageCode,
+                                                            preferCompactUi = true
+                                                        ),
+                                                        modifier = Modifier.weight(1f)
                                                     )
+                                                    if (isCorrectOption) {
+                                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(22.dp))
+                                                    } else if (isUserSelection) {
+                                                        Icon(Icons.Default.Cancel, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(22.dp))
+                                                    }
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.width(14.dp))
-                                            Text(
-                                                text = value,
-                                                fontSize = 15.sp,
-                                                fontWeight = if (isCorrectOption || isUserSelection) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isCorrectOption) Color(0xFF064E3B) else if (isUserSelection && !isCorrectOption) Color(0xFF7F1D1D) else Color(0xFF1E293B),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (isCorrectOption) {
-                                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(22.dp))
-                                            } else if (isUserSelection) {
-                                                Icon(Icons.Default.Cancel, contentDescription = null, tint = Color(0xFFDC2626), modifier = Modifier.size(22.dp))
-                                            }
                                         }
                                     }
-                                }
-                            }
 
-                            // Explanation
-                            val explanationText = resolvedReviewMcq.explanation.orEmpty().ifBlank { reviewQ.explanation.orEmpty() }
-                            if (explanationText.isNotBlank()) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = Color(0xFFFFFBEB),
-                                    border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
-                                    shadowElevation = 2.dp
-                                ) {
-                                    Column(modifier = Modifier.padding(18.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text("EXPLANATION", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color(0xFFB45309), letterSpacing = 1.sp)
+                                    // Explanation
+                                    val explanationText = resolvedReviewMcq.explanation.orEmpty().ifBlank { reviewQ.explanation.orEmpty() }
+                                    if (explanationText.isNotBlank()) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = Color(0xFFFFFBEB),
+                                            border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+                                            shadowElevation = 2.dp
+                                        ) {
+                                            Column(modifier = Modifier.padding(18.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(10.dp))
+                                                    Text("EXPLANATION", fontWeight = FontWeight.Black, fontSize = 12.sp, color = Color(0xFFB45309), letterSpacing = 1.sp)
+                                                }
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Text(
+                                                    text = explanationText,
+                                                    style = com.example.ui.theme.applyLanguageTypography(
+                                                        base = LocalTextStyle.current.copy(
+                                                            fontSize = 14.sp,
+                                                            lineHeight = 20.sp,
+                                                            color = Color(0xFF78350F),
+                                                            fontWeight = FontWeight.Medium
+                                                        ),
+                                                        languageCode = resolvedReviewMcq.resolvedLanguageCode
+                                                    ),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
                                         }
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Text(
-                                            text = explanationText,
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            color = Color(0xFF78350F),
-                                            fontWeight = FontWeight.Medium
-                                        )
                                     }
                                 }
                             }
@@ -1658,34 +1685,43 @@ fun QuestionSolutionCard(
             }
 
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
-            val resolvedCardMcq = remember(question.id, question.updatedAt, selectedLangCode) {
+            val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
+            val resolvedCardMcq = remember(question.id, question.updatedAt, selectedLangCode, visibilityConfig) {
                 com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
             }
+            val isRtlCard = com.example.model.isRtlLanguage(resolvedCardMcq.resolvedLanguageCode)
 
-            // Prominent Question Card - Light Yellow "#FDE68A" with dark readable text for Sets & Subtopics
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = questionBoxBg, // Light Yellow "#FDE68A"
-                border = BorderStroke(1.dp, PeachCreamCardBorder), // Card borders: "#E9A875"
-                modifier = Modifier.fillMaxWidth()
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (isRtlCard) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
             ) {
-                MathAndHighlightText(
-                    text = resolvedCardMcq.questionText,
-                    highlights = question.questionHighlights,
-                    location = HighlightLocation.OTHER,
-                    highlightConfig = LocalAppConfig.current.questionHighlightConfig,
-                    fontSize = (customQuestionStyle?.fontSizeSp ?: 16f).sp,
-                    fontFamily = customQuestionStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
-                        ?: FontFamily.Default,
-                    fontWeight = customQuestionStyle?.let { TypographyStudioManager.resolveFontWeight(it.fontWeight) }
-                        ?: FontWeight.Normal,
-                    fontStyle = customQuestionStyle?.let { TypographyStudioManager.resolveFontStyle(it.isItalic) }
-                        ?: FontStyle.Normal,
-                    letterSpacing = (customQuestionStyle?.letterSpacingSp ?: 0f).sp,
-                    color = questionBoxText, // Dark, clearly readable colour
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Prominent Question Card - Light Yellow "#FDE68A" with dark readable text for Sets & Subtopics
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = questionBoxBg, // Light Yellow "#FDE68A"
+                        border = BorderStroke(1.dp, PeachCreamCardBorder), // Card borders: "#E9A875"
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        MathAndHighlightText(
+                            text = resolvedCardMcq.questionText,
+                            highlights = question.questionHighlights,
+                            location = HighlightLocation.OTHER,
+                            highlightConfig = LocalAppConfig.current.questionHighlightConfig,
+                            fontSize = (customQuestionStyle?.fontSizeSp ?: 16f).sp,
+                            fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedCardMcq.resolvedLanguageCode)
+                                ?: customQuestionStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
+                                ?: FontFamily.Default,
+                            fontWeight = customQuestionStyle?.let { TypographyStudioManager.resolveFontWeight(it.fontWeight) }
+                                ?: FontWeight.Normal,
+                            fontStyle = customQuestionStyle?.let { TypographyStudioManager.resolveFontStyle(it.isItalic) }
+                                ?: FontStyle.Normal,
+                            letterSpacing = (customQuestionStyle?.letterSpacingSp ?: 0f).sp,
+                            color = questionBoxText, // Dark, clearly readable colour
+                            languageCode = resolvedCardMcq.resolvedLanguageCode,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1757,7 +1793,8 @@ fun QuestionSolutionCard(
                                     location = HighlightLocation.OTHER,
                                     highlightConfig = LocalAppConfig.current.questionHighlightConfig,
                                     fontSize = (customOptionStyle?.fontSizeSp ?: 15f).sp,
-                                    fontFamily = customOptionStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
+                                    fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedCardMcq.resolvedLanguageCode, preferCompactUi = true)
+                                        ?: customOptionStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
                                         ?: FontFamily.Default,
                                     fontWeight = customOptionStyle?.let { TypographyStudioManager.resolveFontWeight(it.fontWeight) }
                                         ?: FontWeight.Normal,
@@ -1765,6 +1802,8 @@ fun QuestionSolutionCard(
                                         ?: FontStyle.Normal,
                                     letterSpacing = (customOptionStyle?.letterSpacingSp ?: 0f).sp,
                                     color = PeachCreamOptionText, // Option text: "#392B27"
+                                    languageCode = resolvedCardMcq.resolvedLanguageCode,
+                                    preferCompactUi = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -1844,7 +1883,8 @@ fun QuestionSolutionCard(
                             location = HighlightLocation.OTHER,
                             highlightConfig = LocalAppConfig.current.questionHighlightConfig,
                             fontSize = (customExplanationStyle?.fontSizeSp ?: 14f).sp,
-                            fontFamily = customExplanationStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
+                            fontFamily = com.example.ui.theme.resolveDisplayFontFamilyForLanguage(resolvedCardMcq.resolvedLanguageCode)
+                                ?: customExplanationStyle?.let { TypographyStudioManager.resolveFontFamily(it.fontFamily) }
                                 ?: FontFamily.Default,
                             fontWeight = customExplanationStyle?.let { TypographyStudioManager.resolveFontWeight(it.fontWeight) }
                                 ?: FontWeight.Normal,
@@ -1852,10 +1892,13 @@ fun QuestionSolutionCard(
                                 ?: FontStyle.Normal,
                             letterSpacing = (customExplanationStyle?.letterSpacingSp ?: 0f).sp,
                             color = explanationTextColor, // Dark Green / Black for readability
+                            languageCode = resolvedCardMcq.resolvedLanguageCode,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
+            }
+            }
             }
         }
     }

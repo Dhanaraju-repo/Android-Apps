@@ -1138,126 +1138,152 @@ fun SavedQuestionCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
-            val resolvedSavedMcq = remember(question.id, question.updatedAt, selectedLangCode) {
+            val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
+            val resolvedSavedMcq = remember(question.id, question.updatedAt, selectedLangCode, visibilityConfig) {
                 com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
             }
-
-            Text(
-                text = resolvedSavedMcq.questionText,
-                color = questionTextColor,
-                fontWeight = FontWeight.Bold,
-                fontFamily = questionFontFamily,
-                fontSize = appearance.questionCard.fontSize.sp,
-                lineHeight = (appearance.questionCard.fontSize + 6).sp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("A", "B", "C", "D").forEach { optKey ->
-                    val optText = resolvedSavedMcq.options[optKey] ?: question.options[optKey] ?: ""
-                    if (optText.isNotBlank()) {
-                        val isCorrect = isExpanded && optKey.equals(question.correctOption, ignoreCase = true)
-                        
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isCorrect) LuxuryTheme.AccentEmeraldLight else optionsBgColor,
-                            border = BorderStroke(
-                                if (isCorrect) 1.5.dp else 1.dp,
-                                if (isCorrect) LuxuryTheme.AccentEmerald else LuxuryTheme.CardBorderSubtle
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isCorrect) LuxuryTheme.AccentEmerald else Color(0xFFFBF4E8),
-                                    border = BorderStroke(1.dp, if (isCorrect) LuxuryTheme.AccentEmerald else LuxuryTheme.CardBorder),
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = optKey,
-                                            color = if (isCorrect) Color.White else optionsTextColor,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = optionsFontFamily
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Text(
-                                     text = optText,
-                                    color = if (isCorrect) LuxuryTheme.AccentEmeraldDark else optionsTextColor,
-                                    fontSize = appearance.options.fontSize.sp,
-                                    fontFamily = optionsFontFamily,
-                                    fontWeight = if (isCorrect) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                if (isCorrect) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "Correct Answer",
-                                        tint = LuxuryTheme.AccentEmerald,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+            val isRtlSaved = com.example.model.isRtlLanguage(resolvedSavedMcq.resolvedLanguageCode)
             val localizedExplanation = resolvedSavedMcq.explanation.orEmpty().ifBlank { question.explanation.orEmpty() }
             val hasValidExplanation = localizedExplanation.isNotBlank() &&
                     localizedExplanation.trim().lowercase() != "no explanation available for this question." &&
                     localizedExplanation.trim().lowercase() != "no explanation available."
 
-            if (hasValidExplanation) {
-                Spacer(modifier = Modifier.height(8.dp))
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (isRtlSaved) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = resolvedSavedMcq.questionText,
+                        style = com.example.ui.theme.applyLanguageTypography(
+                            base = LocalTextStyle.current.copy(
+                                color = questionTextColor,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = questionFontFamily,
+                                fontSize = appearance.questionCard.fontSize.sp,
+                                lineHeight = (appearance.questionCard.fontSize + 6).sp
+                            ),
+                            languageCode = resolvedSavedMcq.resolvedLanguageCode
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                AnimatedVisibility(visible = isExpanded) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(explanationBgColor)
-                            .border(1.dp, LuxuryTheme.AccentEmeraldBorder, RoundedCornerShape(10.dp))
-                            .padding(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Lightbulb,
-                                contentDescription = null,
-                                tint = LuxuryTheme.AccentAmber,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Detailed Explanation",
-                                color = explanationTextColor,
-                                fontSize = 11.5.sp,
-                                fontFamily = explanationFontFamily,
-                                fontWeight = FontWeight.Bold
-                            )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        listOf("A", "B", "C", "D").forEach { optKey ->
+                            val optText = resolvedSavedMcq.options[optKey] ?: question.options[optKey] ?: ""
+                            if (optText.isNotBlank()) {
+                                val isCorrect = isExpanded && optKey.equals(question.correctOption, ignoreCase = true)
+
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isCorrect) LuxuryTheme.AccentEmeraldLight else optionsBgColor,
+                                    border = BorderStroke(
+                                        if (isCorrect) 1.5.dp else 1.dp,
+                                        if (isCorrect) LuxuryTheme.AccentEmerald else LuxuryTheme.CardBorderSubtle
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isCorrect) LuxuryTheme.AccentEmerald else Color(0xFFFBF4E8),
+                                            border = BorderStroke(1.dp, if (isCorrect) LuxuryTheme.AccentEmerald else LuxuryTheme.CardBorder),
+                                            modifier = Modifier.size(22.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = optKey,
+                                                    color = if (isCorrect) Color.White else optionsTextColor,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = optionsFontFamily
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.width(10.dp))
+
+                                        Text(
+                                            text = optText,
+                                            style = com.example.ui.theme.applyLanguageTypography(
+                                                base = LocalTextStyle.current.copy(
+                                                    color = if (isCorrect) LuxuryTheme.AccentEmeraldDark else optionsTextColor,
+                                                    fontSize = appearance.options.fontSize.sp,
+                                                    fontFamily = optionsFontFamily,
+                                                    fontWeight = if (isCorrect) FontWeight.Bold else FontWeight.Normal
+                                                ),
+                                                languageCode = resolvedSavedMcq.resolvedLanguageCode,
+                                                preferCompactUi = true
+                                            ),
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (isCorrect) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = "Correct Answer",
+                                                tint = LuxuryTheme.AccentEmerald,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                    if (hasValidExplanation) {
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = localizedExplanation,
-                            color = explanationTextColor,
-                            fontSize = appearance.explanation.fontSize.sp,
-                            fontFamily = explanationFontFamily,
-                            lineHeight = (appearance.explanation.fontSize + 6).sp
-                        )
+                        AnimatedVisibility(visible = isExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(explanationBgColor)
+                                    .border(1.dp, LuxuryTheme.AccentEmeraldBorder, RoundedCornerShape(10.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lightbulb,
+                                        contentDescription = null,
+                                        tint = LuxuryTheme.AccentAmber,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Detailed Explanation",
+                                        color = explanationTextColor,
+                                        fontSize = 11.5.sp,
+                                        fontFamily = explanationFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = localizedExplanation,
+                                    style = com.example.ui.theme.applyLanguageTypography(
+                                        base = LocalTextStyle.current.copy(
+                                            color = explanationTextColor,
+                                            fontSize = appearance.explanation.fontSize.sp,
+                                            fontFamily = explanationFontFamily,
+                                            lineHeight = (appearance.explanation.fontSize + 6).sp
+                                        ),
+                                        languageCode = resolvedSavedMcq.resolvedLanguageCode
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
                     }
                 }
             }
