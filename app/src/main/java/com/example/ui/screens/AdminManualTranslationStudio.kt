@@ -380,7 +380,12 @@ fun AdminManualTranslationStudio(
                                 .testTag("admin_auto_translate_missing_btn")
                         ) {
                             if (isAutoTranslatingBatch) {
-                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 16.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Auto-translating batch"
+                                )
                             } else {
                                 Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(13.dp))
                             }
@@ -966,7 +971,12 @@ private fun TranslationQuestionListPane(
                                     .testTag("admin_auto_translate_single_btn_${question.id}")
                             ) {
                                 if (isThisTranslating) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 16.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Auto-translating question"
+                                    )
                                 } else {
                                     Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(13.dp))
                                 }
@@ -1348,7 +1358,12 @@ fun UnifiedTranslationWorkspacePane(
                             .testTag("admin_dialog_auto_translate_btn")
                     ) {
                         if (isAutoTranslating) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 16.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Translating question"
+                            )
                         } else {
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
                         }

@@ -45,8 +45,14 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.SampleData
 import com.example.model.*
 import com.example.ui.components.AppMotionSystem
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import com.example.ui.components.cascadeDropItem
 import com.example.util.MockTestEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -259,6 +265,8 @@ fun MockTestGeneratorScreen(
     }
 
     // Success generation modal
+    val coroutineScope = rememberCoroutineScope()
+    var isGeneratingTest by remember { mutableStateOf(false) }
     var generatedTestResult by remember { mutableStateOf<GeneratedMockTest?>(null) }
     var showSuccessDialog by remember { mutableStateOf(false) }
 
@@ -2699,6 +2707,7 @@ fun MockTestGeneratorScreen(
 
                         Button(
                             onClick = {
+                                if (isGeneratingTest) return@Button
                                 val testTitle = "${selectedMockTestMode.displayName} (${selectedCategory.label}) - ${generationQuestionCount}Q Pattern"
                                 val finalMarks = totalMarksInput.ifEmpty { "100" }.toDoubleOrNull() ?: (generationQuestionCount * positiveMarksValue)
 
@@ -2757,45 +2766,60 @@ fun MockTestGeneratorScreen(
                                         .distinct()
                                 }
 
-                                val mockTest = MockTestEngine.generateTest(
-                                    appId = activeApp.id,
-                                    title = testTitle,
-                                    examType = selectedCategory.label,
-                                    testMode = selectedMockTestMode,
-                                    configs = if (isUsingCustomSections) emptyList() else finalSubjectConfigs,
-                                    totalQuestions = generationQuestionCount,
-                                    positiveMarks = positiveMarksValue,
-                                    negativeMarks = negativeMarksValue,
-                                    durationMinutes = generationDurationMinutes,
-                                    totalMarks = finalMarks,
-                                    difficulty = "Mixed",
-                                    selectionMode = if (isUsingCustomSections) "Custom Sections" else if ((selectedSubjectIds.value.size + (if (hasCa) 1 else 0)) <= 1) "Random" else "Manual",
-                                    selectedSubjectNames = (if (isUsingCustomSections) customSourceSubjectIds else selectedSubjectIds.value.toList())
-                                        .mapNotNull { subId -> SampleData.subjectsState.find { it.id == subId }?.name }
-                                        .distinct(),
-                                    selectedUnitNames = (if (isUsingCustomSections) customSourceUnitIds else selectedUnitIds.value.toList())
-                                        .mapNotNull { uid -> SampleData.subjectsState.flatMap { it.units }.find { it.id == uid }?.name }
-                                        .distinct(),
-                                    selectedTopicNames = (if (isUsingCustomSections) customSourceTopicIds else selectedTopicIds.value.toList())
-                                        .mapNotNull { tid -> SampleData.subjectsState.flatMap { it.units }.flatMap { it.topics }.find { it.id == tid }?.name }
-                                        .distinct(),
-                                    selectedCurrentAffairsMonths = if (isUsingCustomSections) customSourceMonthTitles else standardMonthTitles,
-                                    availableQuestionPoolCount = availablePoolCount,
-                                    examMode = if (isRealExamMode) "REAL_EXAM" else "PRACTICE",
-                                    randomizeQuestionOrder = questionOrderRandomized,
-                                    randomizeAnswerOptions = answerOptionRandomized,
-                                    allQuestions = if (isUsingCustomSections) sectionQuestionPool else eligiblePool,
-                                    pastTests = pastTests,
-                                    customSections = generatedSections,
-                                    monthlyCurrentAffairs = currentAffairsMonths,
-                                    configurationId = UUID.randomUUID().toString()
-                                )
+                                val subjectNamesSnapshot = (if (isUsingCustomSections) customSourceSubjectIds else selectedSubjectIds.value.toList())
+                                    .mapNotNull { subId -> SampleData.subjectsState.find { it.id == subId }?.name }
+                                    .distinct()
+                                val unitNamesSnapshot = (if (isUsingCustomSections) customSourceUnitIds else selectedUnitIds.value.toList())
+                                    .mapNotNull { uid -> SampleData.subjectsState.flatMap { it.units }.find { it.id == uid }?.name }
+                                    .distinct()
+                                val topicNamesSnapshot = (if (isUsingCustomSections) customSourceTopicIds else selectedTopicIds.value.toList())
+                                    .mapNotNull { tid -> SampleData.subjectsState.flatMap { it.units }.flatMap { it.topics }.find { it.id == tid }?.name }
+                                    .distinct()
+                                val poolSnapshot = if (isUsingCustomSections) sectionQuestionPool else eligiblePool
+                                val configId = UUID.randomUUID().toString()
 
-                                onTestGenerated(mockTest)
-                                generatedTestResult = mockTest
-                                showSuccessDialog = true
+                                coroutineScope.launch {
+                                    isGeneratingTest = true
+                                    try {
+                                        yield()
+                                        val mockTest = withContext(Dispatchers.Default) {
+                                            MockTestEngine.generateTest(
+                                                appId = activeApp.id,
+                                                title = testTitle,
+                                                examType = selectedCategory.label,
+                                                testMode = selectedMockTestMode,
+                                                configs = if (isUsingCustomSections) emptyList() else finalSubjectConfigs,
+                                                totalQuestions = generationQuestionCount,
+                                                positiveMarks = positiveMarksValue,
+                                                negativeMarks = negativeMarksValue,
+                                                durationMinutes = generationDurationMinutes,
+                                                totalMarks = finalMarks,
+                                                difficulty = "Mixed",
+                                                selectionMode = if (isUsingCustomSections) "Custom Sections" else if ((selectedSubjectIds.value.size + (if (hasCa) 1 else 0)) <= 1) "Random" else "Manual",
+                                                selectedSubjectNames = subjectNamesSnapshot,
+                                                selectedUnitNames = unitNamesSnapshot,
+                                                selectedTopicNames = topicNamesSnapshot,
+                                                selectedCurrentAffairsMonths = if (isUsingCustomSections) customSourceMonthTitles else standardMonthTitles,
+                                                availableQuestionPoolCount = availablePoolCount,
+                                                examMode = if (isRealExamMode) "REAL_EXAM" else "PRACTICE",
+                                                randomizeQuestionOrder = questionOrderRandomized,
+                                                randomizeAnswerOptions = answerOptionRandomized,
+                                                allQuestions = poolSnapshot,
+                                                pastTests = pastTests,
+                                                customSections = generatedSections,
+                                                monthlyCurrentAffairs = currentAffairsMonths,
+                                                configurationId = configId
+                                            )
+                                        }
+                                        onTestGenerated(mockTest)
+                                        generatedTestResult = mockTest
+                                        showSuccessDialog = true
+                                    } finally {
+                                        isGeneratingTest = false
+                                    }
+                                }
                             },
-                            enabled = isGenerationEnabled,
+                            enabled = isGenerationEnabled && !isGeneratingTest,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = mainActionBtnColor,
                                 contentColor = Color.White,
@@ -2809,21 +2833,40 @@ fun MockTestGeneratorScreen(
                                 .height(48.dp)
                                 .testTag("generate_mock_test_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FlashOn,
-                                contentDescription = null,
-                                tint = if (isGenerationEnabled) Color.White else MockGenPalette.InkSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = adminConfig.generateButtonText,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isGenerationEnabled) Color.White else MockGenPalette.InkSecondary,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (isGeneratingTest) {
+                                PremiumRainbowLoader(
+                                    size = RainbowLoaderSize.SMALL,
+                                    customDiameter = 20.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Generating Mock Test",
+                                    testTag = "mock_test_generate_loader"
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Generating Mock Test...",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.FlashOn,
+                                    contentDescription = null,
+                                    tint = if (isGenerationEnabled) Color.White else MockGenPalette.InkSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = adminConfig.generateButtonText,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isGenerationEnabled) Color.White else MockGenPalette.InkSecondary,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

@@ -97,10 +97,11 @@ fun AdminSaveStatusBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (state is AdminSaveState.Processing) {
-                    CircularProgressIndicator(
-                        color = iconColor,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(22.dp)
+                    PremiumRainbowLoader(
+                        size = RainbowLoaderSize.SMALL,
+                        customDiameter = 24.dp,
+                        showHaloBackdrop = false,
+                        contentDesc = "Saving"
                     )
                 } else {
                     Surface(

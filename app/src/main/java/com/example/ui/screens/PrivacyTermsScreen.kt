@@ -1236,7 +1236,13 @@ private fun DedicatedContactView(
                         enabled = !isSubmitting
                     ) {
                         if (isSubmitting) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Submitting support request",
+                                testTag = "support_request_loading_spinner"
+                            )
                         } else {
                             Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))

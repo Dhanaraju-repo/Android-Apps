@@ -2022,10 +2022,22 @@ object SampleData {
                 com.example.util.UniversalCurrentAffairsManager.toMonthlyCurrentAffairsModelForApp(comp, activeApp)
             }
 
-        // 2. Prefer an app-specific Firestore projection when available so updates arrive live.
-        val legacyFiltered = monthlyCurrentAffairsState.filter { item ->
+        // 2. Prefer an app-specific Firestore projection when available so updates arrive live,
+        // and prevent a legacy "ALL" shared edition from duplicating/overriding a dedicated app edition.
+        val matchingEditions = monthlyCurrentAffairsState.filter { item ->
             matchesActiveApp(item.appId, item.mappedAppIds)
         }
+        val legacyFiltered = matchingEditions
+            .groupBy { "${it.month.lowercase()}-${it.year}" }
+            .values
+            .map { candidates ->
+                candidates.firstOrNull { item ->
+                    val normCand = com.example.util.TenantAuthManager.normalizeInternalAppId(item.appId)
+                    !item.mappedAppIds.any { it.equals("ALL", ignoreCase = true) } &&
+                        item.mappedAppIds.size <= 1 &&
+                        (item.appId == activeAppId || normCand == normalizedActiveId)
+                } ?: candidates.first()
+            }
         val remoteMonthKeys = legacyFiltered.map { "${it.month.lowercase()}-${it.year}" }.toSet()
 
         return legacyFiltered + universalResolved.filterNot {

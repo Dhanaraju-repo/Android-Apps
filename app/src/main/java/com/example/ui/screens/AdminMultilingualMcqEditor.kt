@@ -614,7 +614,12 @@ private fun MultilingualMcqEditorDialog(
                                     .testTag("admin_mcq_editor_auto_translate_btn")
                             ) {
                                 if (isAutoTranslating) {
-                                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 16.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Auto-translating question"
+                                    )
                                 } else {
                                     Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
                                 }

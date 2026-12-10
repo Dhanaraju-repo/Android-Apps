@@ -101,23 +101,11 @@ fun NavScreenLoadingFallback(
                         }
                     }
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF047857), Color(0xFF10B981))
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp),
-                            color = Color.White,
-                            strokeWidth = 3.dp
-                        )
-                    }
+                    PremiumRainbowLoader(
+                        size = RainbowLoaderSize.LARGE,
+                        contentDesc = message,
+                        testTag = "nav_screen_loading_spinner"
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = message,

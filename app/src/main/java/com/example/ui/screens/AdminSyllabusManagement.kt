@@ -3446,10 +3446,11 @@ private fun AdminImageThumbnailSelector(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isUploading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFF2563EB)
+                        com.example.ui.components.PremiumRainbowLoader(
+                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                            customDiameter = 22.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Uploading thumbnail"
                         )
                     } else if (imageUrl.isNotBlank()) {
                         AppFhdImage(

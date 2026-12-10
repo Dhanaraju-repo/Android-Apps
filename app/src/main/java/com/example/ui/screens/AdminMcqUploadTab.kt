@@ -820,7 +820,12 @@ fun AdminMcqUploadTab() {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A), contentColor = Color.White)
                     ) {
                         if (isImporting) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Importing MCQs"
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Importing...", fontWeight = FontWeight.Bold)
                         } else {
@@ -865,7 +870,12 @@ fun AdminMcqUploadTab() {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
                     ) {
                         if (isCheckingIntegrity) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 16.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Checking integrity"
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Checking...", fontSize = 12.sp)
                         } else {
@@ -1250,7 +1260,12 @@ fun AdminUnitJsonUploadDialog(
                         enabled = !isValidating && !isImporting
                     ) {
                         if (isValidating) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Validating JSON"
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Validating...", fontSize = 13.sp)
                         } else {
@@ -1329,7 +1344,12 @@ fun AdminUnitJsonUploadDialog(
                         enabled = !isImporting && !isValidating
                     ) {
                         if (isImporting) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Importing MCQs to unit"
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Importing...", fontSize = 13.sp)
                         } else {

@@ -732,7 +732,12 @@ fun AdminCaExternalArticlesSection() {
                             .testTag("admin_ext_article_save_button")
                     ) {
                         if (isSaving) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Saving external article"
+                            )
                         } else {
                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1584,7 +1589,12 @@ private fun ExternalArticleTranslationReviewDialog(
                             modifier = Modifier.weight(1f).testTag("admin_ext_auto_translate_urdu_btn")
                         ) {
                             if (isTranslating) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 16.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Translating article"
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Translating...", fontSize = 11.5.sp)
                             } else {
@@ -1935,7 +1945,12 @@ private fun ExternalArticleTranslationReviewDialog(
                             .testTag("admin_ext_save_review_button")
                     ) {
                         if (isSavingReview) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Saving review"
+                            )
                         } else {
                             Text("Save Review", fontWeight = FontWeight.Bold)
                         }

@@ -634,10 +634,11 @@ fun AdminAuthenticationSettingsTab(
                                 .testTag("apply_auth_settings_button")
                         ) {
                             if (isSaving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 20.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Publishing auth settings"
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(

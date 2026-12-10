@@ -12,9 +12,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -2002,7 +2003,10 @@ private fun SafeNavigationLoadingScreen() {
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
+        PremiumRainbowLoader(
+            size = RainbowLoaderSize.LARGE,
+            contentDesc = "Loading screen",
+            testTag = "safe_navigation_loading_spinner",
             modifier = Modifier.graphicsLayer {
                 scaleX = pulseScale
                 scaleY = pulseScale

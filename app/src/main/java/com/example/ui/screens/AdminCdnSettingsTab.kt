@@ -739,10 +739,11 @@ fun AdminCdnConfigurationSection(
                         .testTag("cdn_save_update_button")
                 ) {
                     if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp
+                        com.example.ui.components.PremiumRainbowLoader(
+                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                            customDiameter = 20.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Saving CDN URL to Firebase"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Saving to Firebase...", fontWeight = FontWeight.Bold, fontSize = 14.sp)

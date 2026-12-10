@@ -567,7 +567,12 @@ fun AdminWallpaperManagementTab() {
                             border = BorderStroke(1.dp, Color(0xFFCBD5E1)), shape = RoundedCornerShape(8.dp)
                         ) {
                             if (isUploadingWallpaperImage) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 18.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Uploading wallpaper image"
+                                )
                             } else {
                                 Icon(Icons.Default.Upload, null, modifier = Modifier.size(18.dp))
                             }
@@ -652,7 +657,12 @@ fun AdminWallpaperManagementTab() {
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)), shape = RoundedCornerShape(8.dp)
                             ) {
                                 if (isSavingWallpaper) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Publishing wallpaper"
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                 }
                                 Text(if (isSavingWallpaper) "Publishing..." else "Apply Change")
@@ -698,7 +708,12 @@ fun AdminWallpaperManagementTab() {
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     if (isDeletingWallpaper) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        com.example.ui.components.PremiumRainbowLoader(
+                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                            customDiameter = 18.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Deleting wallpaper"
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(if (isDeletingWallpaper) "Deleting..." else "Delete")

@@ -238,7 +238,12 @@ fun AdminUrlArticleTranslationDialog(
                                     .testTag("url_dialog_fetch_translate_btn")
                             ) {
                                 if (isFetching) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Fetching and translating article"
+                                    )
                                     Spacer(Modifier.width(8.dp))
                                     Text("Fetching & Translating...", fontSize = 12.sp)
                                 } else {

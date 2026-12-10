@@ -908,7 +908,12 @@ fun AdminPdfUploadTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Inspecting PDF metadata"
+                                    )
                                     Text("Inspecting selected PDF metadata safely...", fontSize = 11.5.sp, color = Color(0xFF0284C7))
                                 }
                             }
@@ -1293,7 +1298,12 @@ fun AdminPdfUploadTab(
                         modifier = Modifier.fillMaxWidth().testTag("upload_pdf_submit_button")
                     ) {
                         if (isUploadActiveOrPaused && selectedFileUri == null && directPdfUrlInput.isBlank()) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Uploading PDF"
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (uploadState.status == PdfUploadStatus.PAUSED) {

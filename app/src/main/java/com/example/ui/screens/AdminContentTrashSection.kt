@@ -210,7 +210,10 @@ fun AdminContentTrashSection(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                com.example.ui.components.PremiumRainbowLoader(
+                    size = com.example.ui.components.RainbowLoaderSize.MEDIUM,
+                    contentDesc = "Loading trash items"
+                )
             }
         }
 

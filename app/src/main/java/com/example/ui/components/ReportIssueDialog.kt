@@ -513,10 +513,12 @@ fun ReportIssueDialog(
                             modifier = Modifier.weight(1.3f)
                         ) {
                             if (isSubmitting) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
+                                PremiumRainbowLoader(
+                                    size = RainbowLoaderSize.SMALL,
+                                    customDiameter = 18.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Sending support ticket",
+                                    testTag = "report_issue_loading_spinner"
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Sending...")

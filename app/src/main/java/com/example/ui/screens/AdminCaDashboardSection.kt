@@ -214,7 +214,12 @@ fun AdminCaDashboardSection(
                                 .testTag("admin_ca_load_sample_pack_button")
                         ) {
                             if (isSeedingSamples) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFFC2410C))
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 18.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Syncing unpublished samples"
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Syncing Unpublished Samples...", fontSize = 12.sp, color = Color(0xFFC2410C))
                             } else {
@@ -589,7 +594,12 @@ fun AdminCaDashboardSection(
                     }
                 ) {
                     if (isSavingEdition) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        com.example.ui.components.PremiumRainbowLoader(
+                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                            customDiameter = 18.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Creating edition"
+                        )
                     } else {
                         Text("Create & Sync")
                     }

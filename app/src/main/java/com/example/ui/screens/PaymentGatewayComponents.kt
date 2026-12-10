@@ -1658,10 +1658,12 @@ fun ProceedToPayBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(22.dp)
+                    com.example.ui.components.PremiumRainbowLoader(
+                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                        customDiameter = 24.dp,
+                        showHaloBackdrop = false,
+                        contentDesc = processingLabel,
+                        testTag = "payment_processing_loading_spinner"
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(

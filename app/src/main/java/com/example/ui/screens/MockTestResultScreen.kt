@@ -38,8 +38,12 @@ import androidx.compose.ui.unit.sp
 import com.example.model.GeneratedMockTest
 import com.example.ui.components.BackAndHomeTopActions
 import com.example.ui.components.PremiumBackButton
+import com.example.ui.components.PremiumRainbowLoadingCard
+import com.example.ui.components.RainbowLoaderSize
 import com.example.ui.components.premiumHeroExpand
 import com.example.util.AppShareManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -478,23 +482,46 @@ fun MockTestResultScreen(
                     )
                 }
 
-                val filteredList = remember(test.questions, test.userAnswers, selectedFilter) {
-                    test.questions.filter { q ->
-                        val ans = test.userAnswers[q.id]
-                        when (selectedFilter) {
-                            "Mistakes" -> ans != null && !ans.equals(q.correctOption, ignoreCase = true)
-                            "Unattempted" -> ans == null
-                            else -> true
+                val filteredListState by produceState<List<com.example.model.Question>?>(
+                    initialValue = null,
+                    key1 = test.questions,
+                    key2 = test.userAnswers,
+                    key3 = selectedFilter
+                ) {
+                    value = withContext(Dispatchers.Default) {
+                        test.questions.filter { q ->
+                            val ans = test.userAnswers[q.id]
+                            when (selectedFilter) {
+                                "Mistakes" -> ans != null && !ans.equals(q.correctOption, ignoreCase = true)
+                                "Unattempted" -> ans == null
+                                else -> true
+                            }
                         }
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    itemsIndexed(filteredList) { _, q ->
+                val filteredList = filteredListState
+                if (filteredList == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PremiumRainbowLoadingCard(
+                            size = RainbowLoaderSize.MEDIUM,
+                            title = "Preparing Solutions...",
+                            subtitle = "Loading answers & explanations",
+                            testTag = "mock_result_solutions_loader"
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        itemsIndexed(filteredList) { _, q ->
                         val uAns = test.userAnswers[q.id]
                         val isCorrect = uAns != null && uAns.equals(q.correctOption, ignoreCase = true)
                         val isUnattempted = uAns == null
@@ -548,8 +575,19 @@ fun MockTestResultScreen(
 
                                 val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
                                 val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
-                                val resolvedMockMcq = remember(q.id, q.updatedAt, selectedLangCode, visibilityConfig) {
-                                    com.example.util.MultilingualExamManager.resolveLocalizedMcq(q, selectedLangCode)
+                                val safeMockLang = if (q.subjectId == "subj-current-affairs" &&
+                                    !com.example.util.CurrentAffairsTranslationManager.isTranslationApprovedForStudent(q, selectedLangCode)
+                                ) {
+                                    "en"
+                                } else {
+                                    selectedLangCode
+                                }
+                                val resolvedMockMcq = remember(q.id, q.updatedAt, safeMockLang, visibilityConfig) {
+                                    com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+                                        question = q,
+                                        requestedLanguageCode = safeMockLang,
+                                        requireVerified = true
+                                    )
                                 }
                                 val isRtlMock = com.example.model.isRtlLanguage(resolvedMockMcq.resolvedLanguageCode)
 
@@ -684,6 +722,7 @@ fun MockTestResultScreen(
             }
         }
     }
+}
 }
 
 @Composable

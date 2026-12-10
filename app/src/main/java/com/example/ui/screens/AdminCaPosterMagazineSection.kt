@@ -704,7 +704,12 @@ fun AdminCaPosterMagazineSection() {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (isSavingMag) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        com.example.ui.components.PremiumRainbowLoader(
+                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                            customDiameter = 18.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Saving poster magazine"
+                        )
                     } else {
                         Text("Save & Sync Poster Magazine", fontWeight = FontWeight.Bold)
                     }

@@ -3555,10 +3555,11 @@ fun GatewayCustomizationDialog(
                                     modifier = Modifier.testTag("gateway_editor_save_button")
                                 ) {
                                     if (isSaving) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White
+                                        com.example.ui.components.PremiumRainbowLoader(
+                                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                            customDiameter = 18.dp,
+                                            showHaloBackdrop = false,
+                                            contentDesc = "Saving gateway config"
                                         )
                                     } else {
                                         Icon(

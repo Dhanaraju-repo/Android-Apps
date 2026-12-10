@@ -1152,12 +1152,13 @@ fun LoginScreen(
 
 @Composable
 private fun PremiumGoogleSignInProgress(modifier: Modifier = Modifier) {
-    LuxuryOrbitalAuthEmblem(
-        modifier = modifier.testTag("google_login_loading_spinner"),
-        size = 20.dp,
-        primaryArcColor = LuxuryAuthPalette.GoldAccent,
-        secondaryArcColor = LuxuryAuthPalette.LavenderAccent,
-        coreColor = LuxuryAuthPalette.PlumInk
+    PremiumRainbowLoader(
+        size = RainbowLoaderSize.SMALL,
+        customDiameter = 22.dp,
+        showHaloBackdrop = false,
+        contentDesc = "Signing in with Google",
+        testTag = "google_login_loading_spinner",
+        modifier = modifier
     )
 }
 
@@ -2040,12 +2041,12 @@ fun CandidateGmailLoginContent(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
-                                            CircularProgressIndicator(
-                                                color = Color.White,
-                                                strokeWidth = 2.2.dp,
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .testTag("email_login_loading_spinner")
+                                            PremiumRainbowLoader(
+                                                size = RainbowLoaderSize.SMALL,
+                                                customDiameter = 22.dp,
+                                                showHaloBackdrop = false,
+                                                contentDesc = "Signing in",
+                                                testTag = "email_login_loading_spinner"
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text(

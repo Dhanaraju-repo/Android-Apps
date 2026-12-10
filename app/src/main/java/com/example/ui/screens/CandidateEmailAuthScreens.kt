@@ -68,8 +68,9 @@ import com.example.ui.components.AuthHeritageCarouselSection
 import com.example.ui.components.AuthLoadingPhase
 import com.example.ui.components.LuxuryAuthPalette
 import com.example.ui.components.LuxuryInlineAuthStatusStrip
-import com.example.ui.components.LuxuryOrbitalAuthEmblem
 import com.example.ui.components.LuxurySilkShimmerOverlay
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import com.example.util.AuthActionableAlert
 import com.example.util.FirebaseAuthErrorHandler
 import com.example.util.FirebaseSyncManager
@@ -753,12 +754,12 @@ private fun LearningAcademyAuthPrimaryButton(
                                     .testTag(spinnerTestTag)
                             )
                         } else {
-                            LuxuryOrbitalAuthEmblem(
-                                size = 20.dp,
-                                primaryArcColor = Color.White,
-                                secondaryArcColor = Color(0xFFFFF4E4),
-                                coreColor = Color.White,
-                                modifier = Modifier.testTag(spinnerTestTag)
+                            PremiumRainbowLoader(
+                                size = RainbowLoaderSize.SMALL,
+                                customDiameter = 22.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = loadingText,
+                                testTag = spinnerTestTag
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
@@ -2173,12 +2174,12 @@ fun CandidateForgotPasswordScreen(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     if (isLoading) {
-                        LuxuryOrbitalAuthEmblem(
-                            size = 18.dp,
-                            primaryArcColor = LearningAcademyAuthDesign.LeadingIconOrange,
-                            secondaryArcColor = LearningAcademyAuthDesign.SoftDividerOrange,
-                            coreColor = LearningAcademyAuthDesign.RoyalNavy,
-                            modifier = Modifier.testTag("forgot_password_loading_spinner")
+                        PremiumRainbowLoader(
+                            size = RainbowLoaderSize.SMALL,
+                            customDiameter = 20.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Sending reset link",
+                            testTag = "forgot_password_loading_spinner"
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(

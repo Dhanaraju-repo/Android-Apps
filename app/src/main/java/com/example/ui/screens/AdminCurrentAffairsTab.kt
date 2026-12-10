@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,16 +36,18 @@ import androidx.compose.ui.unit.sp
 import com.example.data.SampleData
 import com.example.model.MonthlyCurrentAffairsModel
 import com.example.model.HighlightRange
+import com.example.model.SupportedLanguageCatalog
 import com.example.ui.components.AdminPaginationControls
 import com.example.ui.components.MathAndHighlightText
 import com.example.ui.components.AppFhdImage
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import com.example.util.AdminFirebaseAuthManager
+import com.example.util.CurrentAffairsTranslationManager
 import com.example.util.FirebaseSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,42 +66,21 @@ fun AdminCurrentAffairsTab() {
     
     var selectedMonth by remember { mutableStateOf("September") }
     var selectedYear by remember { mutableStateOf("2026") }
-    var selectedUploadLanguage by remember { mutableStateOf("English") }
-    val supportedLanguages = listOf("English", "Telugu", "Hindi", "Kannada", "Tamil", "Marathi")
-    
+
     var jsonInput by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
     var validationSuccess by remember { mutableStateOf<String?>(null) }
-    var parsedPreviewQuestions by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
-    
-    var uploadOption by remember { mutableStateOf(0) } // 0: Paste, 1: File
+    var englishPreview by remember { mutableStateOf<CurrentAffairsTranslationManager.EnglishCaUploadPreview?>(null) }
+    var uploadProgressText by remember { mutableStateOf<String?>(null) }
+    var lastAppOutcomes by remember { mutableStateOf<List<CurrentAffairsTranslationManager.PerAppUploadOutcome>>(emptyList()) }
+
+    var uploadOption by remember { mutableIntStateOf(0) } // 0: Paste, 1: File
     var showEditAppsDialogForCA by remember { mutableStateOf<MonthlyCurrentAffairsModel?>(null) }
 
-    // DUAL UPLOAD SYSTEM STATE (Method A: Legacy, Method B: Multilingual Single JSON)
-    var mainUploadMethod by remember { mutableIntStateOf(1) } // Default to the single multilingual upload flow
-    var multilingualJsonInput by remember { mutableStateOf("") }
-    var multilingualValidationError by remember { mutableStateOf<String?>(null) }
-    var multilingualValidationSuccess by remember { mutableStateOf<String?>(null) }
-    var multilingualValidationReport by remember { mutableStateOf<UniversalCurrentAffairsManager.ValidationReport?>(null) }
-    var multilingualUploadOption by remember { mutableIntStateOf(0) } // 0: Paste, 1: File
-
-    val all13Languages = remember {
-        listOf(
-            Triple("en", "English", "en-IN"),
-            Triple("hi", "Hindi", "hi-IN"),
-            Triple("te", "Telugu", "te-IN"),
-            Triple("mr", "Marathi", "mr-IN"),
-            Triple("bn", "Bengali", "bn-IN"),
-            Triple("or", "Odia", "or-IN"),
-            Triple("kn", "Kannada", "kn-IN"),
-            Triple("ml", "Malayalam", "ml-IN"),
-            Triple("ta", "Tamil", "ta-IN"),
-            Triple("gu", "Gujarati", "gu-IN"),
-            Triple("pa", "Punjabi", "pa-IN"),
-            Triple("as", "Assamese", "as-IN"),
-            Triple("mni", "Manipuri", "mni-IN")
-        )
-    }
+    var selectedPdfUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPdfName by remember { mutableStateOf<String?>(null) }
+    var selectedPdfSizeBytes by remember { mutableLongStateOf(0L) }
+    var pdfUploadProgress by remember { mutableFloatStateOf(0f) }
 
     // Activation State
     var isActive by remember { mutableStateOf(true) }
@@ -107,7 +89,7 @@ fun AdminCurrentAffairsTab() {
     var endDate by remember { mutableStateOf("9999-12-31") }
     var endTime by remember { mutableStateOf("23:59") }
     var cardImageUrl by remember { mutableStateOf("") }
-    var isPublishingMethodA by remember { mutableStateOf(false) }
+    var isPublishingEnglishUpload by remember { mutableStateOf(false) }
 
     val launchCurrentAffairsCropPicker = com.example.ui.components.rememberAdminImageCropPicker(
         spec = com.example.ui.components.UploadImageType.CURRENT_AFFAIRS_CARD
@@ -140,12 +122,38 @@ fun AdminCurrentAffairsTab() {
                         } ?: throw IllegalStateException("Unable to open selected file stream.")
                     }
                     jsonInput = content
+                    englishPreview = null
+                    lastAppOutcomes = emptyList()
                     validationError = null
-                    validationSuccess = "File loaded successfully. Click 'Validate & Preview' to inspect."
+                    validationSuccess = "English JSON file loaded. Click 'Validate & Preview' to inspect MCQs."
                     uploadOption = 0 // Switch to editor view
                 } catch (e: Exception) {
                     validationError = "Error reading file: ${e.message}"
                     validationSuccess = null
+                }
+            }
+        }
+    }
+
+    val caPdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val meta = withContext(Dispatchers.IO) {
+                    FirebaseSyncManager.validateCurrentAffairsPdfUri(context, uri)
+                }
+                if (meta.isValid) {
+                    selectedPdfUri = uri
+                    selectedPdfName = meta.fileName
+                    selectedPdfSizeBytes = meta.sizeBytes
+                    validationError = null
+                    validationSuccess = "Validated PDF: ${meta.fileName} (${meta.sizeBytes / 1024} KB)."
+                } else {
+                    selectedPdfUri = null
+                    selectedPdfName = null
+                    selectedPdfSizeBytes = 0L
+                    validationError = meta.errorMessage ?: "Invalid PDF file selected."
                 }
             }
         }
@@ -942,39 +950,29 @@ fun AdminCurrentAffairsTab() {
                     }
                 }
 
-                if (mainUploadMethod == 0) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Legacy single-language upload",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            color = Color(0xFF0F172A)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFEFF6FF),
+                    border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Translate,
+                            contentDescription = null,
+                            tint = Color(0xFF1D4ED8),
+                            modifier = Modifier.size(18.dp)
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(supportedLanguages) { lang ->
-                                val isSelected = selectedUploadLanguage.equals(lang, ignoreCase = true)
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { selectedUploadLanguage = lang },
-                                    label = {
-                                        Text(
-                                            text = lang,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 12.sp
-                                        )
-                                    },
-                                    leadingIcon = if (isSelected) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    } else null
-                                )
-                            }
-                        }
+                        Text(
+                            text = "Upload in English only. Translations into each Exam App's 2 regional languages are auto-prepared for Admin approval.",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF1E3A8A)
+                        )
                     }
                 }
 
@@ -1097,148 +1095,449 @@ fun AdminCurrentAffairsTab() {
             }
         }
         
-        // 3. Single Current Affairs upload
+        // 3. ENGLISH-ONLY CURRENT AFFAIRS UPLOAD & 2-LANGUAGE AUTO-TRANSLATION
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_ca_english_upload_card")
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("3. Single Current Affairs Upload & Validation", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    "Upload one multilingual JSON and optionally attach one monthly PDF.",
-                    fontSize = 12.sp,
-                    color = Color(0xFF475569)
+                    text = "3. English Current Affairs MCQ Upload & Auto-Translation",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = Color(0xFF0F172A)
                 )
 
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val isNarrow = maxWidth < 480.dp
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFF0FDF4),
+                    border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Paste or upload English-only MCQs. Target Exam Apps automatically receive English live immediately, plus draft translations in their 2 configured languages (pending Admin verify/approve).",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF166534),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+
+                TabRow(
+                    selectedTabIndex = uploadOption,
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    divider = {}
+                ) {
+                    Tab(
+                        selected = uploadOption == 0,
+                        onClick = { uploadOption = 0 },
+                        modifier = Modifier.testTag("ca_tab_paste_english_json"),
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Paste English JSON", fontSize = 12.sp)
+                            }
+                        }
+                    )
+                    Tab(
+                        selected = uploadOption == 1,
+                        onClick = { uploadOption = 1 },
+                        modifier = Modifier.testTag("ca_tab_upload_english_file"),
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Upload JSON File", fontSize = 12.sp)
+                            }
+                        }
+                    )
+                }
+
+                if (uploadOption == 1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(106.dp)
+                            .background(Color(0xFFF1F5F9), RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Button(
+                                onClick = { filePickerLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF475569)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ca_pick_english_json_file_button")
+                            ) {
+                                Icon(Icons.Default.UploadFile, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Select English JSON File")
+                            }
+                            Text(
+                                text = "Loads English Current Affairs MCQs from device storage",
+                                fontSize = 11.5.sp,
+                                color = Color.Gray,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Optional Monthly PDF attachment
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { caPdfPickerLauncher.launch(arrayOf("application/pdf", "application/octet-stream")) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (selectedPdfUri == null) "Attach Optional Monthly PDF" else "Replace Attached PDF", fontSize = 12.sp)
+                    }
+                    if (selectedPdfUri != null) {
+                        TextButton(
+                            onClick = {
+                                selectedPdfUri = null
+                                selectedPdfName = null
+                                selectedPdfSizeBytes = 0L
+                                pdfUploadProgress = 0f
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Remove")
+                        }
+                    }
+                }
+                if (selectedPdfUri != null) {
+                    Text(
+                        text = "Attached PDF: ${selectedPdfName ?: "Document"} (${selectedPdfSizeBytes / 1024} KB)",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF334155)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "English MCQ JSON:",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF475569)
+                        )
+                        TextButton(
+                            onClick = {
+                                jsonInput = CurrentAffairsTranslationManager.getSampleEnglishCaJson(selectedMonth, selectedYear)
+                                validationError = null
+                                validationSuccess = null
+                                englishPreview = null
+                                lastAppOutcomes = emptyList()
+                            },
+                            modifier = Modifier.testTag("ca_load_english_sample_button"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Load English Sample JSON", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = jsonInput,
+                        onValueChange = {
+                            jsonInput = it
+                            validationError = null
+                            validationSuccess = null
+                            englishPreview = null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .testTag("ca_english_json_input"),
+                        placeholder = { Text("Paste English MCQ JSON ({ \"title\": ..., \"questions\": [...] })...") },
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
+                    )
+                }
+
+                if (validationError != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF1F5F9),
+                        color = Color(0xFFFEF2F2),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFECACA)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (isNarrow) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (mainUploadMethod == 0) Color.White else Color.Transparent,
-                                    shadowElevation = if (mainUploadMethod == 0) 2.dp else 0.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { mainUploadMethod = 0 }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.FormatListBulleted,
-                                            contentDescription = null,
-                                            tint = if (mainUploadMethod == 0) Color(0xFF2563EB) else Color(0xFF64748B),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "Method A: Single-Language Upload (Legacy)",
-                                            fontSize = 12.sp,
-                                            fontWeight = if (mainUploadMethod == 0) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (mainUploadMethod == 0) Color(0xFF1E293B) else Color(0xFF64748B)
-                                        )
-                                    }
-                                }
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Error, contentDescription = null, tint = Color(0xFFDC2626))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(validationError!!, color = Color(0xFFDC2626), fontSize = 12.sp)
+                        }
+                    }
+                }
 
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (mainUploadMethod == 1) Color.White else Color.Transparent,
-                                    shadowElevation = if (mainUploadMethod == 1) 2.dp else 0.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { mainUploadMethod = 1 }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Translate,
-                                            contentDescription = null,
-                                            tint = if (mainUploadMethod == 1) Color(0xFF16A34A) else Color(0xFF64748B),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "Method B: Multilingual JSON Upload (All 13 Languages)",
-                                            fontSize = 12.sp,
-                                            fontWeight = if (mainUploadMethod == 1) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (mainUploadMethod == 1) Color(0xFF1E293B) else Color(0xFF64748B)
-                                        )
+                if (validationSuccess != null) {
+                    Surface(
+                        color = Color(0xFFF0FDF4),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(validationSuccess!!, color = Color(0xFF16A34A), fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                if (isPublishingEnglishUpload && uploadProgressText != null) {
+                    Surface(
+                        color = Color(0xFFF5F3FF),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PremiumRainbowLoader(
+                                size = RainbowLoaderSize.SMALL,
+                                contentDesc = "Preparing translations"
+                            )
+                            Text(
+                                text = uploadProgressText!!,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF4C1D95)
+                            )
+                        }
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        enabled = !isPublishingEnglishUpload,
+                        onClick = {
+                            val parsed = CurrentAffairsTranslationManager.validateAndParseEnglishCaJson(
+                                jsonString = jsonInput,
+                                fallbackMonth = selectedMonth,
+                                fallbackYear = selectedYear
+                            )
+                            parsed.fold(
+                                onSuccess = { preview ->
+                                    selectedMonth = preview.month
+                                    selectedYear = preview.year
+                                    englishPreview = preview
+                                    validationError = null
+                                    validationSuccess = "Validated ${preview.questions.size} English MCQs (${preview.setCount} Sets) for ${preview.month} ${preview.year}."
+                                },
+                                onFailure = { err ->
+                                    englishPreview = null
+                                    validationSuccess = null
+                                    validationError = err.message ?: "Invalid English MCQ JSON."
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("ca_validate_english_json_button")
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Validate & Preview", fontSize = 12.sp)
+                    }
+
+                    Button(
+                        enabled = !isPublishingEnglishUpload,
+                        onClick = {
+                            if (isPublishingEnglishUpload) return@Button
+                            if (selectedAppIds.isEmpty()) {
+                                validationError = "Please select at least one target Exam App."
+                                return@Button
+                            }
+                            val parsed = CurrentAffairsTranslationManager.validateAndParseEnglishCaJson(
+                                jsonString = jsonInput,
+                                fallbackMonth = selectedMonth,
+                                fallbackYear = selectedYear
+                            )
+                            val preview = parsed.getOrElse { err ->
+                                validationError = err.message ?: "Invalid English MCQ JSON."
+                                validationSuccess = null
+                                return@Button
+                            }
+                            selectedMonth = preview.month
+                            selectedYear = preview.year
+                            englishPreview = preview
+                            val targetIdsSnapshot = selectedAppIds.toList()
+                            val pdfUriSnapshot = selectedPdfUri
+
+                            scope.launch {
+                                isPublishingEnglishUpload = true
+                                uploadProgressText = "Checking Admin authorization…"
+                                try {
+                                    val primaryAppId = targetIdsSnapshot.firstOrNull() ?: SampleData.currentActiveAppId.value
+                                    val authCheck = AdminFirebaseAuthManager.requireAuthorizedCloudAdmin(
+                                        context = context,
+                                        appId = primaryAppId
+                                    )
+                                    if (authCheck.isFailure) {
+                                        validationError = authCheck.exceptionOrNull()?.message ?: "Firebase Admin authorization required."
+                                        validationSuccess = null
+                                        return@launch
                                     }
+
+                                    var uploadedPdfUrl = ""
+                                    if (pdfUriSnapshot != null) {
+                                        uploadProgressText = "Uploading attached monthly PDF…"
+                                        val uploadResult = FirebaseSyncManager.uploadCurrentAffairsPdfStreamingAndAwait(
+                                            context = context,
+                                            appId = primaryAppId,
+                                            month = preview.month,
+                                            year = preview.year.toIntOrNull() ?: 2026,
+                                            pdfUri = pdfUriSnapshot,
+                                            isMultiApp = targetIdsSnapshot.size > 1,
+                                            onProgress = { pct -> pdfUploadProgress = (pct / 100f).coerceIn(0f, 1f) }
+                                        )
+                                        if (uploadResult.isFailure) {
+                                            validationError = "PDF upload failed: ${uploadResult.exceptionOrNull()?.message}"
+                                            validationSuccess = null
+                                            return@launch
+                                        }
+                                        uploadedPdfUrl = uploadResult.getOrThrow().downloadUrl
+                                    }
+
+                                    val outcomeResult = CurrentAffairsTranslationManager.uploadEnglishCaAndAutoTranslateForApps(
+                                        preview = preview,
+                                        targetAppIds = targetIdsSnapshot,
+                                        isActive = isActive,
+                                        startDate = startDate,
+                                        startTime = startTime,
+                                        endDate = endDate,
+                                        endTime = endTime,
+                                        cardImageUrl = cardImageUrl,
+                                        pdfUrl = uploadedPdfUrl,
+                                        syncToCloud = true,
+                                        onProgress = { stepMsg -> uploadProgressText = stepMsg }
+                                    )
+
+                                    outcomeResult.fold(
+                                        onSuccess = { outcome ->
+                                            lastAppOutcomes = outcome.appOutcomes
+                                            val totalDrafts = outcome.appOutcomes.sumOf { it.pendingDrafts }
+                                            validationError = null
+                                            validationSuccess = "Uploaded ${outcome.totalQuestionsUploaded} English MCQs to ${outcome.appOutcomes.size} Exam Apps & prepared $totalDrafts translation draft(s) for Admin approval below."
+                                            jsonInput = ""
+                                            englishPreview = null
+                                            selectedPdfUri = null
+                                            selectedPdfName = null
+                                            selectedPdfSizeBytes = 0L
+                                            Toast.makeText(
+                                                context,
+                                                "Uploaded English MCQs & auto-prepared regional drafts!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        onFailure = { err ->
+                                            validationError = "Upload failed: ${err.message}"
+                                            validationSuccess = null
+                                        }
+                                    )
+                                } finally {
+                                    isPublishingEnglishUpload = false
+                                    uploadProgressText = null
                                 }
                             }
+                        },
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .heightIn(min = 48.dp)
+                            .testTag("ca_upload_and_translate_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        if (isPublishingEnglishUpload) {
+                            PremiumRainbowLoader(
+                                size = RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false
+                            )
                         } else {
-                            Row(modifier = Modifier.padding(4.dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (mainUploadMethod == 0) Color.White else Color.Transparent,
-                                    shadowElevation = if (mainUploadMethod == 0) 2.dp else 0.dp,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { mainUploadMethod = 0 }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.FormatListBulleted,
-                                            contentDescription = null,
-                                            tint = if (mainUploadMethod == 0) Color(0xFF2563EB) else Color(0xFF64748B),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Method A: Single-Language Upload (Legacy)",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (mainUploadMethod == 0) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (mainUploadMethod == 0) Color(0xFF1E293B) else Color(0xFF64748B)
-                                        )
-                                    }
-                                }
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isPublishingEnglishUpload) "Translating…" else "Upload & Auto-Translate (${selectedAppIds.size})",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
+                // Parsed English Preview + Target Auto-Translation Languages
+                val activePreview = englishPreview
+                if (activePreview != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Preview: ${activePreview.title} • ${activePreview.questions.size} English MCQs (${activePreview.setCount} Sets)",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                            val distinctTargetLangs = selectedAppIds
+                                .flatMap { CurrentAffairsTranslationManager.getTargetTranslationLanguagesForApp(it) }
+                                .distinct()
+                                .map { SupportedLanguageCatalog.findByCode(it).nativeLabel }
+                            if (distinctTargetLangs.isNotEmpty()) {
+                                Text(
+                                    text = "Auto-Translation Targets (Pending Approval): ${distinctTargetLangs.joinToString(", ")}",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF4338CA),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            activePreview.questions.take(3).forEachIndexed { idx, q ->
                                 Surface(
+                                    color = Color.White,
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (mainUploadMethod == 1) Color.White else Color.Transparent,
-                                    shadowElevation = if (mainUploadMethod == 1) 2.dp else 0.dp,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { mainUploadMethod = 1 }
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Translate,
-                                            contentDescription = null,
-                                            tint = if (mainUploadMethod == 1) Color(0xFF16A34A) else Color(0xFF64748B),
-                                            modifier = Modifier.size(16.dp)
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        MathAndHighlightText(
+                                            text = "${idx + 1}. ${q.questionText}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF0F172A)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Method B: Multilingual JSON Upload (All 13 Languages)",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (mainUploadMethod == 1) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (mainUploadMethod == 1) Color(0xFF1E293B) else Color(0xFF64748B)
+                                            text = "Correct: Option ${q.correctOption}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF16A34A),
+                                            modifier = Modifier.padding(top = 4.dp)
                                         )
                                     }
                                 }
@@ -1247,430 +1546,32 @@ fun AdminCurrentAffairsTab() {
                     }
                 }
 
-                if (mainUploadMethod == 0) {
-                    // METHOD A: EXISTING LANGUAGE-WISE UPLOAD (LEGACY)
-                    TabRow(
-                        selectedTabIndex = uploadOption,
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        divider = {}
+                if (lastAppOutcomes.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFEFF6FF),
+                        border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Tab(
-                            selected = uploadOption == 0,
-                            onClick = { uploadOption = 0 },
-                            text = { 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Paste JSON")
-                                }
-                            }
-                        )
-                        Tab(
-                            selected = uploadOption == 1,
-                            onClick = { uploadOption = 1 },
-                            text = { 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Upload JSON File")
-                                }
-                            }
-                        )
-                    }
-
-                    if (uploadOption == 1) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(110.dp)
-                                .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Button(
-                                    onClick = { filePickerLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF475569))
-                                ) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Select JSON File")
-                                }
-                                Text("Imports JSON array directly from local storage", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 6.dp))
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "JSON Array of MCQs:",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Gray
-                            )
-                            TextButton(
-                                onClick = {
-                                    jsonInput = """
-{
-  "title": "August 2025 Current Affairs - 25 MCQs",
-  "language": "English",
-  "questions": [
-    {
-      "question": "What was the repo rate retained by the RBI Monetary Policy Committee in August 2025?",
-      "options": [
-        "5.00%",
-        "5.25%",
-        "5.50%",
-        "5.75%"
-      ],
-      "explanation": "The RBI Monetary Policy Committee kept the repo rate unchanged at 5.50% in August 2025."
-    },
-    {
-      "question": "What was India's real GDP growth rate in Q1 of FY 2025-26, according to the August 2025 data?",
-      "options": [
-        "6.5%",
-        "7.0%",
-        "7.8%",
-        "8.4%"
-      ],
-      "explanation": "India's real GDP grew by 7.8% in the first quarter of FY 2025-26."
-    },
-    {
-      "question": "On which date was National Space Day celebrated in India in 2025?",
-      "options": [
-        "15 August",
-        "23 August",
-        "24 August",
-        "29 August"
-      ],
-      "explanation": "National Space Day was celebrated on 23 August 2025. The 2025 theme was 'Aryabhatta to Gaganyaan: Ancient Wisdom to Infinite Possibilities'."
-    }
-  ]
-}
-                                    """.trimIndent()
-                                    validationError = null
-                                    validationSuccess = null
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text("Load Sample Template", fontSize = 11.sp)
-                            }
-                        }
-                        
-                        OutlinedTextField(
-                            value = jsonInput,
-                            onValueChange = { 
-                                jsonInput = it
-                                validationError = null
-                                validationSuccess = null
-                                parsedPreviewQuestions = emptyList()
-                            },
-                            modifier = Modifier.fillMaxWidth().height(180.dp),
-                            placeholder = { Text("Paste JSON array or questions list here...") },
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
-                        )
-                    }
-
-                    // Validation Status Area
-                    if (validationError != null) {
-                        Surface(
-                            color = Color(0xFFFEF2F2),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Error, contentDescription = null, tint = Color(0xFFDC2626))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(validationError!!, color = Color(0xFFDC2626), fontSize = 12.5.sp)
-                            }
-                        }
-                    }
-
-                    if (validationSuccess != null) {
-                        Surface(
-                            color = Color(0xFFF0FDF4),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(validationSuccess!!, color = Color(0xFF16A34A), fontSize = 12.5.sp)
-                            }
-                        }
-                    }
-                    
-                    // Action Buttons
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                if (jsonInput.isBlank()) {
-                                    validationError = "Please enter or paste JSON content to validate."
-                                    return@OutlinedButton
-                                }
-                                val inputSnapshot = jsonInput
-                                val curMonth = selectedMonth
-                                val curYear = selectedYear
-                                scope.launch {
-                                    try {
-                                        val resultTriple = withContext(Dispatchers.Default) {
-                                            val trimmed = inputSnapshot.trim()
-                                            var extractedTitle = ""
-                                            var detectedM = curMonth
-                                            var detectedY = curYear
-                                            val arr = if (trimmed.startsWith("[")) {
-                                                JSONArray(trimmed)
-                                            } else if (trimmed.startsWith("{")) {
-                                                val obj = JSONObject(trimmed)
-                                                extractedTitle = obj.optString("title", "")
-                                                if (extractedTitle.isNotBlank()) {
-                                                    for (m in months) {
-                                                        if (extractedTitle.contains(m, ignoreCase = true)) {
-                                                            detectedM = m
-                                                            break
-                                                        }
-                                                    }
-                                                    val yMatch = Regex("""\b(202\d|203\d)\b""").find(extractedTitle)
-                                                    if (yMatch != null && years.contains(yMatch.value)) {
-                                                        detectedY = yMatch.value
-                                                    }
-                                                }
-                                                when {
-                                                    obj.has("questions") -> obj.getJSONArray("questions")
-                                                    obj.has("mcqs") -> obj.getJSONArray("mcqs")
-                                                    obj.has("data") -> obj.getJSONArray("data")
-                                                    obj.has("items") -> obj.getJSONArray("items")
-                                                    else -> throw IllegalArgumentException("Root JSON object must contain 'questions' or 'mcqs' array.")
-                                                }
-                                            } else {
-                                                throw IllegalArgumentException("Invalid format: Must be a JSON array or object.")
-                                            }
-
-                                            val total = arr.length()
-                                            val totalSets = (total + 9) / 10
-                                            val optionLetters = listOf("A", "B", "C", "D", "E", "F")
-                                            val previewList = mutableListOf<Map<String, Any>>()
-
-                                            for (i in 0 until minOf(3, total)) {
-                                                val q = arr.getJSONObject(i)
-                                                val text = q.optString("questionText", q.optString("question", "Question ${i + 1}"))
-                                                val exp = q.optString("explanation", q.optString("expl", ""))
-
-                                                val optionsMap = mutableMapOf<String, String>()
-                                                if (q.has("options")) {
-                                                    val optRaw = q.get("options")
-                                                    if (optRaw is JSONArray) {
-                                                        for (idx in 0 until optRaw.length()) {
-                                                            optionsMap[optionLetters.getOrElse(idx) { ('A' + idx).toString() }] = optRaw.getString(idx)
-                                                        }
-                                                    } else if (optRaw is JSONObject) {
-                                                        val keys = optRaw.keys()
-                                                        while (keys.hasNext()) {
-                                                            val k = keys.next().uppercase()
-                                                            optionsMap[k] = optRaw.optString(k, "")
-                                                        }
-                                                    }
-                                                }
-
-                                                var ans = q.optString("correctOption", q.optString("answer", "")).trim().uppercase()
-                                                if (ans.isEmpty() && exp.isNotBlank() && optionsMap.isNotEmpty()) {
-                                                    val matches = optionsMap.filter { (_, optText) ->
-                                                        optText.isNotBlank() && exp.contains(optText, ignoreCase = true)
-                                                    }
-                                                    ans = matches.maxByOrNull { it.value.length }?.key ?: "A"
-                                                } else if (ans.isEmpty()) {
-                                                    ans = "A"
-                                                }
-
-                                                previewList.add(mapOf("text" to text, "ans" to ans, "exp" to exp))
-                                            }
-                                            val detectedMonthYear = if (extractedTitle.isNotBlank()) " | Detected: $detectedM $detectedY" else ""
-                                            val msg = "✓ Valid format: $total MCQs ready$detectedMonthYear. Will be organized into $totalSets Sets (max 10 Qs/set)."
-                                            Triple(previewList, Pair(detectedM, detectedY), msg)
-                                        }
-                                        selectedMonth = resultTriple.second.first
-                                        selectedYear = resultTriple.second.second
-                                        parsedPreviewQuestions = resultTriple.first
-                                        validationError = null
-                                        validationSuccess = resultTriple.third
-                                    } catch (e: Exception) {
-                                        validationError = "Invalid JSON: ${e.message}"
-                                        validationSuccess = null
-                                        parsedPreviewQuestions = emptyList()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Validate & Preview")
-                        }
-
-                        Button(
-                            onClick = {
-                                if (isPublishingMethodA) return@Button
-                                if (selectedAppIds.isEmpty()) {
-                                    validationError = "Please select at least one target app."
-                                    return@Button
-                                }
-                                if (jsonInput.isBlank()) {
-                                    validationError = "JSON content is empty."
-                                    return@Button
-                                }
-                                val cleanedJson = jsonInput.trimStart('\uFEFF')
-                                val inputObject = runCatching { JSONObject(cleanedJson) }.getOrNull()
-                                val isUniversalJson = inputObject?.has("languages") == true ||
-                                    inputObject?.optJSONArray("questions")?.optJSONObject(0)?.has("translations") == true
-                                if (!isUniversalJson) {
-                                    val uploadLanguageCode = UniversalCurrentAffairsManager
-                                        .resolveMediumMapping(selectedUploadLanguage).bcp47Code
-                                    val mismatchedApps = allApps.filter { app ->
-                                        selectedAppIds.contains(app.id) &&
-                                            UniversalCurrentAffairsManager.detectAppMedium(app).bcp47Code != uploadLanguageCode
-                                    }
-                                    if (mismatchedApps.isNotEmpty()) {
-                                        validationError =
-                                            "Single-language content is $uploadLanguageCode, but selected apps include other mediums. Use the multilingual upload or select only matching apps."
-                                        validationSuccess = null
-                                        return@Button
-                                    }
-                                }
-                                val inputSnapshot = cleanedJson
-                                val targetIdsSnapshot = selectedAppIds.toList()
-                                scope.launch {
-                                    isPublishingMethodA = true
-                                    try {
-                                        val activeId = SampleData.currentActiveAppId.value
-                                        val primaryAppId = targetIdsSnapshot.firstOrNull() ?: activeId
-                                        val authCheck = AdminFirebaseAuthManager.requireAuthorizedCloudAdmin(
-                                            context = context,
-                                            appId = primaryAppId
-                                        )
-                                        if (authCheck.isFailure) {
-                                            validationError = "❌ ${authCheck.exceptionOrNull()?.message ?: "Firebase Admin authorization required."}"
-                                            validationSuccess = null
-                                            return@launch
-                                        }
-
-                                        val result = SampleData.processCurrentAffairsMcqsAndAwait(
-                                            jsonString = inputSnapshot,
-                                            month = selectedMonth,
-                                            year = selectedYear,
-                                            targetAppIds = targetIdsSnapshot,
-                                            isActive = isActive,
-                                            startDate = startDate,
-                                            startTime = startTime,
-                                            endDate = endDate,
-                                            endTime = endTime,
-                                            cardImageUrl = cardImageUrl,
-                                            selectedLanguage = selectedUploadLanguage
-                                        )
-
-                                        if (result.isSuccess) {
-                                            val count = result.getOrNull() ?: 0
-                                            val targetNames = allApps.filter { selectedAppIds.contains(it.id) }.take(5).joinToString(", ") { it.name } +
-                                                if (selectedAppIds.size > 5) " (+${selectedAppIds.size - 5} more)" else ""
-                                            val setsCount = (count + 9) / 10
-
-                                            validationSuccess = "🎉 Successfully published & synced $count Current Affairs MCQs ($setsCount Sets) to: $targetNames!"
-                                            validationError = null
-                                            parsedPreviewQuestions = emptyList()
-                                            Toast.makeText(context, "Published & confirmed sync to ${selectedAppIds.size} apps!", Toast.LENGTH_SHORT).show()
-                                            jsonInput = "" // Clear only after confirmed sync
-                                        } else {
-                                            val error = result.exceptionOrNull()?.message ?: "Unknown error"
-                                            validationError = "❌ Publishing failed: $error"
-                                            validationSuccess = null
-                                        }
-                                    } finally {
-                                        isPublishingMethodA = false
-                                    }
-                                }
-                            },
-                            enabled = !isPublishingMethodA,
-                            modifier = Modifier.weight(1.2f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isPublishingMethodA) "Publishing..." else "Publish to (${selectedAppIds.size}) Apps")
-                        }
-                    }
-                    
-                    // Parsed Questions Preview Snippets
-                    if (parsedPreviewQuestions.isNotEmpty()) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Sample Question Preview (${parsedPreviewQuestions.size} shown):",
-                                fontSize = 12.sp,
+                                text = "Per-App Auto-Translation Summary",
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF334155)
+                                color = Color(0xFF1E3A8A)
                             )
-                            parsedPreviewQuestions.forEachIndexed { idx, q ->
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        MathAndHighlightText(
-                                            text = "${idx + 1}. ${q["text"]}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF0F172A)
-                                        )
-                                        Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = "Correct: Option ${q["ans"]}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF16A34A)
-                                            )
-                                            if ((q["exp"] as? String)?.isNotBlank() == true) {
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                MathAndHighlightText(
-                                                    text = "• Exp: ${q["exp"]}",
-                                                    fontSize = 10.5.sp,
-                                                    color = Color(0xFF64748B)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                            lastAppOutcomes.forEach { out ->
+                                Text(
+                                    text = "• ${out.appId}: ${out.translatedLanguages.joinToString(", ")} (${out.pendingDrafts} pending review${if (out.failedDrafts > 0) ", ${out.failedDrafts} failed" else ""})",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF1E40AF)
+                                )
                             }
                         }
                     }
-                } else {
-                    // METHOD B: NEW SINGLE MULTILINGUAL JSON UPLOAD (ALL 13 LANGUAGES)
-                    MultilingualUploadSection(
-                        selectedMonth = selectedMonth,
-                        selectedYear = selectedYear,
-                        isActive = isActive,
-                        startDate = startDate,
-                        startTime = startTime,
-                        endDate = endDate,
-                        endTime = endTime,
-                        cardImageUrl = cardImageUrl,
-                        allApps = allApps,
-                        selectedAppIds = selectedAppIds,
-                        all13Languages = all13Languages
-                    )
                 }
             }
         }
@@ -1902,6 +1803,8 @@ fun AdminCurrentAffairsTab() {
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
+        AdminCaTranslationReviewSection()
+        Spacer(modifier = Modifier.height(14.dp))
         AdminCaMcqEditorSection()
     }
             6 -> {
@@ -2106,1040 +2009,7 @@ fun AdminCurrentAffairsTab() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MultilingualUploadSection(
-    selectedMonth: String,
-    selectedYear: String,
-    isActive: Boolean,
-    startDate: String,
-    startTime: String,
-    endDate: String,
-    endTime: String,
-    cardImageUrl: String,
-    allApps: List<com.example.model.AppTenantModel>,
-    selectedAppIds: Set<String>,
-    all13Languages: List<Triple<String, String, String>>
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var uploadOption by remember { mutableIntStateOf(0) } // 0: Paste, 1: File
-    var jsonText by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-    var validationSuccess by remember { mutableStateOf<String?>(null) }
-    var validationReport by remember { mutableStateOf<UniversalCurrentAffairsManager.ValidationReport?>(null) }
-    var isPublishing by remember { mutableStateOf(false) }
-    var showVersionHistory by remember { mutableStateOf(false) }
-    var selectedPdfUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedPdfName by remember { mutableStateOf<String?>(null) }
-    var selectedPdfSizeBytes by remember { mutableLongStateOf(0L) }
-    var pdfUploadProgress by remember { mutableFloatStateOf(0f) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let {
-            scope.launch {
-                try {
-                    val content = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(it)?.use { inputStream ->
-                            inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
-                                reader.readText()
-                            }.trimStart('\uFEFF')
-                        } ?: throw IllegalStateException("Unable to open selected file stream.")
-                    }
-                    if (content.isNotBlank()) {
-                        jsonText = content
-                        validationError = null
-                        validationReport = null
-                        Toast.makeText(context, "JSON loaded from file!", Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Error reading file: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    val pdfPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                val meta = withContext(Dispatchers.IO) {
-                    FirebaseSyncManager.validateCurrentAffairsPdfUri(context, uri)
-                }
-                if (meta.isValid) {
-                    selectedPdfUri = uri
-                    selectedPdfName = meta.fileName
-                    selectedPdfSizeBytes = meta.sizeBytes
-                    validationError = null
-                    validationSuccess = "Validated PDF: ${meta.fileName} (${meta.sizeBytes / 1024} KB). It will stream upload with the monthly compilation."
-                } else {
-                    selectedPdfUri = null
-                    selectedPdfName = null
-                    selectedPdfSizeBytes = 0L
-                    validationSuccess = null
-                    validationError = meta.errorMessage ?: "Invalid PDF file selected."
-                }
-            }
-        }
-    }
-
-    fun validateUpload() {
-        val selectedIds = selectedAppIds.toList()
-        val report = UniversalCurrentAffairsManager.validateUniversalJson(
-            jsonString = jsonText,
-            fallbackMonth = selectedMonth,
-            fallbackYear = selectedYear.toIntOrNull() ?: 2026,
-            targetAppIds = selectedIds
-        )
-        val translationErrors = report.parsedCompilation?.let {
-            UniversalCurrentAffairsManager.validateTranslationsForApps(it, selectedIds)
-        }.orEmpty()
-        validationReport = if (report.isValid && translationErrors.isNotEmpty()) {
-            report.copy(
-                isValid = false,
-                errors = report.errors + translationErrors,
-                parsedCompilation = null
-            )
-        } else {
-            report
-        }
-        if (validationReport?.isValid == true) {
-            validationError = null
-            validationSuccess = "Validated ${report.parsedQuestionCount} questions for ${selectedIds.size} selected apps across ${report.supportedLanguages.size} languages."
-        } else {
-            validationSuccess = null
-            validationError = validationReport?.errors?.joinToString("\n").orEmpty()
-                .ifBlank { "Select at least one app and provide valid Current Affairs JSON." }
-        }
-    }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        // Banner
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFFF0FDF4),
-            border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.Language, contentDescription = null, tint = Color(0xFF15803D), modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "Single Multilingual Current Affairs Upload",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.5.sp,
-                        color = Color(0xFF14532D)
-                    )
-                }
-                Text(
-                    text = "Upload one multilingual JSON for selected apps. Each app receives only its configured medium, and publication is blocked if any selected app is missing a complete translation.",
-                    fontSize = 12.sp,
-                    color = Color(0xFF166534)
-                )
-            }
-        }
-
-        // Quick Load Template & File Picker controls
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isNarrow = maxWidth < 520.dp
-            if (isNarrow) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = uploadOption == 0,
-                            onClick = { uploadOption = 0 },
-                            label = { Text("Paste JSON Text", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = uploadOption == 1,
-                            onClick = {
-                                uploadOption = 1
-                                filePickerLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                            },
-                            label = { Text("Upload JSON File", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            jsonText = generateSample13LanguageJson(selectedMonth, selectedYear.toIntOrNull() ?: 2026)
-                            validationError = null
-                            validationSuccess = "Loaded 13-Language Sample JSON!"
-                            validationReport = UniversalCurrentAffairsManager.validateUniversalJson(jsonText, selectedMonth, selectedYear.toIntOrNull() ?: 2026)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Load 13-Language Sample JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = uploadOption == 0,
-                        onClick = { uploadOption = 0 },
-                        label = { Text("Paste JSON Text", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    )
-                    FilterChip(
-                        selected = uploadOption == 1,
-                        onClick = {
-                            uploadOption = 1
-                            filePickerLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                        },
-                        label = { Text("Upload JSON File", fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            jsonText = generateSample13LanguageJson(selectedMonth, selectedYear.toIntOrNull() ?: 2026)
-                            validationError = null
-                            validationSuccess = "Loaded 13-Language Sample JSON!"
-                            validationReport = UniversalCurrentAffairsManager.validateUniversalJson(jsonText, selectedMonth, selectedYear.toIntOrNull() ?: 2026)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Load 13-Lang Sample JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf", "application/octet-stream")) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (selectedPdfUri == null) "Attach Current Affairs PDF" else "Replace PDF")
-            }
-            if (selectedPdfUri != null) {
-                TextButton(onClick = {
-                    selectedPdfUri = null
-                    selectedPdfName = null
-                    selectedPdfSizeBytes = 0L
-                    pdfUploadProgress = 0f
-                }) {
-                    Text("Remove")
-                }
-            }
-        }
-        if (selectedPdfUri != null) {
-            Text(
-                text = "Ready to stream ${selectedPdfName ?: "PDF"} (${selectedPdfSizeBytes / 1024} KB) for $selectedMonth $selectedYear.",
-                fontSize = 11.sp,
-                color = Color(0xFF475569)
-            )
-        }
-        if (isPublishing && selectedPdfUri != null && pdfUploadProgress > 0f && pdfUploadProgress < 1f) {
-            LinearProgressIndicator(
-                progress = { pdfUploadProgress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // Input Box
-        OutlinedTextField(
-            value = jsonText,
-            onValueChange = {
-                jsonText = it
-                validationError = null
-                validationSuccess = null
-                validationReport = null
-            },
-            placeholder = { Text("Paste single multilingual JSON or load 13-Language template...", fontSize = 12.sp) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp),
-            textStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
-        )
-
-        // Validation & Audit Trigger Button
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val isNarrow = maxWidth < 480.dp
-            if (isNarrow) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            validateUpload()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Validate & Preview", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showVersionHistory = !showVersionHistory },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Version Snapshots (${UniversalCurrentAffairsManager.versionHistoryState.size})", fontSize = 12.sp)
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            validateUpload()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Validate & Preview", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showVersionHistory = !showVersionHistory }
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Version Snapshots (${UniversalCurrentAffairsManager.versionHistoryState.size})", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        // Status Messages
-        if (!validationError.isNullOrBlank()) {
-            Surface(
-                color = Color(0xFFFEF2F2),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, Color(0xFFFECACA)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = validationError!!,
-                    color = Color(0xFFDC2626),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        if (!validationSuccess.isNullOrBlank()) {
-            Surface(
-                color = Color(0xFFF0FDF4),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = validationSuccess!!,
-                    color = Color(0xFF16A34A),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        // 13-LANGUAGES DETECTION MATRIX & DISTRIBUTION REPORT
-        val report = validationReport
-        if (report != null && report.parsedCompilation != null) {
-            val comp = report.parsedCompilation!!
-
-            Text(
-                text = "1. 13-Languages Detection Matrix & Script Purity Audit",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = Color(0xFF0F172A)
-            )
-
-            // Matrix Grid
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                all13Languages.chunked(3).forEach { rowLangs ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowLangs.forEach { (shortCode, langName, bcp47) ->
-                            val detectedQCount = comp.questions.count { q ->
-                                q.translations.containsKey(bcp47) || q.translations.keys.any {
-                                    UniversalCurrentAffairsManager.resolveMediumMapping(it).shortLangCode == shortCode
-                                }
-                            }
-                            val isDetected = detectedQCount > 0
-                            val matchingAppsCount = allApps.count { app ->
-                                UniversalCurrentAffairsManager.detectAppMedium(app).shortLangCode == shortCode
-                            }
-
-                            Card(
-                                shape = RoundedCornerShape(8.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isDetected) Color(0xFFF0FDF4) else Color(0xFFF8FAFC)
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isDetected) Color(0xFF86EFAC) else Color(0xFFE2E8F0)
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Surface(
-                                            color = if (isDetected) Color(0xFF16A34A) else Color(0xFF94A3B8),
-                                            shape = RoundedCornerShape(4.dp)
-                                        ) {
-                                            Text(
-                                                text = shortCode.uppercase(),
-                                                color = Color.White,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = if (isDetected) "✓ Detected" else "Not Present",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isDetected) Color(0xFF15803D) else Color(0xFF94A3B8)
-                                        )
-                                    }
-                                    Text(
-                                        text = langName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.5.sp,
-                                        color = Color(0xFF1E293B)
-                                    )
-                                    Text(
-                                        text = "$detectedQCount Qs • $matchingAppsCount Tenant Apps",
-                                        fontSize = 10.sp,
-                                        color = Color(0xFF64748B)
-                                    )
-                                }
-                            }
-                        }
-                        repeat(3 - rowLangs.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            val previewApps = allApps.filter { selectedAppIds.contains(it.id) }
-            val previewMediums = previewApps
-                .map { UniversalCurrentAffairsManager.detectAppMedium(it) }
-                .distinctBy { it.bcp47Code }
-            if (previewMediums.isNotEmpty()) {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("Preview by selected app medium", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                        previewMediums.forEach { medium ->
-                            val question = comp.questions.firstOrNull { it.translations.containsKey(medium.bcp47Code) }
-                            val translation = question?.translations?.get(medium.bcp47Code)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    "${medium.mediumName} • ${medium.bcp47Code}",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF1E40AF)
-                                )
-                                if (question != null && translation != null) {
-                                    Text("${question.category}: ${translation.question}", fontSize = 11.5.sp)
-                                    listOf("A", "B", "C", "D").forEach { key ->
-                                        Text("$key. ${translation.options[key].orEmpty()}", fontSize = 10.5.sp, color = Color(0xFF475569))
-                                    }
-                                    Text("Correct: ${question.correctOption}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
-                                    Text("Explanation: ${translation.explanation}", fontSize = 10.5.sp, color = Color(0xFF475569))
-                                } else {
-                                    Text("Translation missing — this medium cannot be published.", fontSize = 10.5.sp, color = Color(0xFFDC2626))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Pre-Publish Distribution Report
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
-                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "2. Pre-Publish Multi-App Distribution Summary",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        color = Color(0xFF1E3A8A)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Target Month: ${comp.month} ${comp.year}", fontSize = 12.sp, color = Color(0xFF1E40AF))
-                        Text("Total Questions: ${comp.questions.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E40AF))
-                    }
-                    Text(
-                        text = "Publishing targets ${selectedAppIds.size} selected apps only. Each receives content exclusively in its configured medium.",
-                        fontSize = 11.5.sp,
-                        color = Color(0xFF2563EB)
-                    )
-                }
-            }
-
-            suspend fun publishCompilationAndAwait(pdfUrl: String, pdfStoragePath: String) {
-                val existingComp = UniversalCurrentAffairsManager.universalCompilationsState
-                    .firstOrNull {
-                        it.month.equals(comp.month, ignoreCase = true) && it.year == comp.year
-                    }
-                val existingPdfUrl = existingComp?.pdfUrl.orEmpty()
-                val existingPdfPath = existingComp?.pdfStoragePath.orEmpty()
-                val primaryTargetAppId = selectedAppIds.firstOrNull() ?: SampleData.currentActiveAppId.value
-                val resolvedTenantId = com.example.util.TenantAuthManager.resolveBindingForAppId(primaryTargetAppId).firebaseAuthTenantId
-                val finalCompilation = comp.copy(
-                    month = comp.month,
-                    year = comp.year,
-                    isActive = isActive,
-                    mappedAppIds = selectedAppIds.toList(),
-                    startDate = startDate,
-                    startTime = startTime,
-                    endDate = endDate,
-                    endTime = endTime,
-                    cardImageUrl = cardImageUrl,
-                    pdfUrl = pdfUrl.ifBlank { comp.pdfUrl.ifBlank { existingPdfUrl } },
-                    pdfStoragePath = pdfStoragePath.ifBlank { comp.pdfStoragePath.ifBlank { existingPdfPath } },
-                    tenantId = resolvedTenantId
-                )
-                val missingTranslations = UniversalCurrentAffairsManager.validateTranslationsForApps(
-                    finalCompilation,
-                    selectedAppIds.toList()
-                )
-                if (missingTranslations.isNotEmpty()) {
-                    validationError = missingTranslations.joinToString("\n")
-                    validationSuccess = null
-                    return
-                }
-                val publishResult = UniversalCurrentAffairsManager.publishUniversalCompilationAndAwait(
-                    compilation = finalCompilation,
-                    actionType = "SINGLE_JSON_MULTILINGUAL_PUBLISH",
-                    summaryNote = "Published to ${selectedAppIds.size} selected apps across ${finalCompilation.supportedLanguages.size} languages"
-                )
-                if (publishResult.isSuccess) {
-                    val published = publishResult.getOrThrow()
-                    validationSuccess = "Published & synced v${published.version}; app-specific delivery confirmed below."
-                    validationError = null
-                    Toast.makeText(
-                        context,
-                        "Published ${published.month} ${published.year} to ${selectedAppIds.size} selected apps.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    validationError = "Publish Error: ${publishResult.exceptionOrNull()?.message ?: "Cloud synchronization failed."}"
-                    validationSuccess = null
-                }
-            }
-
-            // ATOMIC PUBLISHING BUTTON
-            Button(
-                onClick = {
-                    val targetIds = selectedAppIds.toList()
-                    if (targetIds.isEmpty()) {
-                        validationError = "Select at least one target app."
-                        return@Button
-                    }
-                    scope.launch {
-                        isPublishing = true
-                        pdfUploadProgress = 0f
-                        try {
-                            val activeId = SampleData.currentActiveAppId.value
-                            val primaryAppId = targetIds.first()
-                            val isMultiAppPublish = targetIds.size > 1 || primaryAppId != activeId
-                            val authCheck = AdminFirebaseAuthManager.requireAuthorizedCloudAdmin(
-                                context = context,
-                                appId = primaryAppId
-                            )
-                            if (authCheck.isFailure) {
-                                validationError = authCheck.exceptionOrNull()?.message ?: "Firebase Admin authorization required."
-                                validationSuccess = null
-                                return@launch
-                            }
-
-                            val pdfUri = selectedPdfUri
-                            if (pdfUri == null) {
-                                publishCompilationAndAwait("", "")
-                            } else {
-                                val validatedCompilation = validationReport?.parsedCompilation
-                                    ?: throw IllegalStateException("Validate the JSON before uploading the PDF.")
-                                val uploadResult = FirebaseSyncManager.uploadCurrentAffairsPdfStreamingAndAwait(
-                                    context = context,
-                                    appId = primaryAppId,
-                                    month = validatedCompilation.month,
-                                    year = validatedCompilation.year,
-                                    pdfUri = pdfUri,
-                                    isMultiApp = isMultiAppPublish,
-                                    onProgress = { pct ->
-                                        pdfUploadProgress = (pct / 100f).coerceIn(0f, 1f)
-                                    }
-                                )
-                                if (uploadResult.isFailure) {
-                                    validationError = "PDF upload failed: ${uploadResult.exceptionOrNull()?.message ?: "Unknown upload error"}"
-                                    validationSuccess = null
-                                    return@launch
-                                }
-                                val uploadedMeta = uploadResult.getOrThrow()
-                                publishCompilationAndAwait(
-                                    pdfUrl = uploadedMeta.downloadUrl,
-                                    pdfStoragePath = uploadedMeta.storagePath
-                                )
-                            }
-                        } catch (e: Exception) {
-                            validationError = "Publish failed: ${e.message}"
-                            validationSuccess = null
-                        } finally {
-                            isPublishing = false
-                        }
-                    }
-                },
-                enabled = !isPublishing && validationReport?.isValid == true,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(Icons.Default.Publish, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isPublishing) "Uploading & Publishing..." else "Publish / Update (${selectedAppIds.size} Apps)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-
-            val selectedApps = allApps.filter { selectedAppIds.contains(it.id) }
-            if (selectedApps.isNotEmpty()) {
-                var distributionStatusPage by remember(comp.id, selectedAppIds) { mutableIntStateOf(0) }
-                var distributionStatusPageSize by remember(comp.id, selectedAppIds) { mutableIntStateOf(25) }
-                val distributionPageApps = selectedApps
-                    .drop(distributionStatusPage * distributionStatusPageSize)
-                    .take(distributionStatusPageSize)
-                Card(
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Per-app upload and distribution status", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        AdminPaginationControls(
-                            currentPage = distributionStatusPage,
-                            totalItems = selectedApps.size,
-                            pageSize = distributionStatusPageSize,
-                            onPageChange = { distributionStatusPage = it },
-                            onPageSizeChange = {
-                                distributionStatusPageSize = it
-                                distributionStatusPage = 0
-                            }
-                        )
-                        distributionPageApps.forEach { app ->
-                            val medium = UniversalCurrentAffairsManager.detectAppMedium(app)
-                            val statusKey = "${comp.id}_${app.id}"
-                            val status = UniversalCurrentAffairsManager.appDistributionStatusState[statusKey]
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${app.name} • ${medium.mediumCode} (${medium.languageName})", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        text = status?.let { "${it.status}: ${it.questionCount} questions${if (it.error.isNotBlank()) " • ${it.error}" else ""}" }
-                                            ?: "Waiting for publish",
-                                        fontSize = 10.5.sp,
-                                        color = if (status?.status == "FAILED" || status?.status == "BLOCKED") Color(0xFFDC2626) else Color(0xFF475569)
-                                    )
-                                }
-                                if (status?.status == "FAILED") {
-                                    TextButton(
-                                        onClick = {
-                                            scope.launch {
-                                                val retryRes = UniversalCurrentAffairsManager.retryAppDistributionAndAwait(comp.id, app.id)
-                                                if (retryRes.isFailure) {
-                                                    validationError = "Retry failed: ${retryRes.exceptionOrNull()?.message}"
-                                                } else {
-                                                    validationSuccess = "Re-published Current Affairs to ${app.name}."
-                                                }
-                                            }
-                                        }
-                                    ) {
-                                        Text("Retry")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // VERSION SNAPSHOTS & ROLLBACK
-        if (showVersionHistory) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Multilingual Version Snapshots & 1-Click Rollback",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = Color(0xFF0F172A)
-                    )
-
-                    val history = UniversalCurrentAffairsManager.versionHistoryState
-                    if (history.isEmpty()) {
-                        Text("No previous version snapshots available.", fontSize = 12.sp, color = Color(0xFF64748B))
-                    } else {
-                        history.forEach { snap ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${snap.month} ${snap.year} — Version v${snap.versionNumber}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp,
-                                            color = Color(0xFF1E293B)
-                                        )
-                                        Text(
-                                            text = "${snap.summary} • ${snap.createdAt}",
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF64748B)
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val res = UniversalCurrentAffairsManager.rollbackToVersion(snap.versionId)
-                                            if (res.isSuccess) {
-                                                Toast.makeText(context, "Rolled back to Version v${snap.versionNumber}!", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, "Rollback failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                                        border = BorderStroke(1.dp, Color(0xFFFCA5A5))
-                                    ) {
-                                        Text("Rollback", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun generateSample13LanguageJson(month: String, year: Int): String {
-    return """
-{
-  "schema_version": "2.0",
-  "document_type": "universal_monthly_current_affairs",
-  "metadata": {
-    "month": "$month",
-    "year": $year,
-    "question_count": 1,
-    "supported_languages": ["en", "hi", "te", "mr", "bn", "or", "kn", "ml", "ta", "gu", "pa", "as", "mni"]
-  },
-  "languages": {
-    "en": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "What is the enhanced health insurance cover approved under Ayushman Bharat PM-JAY for senior citizens aged 70 and above?",
-          "options": {
-            "A": "₹5 Lakh per family per year",
-            "B": "₹2.5 Lakh per family per year",
-            "C": "₹10 Lakh per family per year",
-            "D": "₹7.5 Lakh per family per year"
-          },
-          "explanation": "The Union Cabinet approved health coverage of ₹5 Lakh per year for all senior citizens aged 70+ under Ayushman Bharat PM-JAY."
-        }
-      ]
-    },
-    "te": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ఆదాయంతో సంబంధం లేకుండా 70 ఏళ్లు పైబడిన సీనియర్ సిటిజన్లకు ఆయుష్మాన్ భారత్ PM-JAY కింద ఆమోదించబడిన ఆరోగ్య బీమా కవరేజ్ ఎంత?",
-          "options": {
-            "A": "కుటుంబానికి ఏడాదికి ₹5 లక్షలు",
-            "B": "కుటుంబానికి ఏడాదికి ₹2.5 లక్షలు",
-            "C": "కుటుంబానికి ఏడాదికి ₹10 లక్షలు",
-            "D": "కుటుంబానికి ఏడాదికి ₹7.5 లక్షలు"
-          },
-          "explanation": "70 ఏళ్లు నిండిన వృద్ధులందరికీ ఆయుష్మాన్ భారత్ PM-JAY కింద ప్రతి సంవత్సరం ₹5 లక్షల ఉచిత ఆరోగ్య కవరేజీని కేంద్ర మంత్రివర్గం ఆమోదించింది."
-        }
-      ]
-    },
-    "hi": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "आयुष्मान भारत PM-JAY के तहत 70 वर्ष और उससे अधिक आयु के वरिष्ठ नागरिकों के लिए कितना स्वास्थ्य बीमा स्वीकृत किया गया है?",
-          "options": {
-            "A": "₹5 लाख प्रति परिवार प्रति वर्ष",
-            "B": "₹2.5 लाख प्रति परिवार प्रति वर्ष",
-            "C": "₹10 लाख प्रति परिवार प्रति वर्ष",
-            "D": "₹7.5 लाख प्रति परिवार प्रति वर्ष"
-          },
-          "explanation": "केंद्रीय मंत्रिमंडल ने 70 वर्ष से अधिक आयु के सभी वरिष्ठ नागरिकों के लिए आयुष्मान भारत PM-JAY के तहत ₹5 लाख का मुफ्त बीमा स्वीकृत किया।"
-        }
-      ]
-    },
-    "mr": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "आयुष्मान भारत PM-JAY अंतर्गत ७० वर्षे आणि त्याहून अधिक वयाच्या ज्येष्ठांसाठी किती आरोग्य विमा मंजूर करण्यात आला आहे?",
-          "options": {
-            "A": "दरवर्षी प्रति कुटुंब ₹५ लाख",
-            "B": "दरवर्षी प्रति कुटुंब ₹२.५ लाख",
-            "C": "दरवर्षी प्रति कुटुंब ₹१० लाख",
-            "D": "दरवर्षी प्रति कुटुंब ₹७.५ लाख"
-          },
-          "explanation": "आयुष्मान भारत PM-JAY अंतर्गत ७० वर्षांवरील सर्व ज्येष्ठ नागरिकांसाठी ₹५ लाखांपर्यंतच्या मोफत आरोग्य विम्याला मंजुरी देण्यात आली."
-        }
-      ]
-    },
-    "bn": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "আয়ুষ্মান ভারত PM-JAY-এর অধীনে ৭০ বছর ও তার বেশি বয়সী প্রবীণ নাগরিকদের জন্য কত টাকার স্বাস্থ্য বীমা অনুমোদিত হয়েছে?",
-          "options": {
-            "A": "প্রতি পরিবার প্রতি বছর ₹৫ লাখ",
-            "B": "প্রতি পরিবার প্রতি বছর ₹২.৫ লাখ",
-            "C": "প্রতি পরিবার প্রতি বছর ₹১০ লাখ",
-            "D": "প্রতি পরিবার প্রতি বছর ₹৭.৫ লাখ"
-          },
-          "explanation": "আয়ুষ্মান ভারত PM-JAY-এর অধীনে ৭০ বছর বা তার বেশি বয়সী সকল প্রবীণ নাগরিকদের জন্য প্রতি বছর ₹৫ লাখ টাকার বিনামূল্যে চিকিৎসা বীমা অনুমোদিত হয়েছে।"
-        }
-      ]
-    },
-    "or": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ଆୟୁଷ୍ମାନ ଭାରତ PM-JAY ଅଧୀନରେ ୭୦ ବର୍ଷ କିମ୍ବା ତା’ଠାରୁ ଅଧିକ ବୟସ୍କ ନାଗରିକମାନଙ୍କ ପାଇଁ କେତେ ଟଙ୍କାର ସ୍ୱାସ୍ଥ୍ୟ ବୀମା ଅନୁମୋଦିତ ହୋଇଛି?",
-          "options": {
-            "A": "ପରିବାର ପିଛା ବାର୍ଷିକ ₹୫ ଲକ୍ଷ",
-            "B": "ପରିବାର ପିଛା ବାର୍ଷିକ ₹୨.୫ ଲକ୍ଷ",
-            "C": "ପରିବାର ପିଛା ବାର୍ଷିକ ₹୧୦ ଲକ୍ଷ",
-            "D": "ପରିବାର ପିଛା ବାର୍ଷିକ ₹୭.୫ ଲକ୍ଷ"
-          },
-          "explanation": "ଆୟୁଷ୍ମାନ ଭାରତ PM-JAY ଅଧୀନରେ ୭୦ ବର୍ଷରୁ ଅଧିକ ସମସ୍ତ ବରିଷ୍ଠ ନାଗରିକଙ୍କ ପାଇଁ ବାର୍ଷିକ ₹୫ ଲକ୍ଷର ମାଗଣା ସ୍ୱାସ୍ଥ୍ୟ କଭରେଜ୍ ଅନୁମୋଦନ କରାଯାଇଛି।"
-        }
-      ]
-    },
-    "kn": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ಆಯುಷ್ಮಾನ್ ಭಾರತ್ PM-JAY ಅಡಿಯಲ್ಲಿ 70 ವರ್ಷ ಮತ್ತು ಅದಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ವಯಸ್ಸಿನ ಹಿರಿಯ ನಾಗರಿಕರಿಗೆ ಎಷ್ಟು ಉಚಿತ ಆರೋಗ್ಯ ವಿಮೆ ನೀಡಲಾಗಿದೆ?",
-          "options": {
-            "A": "ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ವರ್ಷಕ್ಕೆ ₹5 ಲಕ್ಷ",
-            "B": "ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ವರ್ಷಕ್ಕೆ ₹2.5 ಲಕ್ಷ",
-            "C": "ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ವರ್ಷಕ್ಕೆ ₹10 ಲಕ್ಷ",
-            "D": "ಪ್ರತಿ ಕುಟುಂಬಕ್ಕೆ ವರ್ಷಕ್ಕೆ ₹7.5 ಲಕ್ಷ"
-          },
-          "explanation": "70 ವರ್ಷ ಮೇಲ್ಪಟ್ಟ ಪ್ರತಿಯೊಬ್ಬ ಹಿರಿಯ ನಾಗರಿಕರಿಗೂ ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಅಡಿಯಲ್ಲಿ ವರ್ಷಕ್ಕೆ ₹5 ಲಕ್ಷ ಉಚಿತ ಆರೋಗ್ಯ ವಿಮೆ ಅನುಮೋದಿಸಲಾಗಿದೆ."
-        }
-      ]
-    },
-    "ml": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ആയുഷ്മാൻ ഭാരത് PM-JAY പദ്ധതിക്ക് കീഴിൽ 70 വയസ്സും അതിൽ കൂടുതലുമുള്ള മുതിർന്ന പൗരന്മാർക്ക് എത്ര രൂപയുടെ ആരോഗ്യ ഇൻഷുറൻസ് അംഗീകരിച്ചു?",
-          "options": {
-            "A": "പ്രതിവർഷം കുടുംബത്തിന് ₹5 ലക്ഷം",
-            "B": "പ്രതിവർഷം കുടുംബത്തിന് ₹2.5 ലക്ഷം",
-            "C": "പ്രതിവർഷം കുടുംബത്തിന് ₹10 ലക്ഷം",
-            "D": "പ്രതിവർഷം കുടുംബത്തിന് ₹7.5 ലക്ഷം"
-          },
-          "explanation": "70 വയസ്സ് കഴിഞ്ഞ എല്ലാ മുതിർന്ന പൗരന്മാർക്കും പ്രതിവർഷം ₹5 ലക്ഷത്തിന്റെ സൗജന്യ ചികിത്സാ കവറേജ് കേന്ദ്ര മന്ത്രിസഭ അംഗീകരിച്ചു."
-        }
-      ]
-    },
-    "ta": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ஆயுஷ்மான் பாரத் PM-JAY திட்டத்தின் கீழ் 70 வயது மற்றும் அதற்கு மேற்பட்ட மூத்த குடிமக்களுக்கு அனுமதிக்கப்பட்ட இலவச மருத்துவக் காப்பீடு எவ்வளவு?",
-          "options": {
-            "A": "ஆண்டுக்கு குடும்பத்திற்கு ₹5 லட்சம்",
-            "B": "ஆண்டுக்கு குடும்பத்திற்கு ₹2.5 லட்சம்",
-            "C": "ஆண்டுக்கு குடும்பத்திற்கு ₹10 லட்சம்",
-            "D": "ஆண்டுக்கு குடும்பத்திற்கு ₹7.5 லட்சம்"
-          },
-          "explanation": "70 வயதுக்கு மேற்பட்ட அனைத்து மூத்த குடிமக்களுக்கும் ஆயுஷ்மான் பாரத் திட்டத்தின் கீழ் ஆண்டுக்கு ₹5 லட்சம் இலவச மருத்துவக் காப்பீடு வழங்க மத்திய அமைச்சரவை ஒப்புதல் அளித்துள்ளது."
-        }
-      ]
-    },
-    "gu": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "આયુષ્માન ભારત PM-JAY હેઠળ 70 વર્ષ અને તેથી વધુ વયના વરિષ્ઠ નાગરિકો માટે કેટલું સ્વાસ્થ્ય વીમા કવચ મંજૂર કરવામાં આવ્યું છે?",
-          "options": {
-            "A": "પરિવાર દીઠ વાર્ષિક ₹5 લાખ",
-            "B": "પરિવાર દીઠ વાર્ષિક ₹2.5 લાખ",
-            "C": "પરિવાર દીઠ વાર્ષિક ₹10 લાખ",
-            "D": "પરિવાર દીઠ વાર્ષિક ₹7.5 લાખ"
-          },
-          "explanation": "કેન્દ્રીય કેબિનેટે 70 વર્ષ કે તેથી વધુ વયના તમામ વરિષ્ઠ નાગરિકો માટે આયુષ્માન ભારત હેઠળ વાર્ષિક ₹5 લાખનું મફત કવરેજ મંજૂર કર્યું છે."
-        }
-      ]
-    },
-    "pa": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "ਆਯੁਸ਼ਮਾਨ ਭਾਰਤ PM-JAY ਤਹਿਤ 70 ਸਾਲ ਅਤੇ ਉਸ ਤੋਂ ਵੱਧ ਉਮਰ ਦੇ ਬਜ਼ੁਰਗ ਨਾਗਰਿਕਾਂ ਲਈ ਕਿੰਨਾ ਸਿਹਤ ਬੀਮਾ ਪ੍ਰਵਾਨ ਕੀਤਾ ਗਿਆ ਹੈ?",
-          "options": {
-            "A": "₹5 ਲੱਖ ਪ੍ਰਤੀ ਪਰਿਵਾਰ ਪ੍ਰਤੀ ਸਾਲ",
-            "B": "₹2.5 ਲੱਖ ਪ੍ਰਤੀ ਪਰਿਵਾਰ ਪ੍ਰਤੀ ਸਾਲ",
-            "C": "₹10 ਲੱਖ ਪ੍ਰਤੀ ਪਰਿਵਾਰ ਪ੍ਰਤੀ ਸਾਲ",
-            "D": "₹7.5 ਲੱਖ ਪ੍ਰਤੀ ਪਰਿਵਾਰ ਪ੍ਰਤੀ ਸਾਲ"
-          },
-          "explanation": "70 ਸਾਲ ਤੋਂ ਵੱਧ ਉਮਰ ਦੇ ਸਾਰੇ ਬਜ਼ੁਰਗਾਂ ਲਈ ਆਯੁਸ਼ਮਾਨ ਭਾਰਤ ਤਹਿਤ ਸਾਲਾਨਾ ₹5 ਲੱਖ ਦੇ ਮੁਫ਼ਤ ਇਲਾਜ ਦੀ ਮਨਜ਼ੂਰੀ ਦਿੱਤੀ ਗਈ ਹੈ।"
-        }
-      ]
-    },
-    "as": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "আয়ুষ্মান ভাৰত PM-JAY ৰ অধীনত ৭০ বছৰ বা তাতকৈ অধিক বয়সৰ জ্যেষ্ঠ নাগৰিকসকলৰ বাবে কিমান টকাৰ স্বাস্থ্য বীমা অনুমোদন কৰা হৈছে?",
-          "options": {
-            "A": "প্ৰতি পৰিয়ালত বছৰি ₹৫ লাখ",
-            "B": "প্ৰতি পৰিয়ালত বছৰি ₹২.৫ লাখ",
-            "C": "প্ৰতি পৰিয়ালত বছৰি ১০ লাখ",
-            "D": "প্ৰতি পৰিয়ালত বছৰি ₹৭.৫ লাখ"
-          },
-          "explanation": "৭০ বছৰৰ ঊৰ্ধ্বৰ সকলো জ্যেষ্ঠ নাগৰিকৰ বাবে আয়ুষ্মান ভাৰতৰ অধীনত বছৰি ₹৫ লাখৰ বিনামূলীয়া স্বাস্থ্য বীমা অনুমোদন জনোৱা হৈছে।"
-        }
-      ]
-    },
-    "mni": {
-      "questions": [
-        {
-          "id": "CA-001",
-          "category": "National Affairs",
-          "correctOption": "A",
-          "question": "Ayushman Bharat PM-JAY gi makhada chahi 70 amasung masigi mathakta leiba ahal singi kaba Health Insurance amangba kayeelagi ayaba pikhre?",
-          "options": {
-            "A": "₹5 Lakh per family per year",
-            "B": "₹2.5 Lakh per family per year",
-            "C": "₹10 Lakh per family per year",
-            "D": "₹7.5 Lakh per family per year"
-          },
-          "explanation": "Ayushman Bharat PM-JAY gi makhada chahi 70 mathakgi ahal pumnamakgi chahi khudinggi ₹5 Lakh gi health insurance ayaba pikhre."
-        }
-      ]
-    }
-  }
-}
-    """.trimIndent()
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

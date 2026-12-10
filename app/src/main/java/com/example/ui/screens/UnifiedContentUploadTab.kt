@@ -659,7 +659,12 @@ fun UnifiedContentUploadTab(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 20.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Inspecting content file"
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Inspecting file signature, MIME type & schema...", fontSize = 12.sp, color = Color(0xFF475569))
                             }

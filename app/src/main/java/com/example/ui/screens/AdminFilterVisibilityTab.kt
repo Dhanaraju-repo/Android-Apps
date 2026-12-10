@@ -723,10 +723,11 @@ fun AdminFilterVisibilityTab() {
                         modifier = Modifier.weight(0.6f)
                     ) {
                         if (isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Publishing filter visibility"
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Publishing...", color = Color.White, fontWeight = FontWeight.Bold)

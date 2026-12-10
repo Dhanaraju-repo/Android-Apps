@@ -368,10 +368,11 @@ fun AdminTenantGeneratorTab() {
                             .height(40.dp)
                     ) {
                         if (isRunningBackup) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Running backup"
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Running Background Scan & Backup...", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)

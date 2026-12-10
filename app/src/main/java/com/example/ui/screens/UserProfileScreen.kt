@@ -45,6 +45,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.example.data.SampleData
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import com.example.db.AppDatabase
 import com.example.model.LegalDocType
 import com.example.model.LegalDocument
@@ -475,10 +477,12 @@ fun UserProfileScreen(
                                                                     .background(Color.Black.copy(alpha = 0.45f)),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
-                                                                CircularProgressIndicator(
-                                                                    modifier = Modifier.size(32.dp),
-                                                                    color = Color.White,
-                                                                    strokeWidth = 2.5.dp
+                                                                PremiumRainbowLoader(
+                                                                    size = RainbowLoaderSize.MEDIUM,
+                                                                    customDiameter = 34.dp,
+                                                                    showHaloBackdrop = false,
+                                                                    contentDesc = "Uploading profile photo",
+                                                                    testTag = "profile_photo_loading_spinner"
                                                                 )
                                                             }
                                                         }

@@ -60,6 +60,10 @@ import kotlin.math.*
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.testTag
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Exact Peach Cream Color Palette for Summary & Questions Area (Sets and Subtopics Result Screens)
 private val PeachCreamSectionBg = Color(0xFFFFF1E6)
@@ -159,17 +163,26 @@ fun ResultScreen(
         questions.mapIndexed { idx, q -> q.id to idx }.toMap()
     }
 
-    val filteredQs = remember(questions, userAnswers, selectedFilter) {
-        questions.filterIndexed { idx, q ->
-            val ans = userAnswers[q.id]
-                ?: userAnswers[q.questionText]
-                ?: userAnswers[idx.toString()]
-            when (selectedFilter) {
-                "Mistakes" -> ans != null && !ans.equals(q.correctOption, ignoreCase = true)
-                "Skipped" -> ans == null
-                "Correct" -> ans != null && ans.equals(q.correctOption, ignoreCase = true)
-                else -> true
+    var isFilteringResults by remember { mutableStateOf(false) }
+    var filteredQs by remember(questions, userAnswers) { mutableStateOf(questions) }
+    LaunchedEffect(questions, userAnswers, selectedFilter) {
+        isFilteringResults = true
+        try {
+            filteredQs = withContext(Dispatchers.Default) {
+                questions.filterIndexed { idx, q ->
+                    val ans = userAnswers[q.id]
+                        ?: userAnswers[q.questionText]
+                        ?: userAnswers[idx.toString()]
+                    when (selectedFilter) {
+                        "Mistakes" -> ans != null && !ans.equals(q.correctOption, ignoreCase = true)
+                        "Skipped" -> ans == null
+                        "Correct" -> ans != null && ans.equals(q.correctOption, ignoreCase = true)
+                        else -> true
+                    }
+                }
             }
+        } finally {
+            isFilteringResults = false
         }
     }
 
@@ -1053,14 +1066,24 @@ fun ResultScreen(
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.MenuBook,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.MenuBook,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
+                                }
+                                if (isFilteringResults) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    PremiumRainbowLoader(
+                                        size = RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Filtering result questions",
+                                        testTag = "result_filter_rainbow_loader"
+                                    )
+                                }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = "Detailed Solutions & Concept Review",
@@ -1171,8 +1194,19 @@ fun ResultScreen(
                         val isUserCorrect = userAns != null && userAns.equals(reviewQ.correctOption, ignoreCase = true)
                         val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
                         val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
-                        val resolvedReviewMcq = remember(reviewQ.id, reviewQ.updatedAt, selectedLangCode, visibilityConfig) {
-                            com.example.util.MultilingualExamManager.resolveLocalizedMcq(reviewQ, selectedLangCode)
+                        val safeReviewLang = if (reviewQ.subjectId == "subj-current-affairs" &&
+                            !com.example.util.CurrentAffairsTranslationManager.isTranslationApprovedForStudent(reviewQ, selectedLangCode)
+                        ) {
+                            "en"
+                        } else {
+                            selectedLangCode
+                        }
+                        val resolvedReviewMcq = remember(reviewQ.id, reviewQ.updatedAt, safeReviewLang, visibilityConfig) {
+                            com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+                                question = reviewQ,
+                                requestedLanguageCode = safeReviewLang,
+                                requireVerified = true
+                            )
                         }
                         val isRtlReview = com.example.model.isRtlLanguage(resolvedReviewMcq.resolvedLanguageCode)
 
@@ -1686,8 +1720,19 @@ fun QuestionSolutionCard(
 
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
             val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
-            val resolvedCardMcq = remember(question.id, question.updatedAt, selectedLangCode, visibilityConfig) {
-                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+            val safeCardLang = if (question.subjectId == "subj-current-affairs" &&
+                !com.example.util.CurrentAffairsTranslationManager.isTranslationApprovedForStudent(question, selectedLangCode)
+            ) {
+                "en"
+            } else {
+                selectedLangCode
+            }
+            val resolvedCardMcq = remember(question.id, question.updatedAt, safeCardLang, visibilityConfig) {
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+                    question = question,
+                    requestedLanguageCode = safeCardLang,
+                    requireVerified = true
+                )
             }
             val isRtlCard = com.example.model.isRtlLanguage(resolvedCardMcq.resolvedLanguageCode)
 

@@ -479,7 +479,12 @@ fun RecommendedImageSizeHelper(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp, color = Color(0xFF2563EB))
+                        PremiumRainbowLoader(
+                            size = RainbowLoaderSize.SMALL,
+                            customDiameter = 16.dp,
+                            showHaloBackdrop = false,
+                            contentDesc = "Inspecting image"
+                        )
                         Text("Inspecting image dimensions & aspect ratio...", fontSize = 11.sp, color = Color(0xFF64748B))
                     }
                 } else if (metadata.isValid) {

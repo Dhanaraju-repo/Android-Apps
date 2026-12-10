@@ -401,7 +401,13 @@ fun ExternalArticleReaderScreen(
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        com.example.ui.components.PremiumRainbowLoader(
+                                            size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                            customDiameter = 20.dp,
+                                            showHaloBackdrop = false,
+                                            contentDesc = "Loading full article",
+                                            testTag = "external_article_loading_spinner"
+                                        )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Loading full article inside app...", fontSize = 12.5.sp, color = CaPalette.InkMuted)
                                     }

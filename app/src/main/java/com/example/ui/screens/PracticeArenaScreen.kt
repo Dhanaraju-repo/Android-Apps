@@ -8,6 +8,7 @@ import com.example.ui.components.premiumTargetAnimation
 import com.example.model.HighlightLocation
 import com.example.model.PracticeAppearanceSettings
 import com.example.model.PracticeEffectType
+import com.example.data.SampleData
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import kotlinx.coroutines.launch
 
@@ -668,6 +669,34 @@ fun PracticeArenaScreen(
                                 isTimerRunning = isTimerRunning,
                                 onToggleTimer = { isTimerRunning = !isTimerRunning }
                             )
+
+                            if (!isSessionLoaded) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isDarkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, if (isDarkMode) Color(0xFF475569) else Color(0xFFCBD5E1))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        PremiumRainbowLoader(
+                                            size = RainbowLoaderSize.SMALL,
+                                            customDiameter = 16.dp,
+                                            showHaloBackdrop = false,
+                                            contentDesc = "Restoring MCQ session",
+                                            testTag = "practice_session_loading_spinner"
+                                        )
+                                        Text(
+                                            text = "Syncing...",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                        )
+                                    }
+                                }
+                            }
 
                             // Progress Count Pill
                             Surface(
@@ -1347,6 +1376,22 @@ fun PracticeArenaScreen(
                     com.example.util.PracticeEffectController.triggerEffect(activeEffectType)
                 }
             }
+
+            if (isSubmitting) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.25f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PremiumRainbowLoadingCard(
+                        size = RainbowLoaderSize.MEDIUM,
+                        title = if (isMockTest) "Submitting Test..." else "Preparing Results...",
+                        subtitle = "Saving your answers & analytics",
+                        testTag = "mcq_submit_rainbow_loader"
+                    )
+                }
+            }
         }
     }
 
@@ -1492,17 +1537,26 @@ fun QuestionDetailPanel(
     val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
     val activeExamId by com.example.util.MultilingualExamManager.activeExamId.collectAsState()
     val unifiedExams by com.example.util.MultilingualExamManager.unifiedExams.collectAsState()
+    val activeTenantId by SampleData.currentActiveAppId
     val activeExamConfig = remember(unifiedExams, activeExamId, currentQuestion.appId) {
         val resolvedId = com.example.util.MultilingualExamManager.resolveUnifiedExamIdForApp(currentQuestion.appId)
         unifiedExams.firstOrNull { it.examId.equals(resolvedId, ignoreCase = true) }
             ?: unifiedExams.firstOrNull { it.examId == activeExamId }
             ?: com.example.util.MultilingualExamManager.getActiveExam()
     }
-    val supportedExamLanguages = remember(activeExamConfig, visibilityConfig) {
-        com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
-            examIdOrAppId = activeExamConfig.examId,
-            respectStudentVisibility = true
-        )
+    val isCurrentAffairsQuestion = currentQuestion.subjectId == "subj-current-affairs"
+    val supportedExamLanguages = remember(activeExamConfig, activeTenantId, currentQuestion, isCurrentAffairsQuestion, visibilityConfig) {
+        if (isCurrentAffairsQuestion) {
+            com.example.util.CurrentAffairsTranslationManager.getApprovedStudentLanguagesForCaQuestions(
+                appId = activeTenantId,
+                questions = listOf(currentQuestion)
+            )
+        } else {
+            com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
+                examIdOrAppId = activeExamConfig.examId,
+                respectStudentVisibility = true
+            )
+        }
     }
     val effectiveSelectedLangCode = remember(selectedLangCode, supportedExamLanguages) {
         if (supportedExamLanguages.any { it.code.equals(selectedLangCode, ignoreCase = true) }) {

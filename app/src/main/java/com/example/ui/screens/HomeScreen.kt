@@ -2561,21 +2561,6 @@ fun HomeLiveContentDashboard(
         ),
         label = "beaconPulseAlpha"
     )
-    val refreshSpinAngle = if (isRefreshing) {
-        val refreshInfiniteTransition = rememberInfiniteTransition(label = "refreshSpinTransition")
-        val angle by refreshInfiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "refreshSpinAngle"
-        )
-        angle
-    } else {
-        0f
-    }
     val posterGoldBrush = remember {
         Brush.linearGradient(
             colors = listOf(
@@ -2752,16 +2737,22 @@ fun HomeLiveContentDashboard(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Refresh live content metrics from Firestore",
-                                    tint = if (isRefreshing) liveColor else Color(0xFF34D399),
-                                    modifier = Modifier
-                                        .size(13.dp)
-                                        .graphicsLayer {
-                                            rotationZ = if (isRefreshing) refreshSpinAngle else 0f
-                                        }
-                                )
+                                if (isRefreshing) {
+                                    PremiumRainbowLoader(
+                                        size = RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Refreshing live dashboard metrics",
+                                        testTag = "dashboard_refresh_rainbow_loader"
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Refresh live content metrics from Firestore",
+                                        tint = Color(0xFF34D399),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
                             }
                         }
 

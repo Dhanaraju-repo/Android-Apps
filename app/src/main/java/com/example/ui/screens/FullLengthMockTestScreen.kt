@@ -51,6 +51,8 @@ import com.example.model.GeneratedMockTest
 import com.example.model.Question
 import com.example.model.PracticeAppearanceSettings
 import com.example.ui.components.PracticeAppearancePanel
+import com.example.ui.components.PremiumRainbowLoadingCard
+import com.example.ui.components.RainbowLoaderSize
 import com.example.ui.theme.resolveFontFamily
 import com.example.util.PracticeAppearanceManager
 import kotlinx.coroutines.delay
@@ -192,6 +194,7 @@ fun FullLengthMockTestScreen(
     var showExitConfirmDialog by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showPracticeAppearanceSheet by remember { mutableStateOf(false) }
+    var isSubmittingTest by remember { mutableStateOf(false) }
 
     // Appearance settings for Mock Tests (stored in independent mock_test_appearance_settings)
     val context = LocalContext.current
@@ -243,6 +246,8 @@ fun FullLengthMockTestScreen(
     }
 
     fun submitExamNow() {
+        if (isSubmittingTest) return
+        isSubmittingTest = true
         isTimerRunning = false
         val correct = questions.count { userAnswers[it.id] == it.correctOption }
         val wrong = questions.count { userAnswers.containsKey(it.id) && userAnswers[it.id] != it.correctOption }
@@ -981,7 +986,21 @@ fun FullLengthMockTestScreen(
         )
     }
 
-
+    if (isSubmittingTest) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.28f)),
+            contentAlignment = Alignment.Center
+        ) {
+            PremiumRainbowLoadingCard(
+                size = RainbowLoaderSize.LARGE,
+                title = "Submitting Mock Test...",
+                subtitle = "Calculating your score & section analytics",
+                testTag = "mock_test_submit_loader"
+            )
+        }
+    }
 }
 
 /**
@@ -1084,11 +1103,18 @@ private fun QuestionContentCard(
                     ?: com.example.util.MultilingualExamManager.getActiveExam()
             }
             val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
-            val readerLanguages = remember(activeExamConfig.examId, visibilityConfig) {
-                com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
-                    examIdOrAppId = activeExamConfig.examId,
-                    respectStudentVisibility = true
-                )
+            val readerLanguages = remember(activeAppId, activeExamConfig.examId, question, visibilityConfig) {
+                if (question.subjectId == "subj-current-affairs") {
+                    com.example.util.CurrentAffairsTranslationManager.getApprovedStudentLanguagesForCaQuestions(
+                        appId = activeAppId,
+                        questions = listOf(question)
+                    )
+                } else {
+                    com.example.util.MultilingualExamManager.getReaderLanguagesForExam(
+                        examIdOrAppId = activeExamConfig.examId,
+                        respectStudentVisibility = true
+                    )
+                }
             }
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
             val effectiveSelectedLangCode = remember(selectedLangCode, readerLanguages) {

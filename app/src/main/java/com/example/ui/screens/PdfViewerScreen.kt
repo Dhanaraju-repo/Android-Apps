@@ -42,6 +42,8 @@ import com.example.data.SampleData
 import com.example.model.Subject
 import com.example.model.TopicModel
 import com.example.model.UnitModel
+import com.example.ui.components.PremiumRainbowLoader
+import com.example.ui.components.RainbowLoaderSize
 import com.example.util.PdfUploadMetricsCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -560,7 +562,11 @@ fun PdfViewerScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    CircularProgressIndicator(color = Color(0xFFF59E0B))
+                    PremiumRainbowLoader(
+                        size = RainbowLoaderSize.LARGE,
+                        contentDesc = loadingStatusText,
+                        testTag = "pdf_main_loading_spinner"
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = loadingStatusText,
@@ -672,10 +678,10 @@ fun PdfViewerScreen(
                                             .background(Color(0xFFF8FAFC)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color(0xFF94A3B8)
+                                        PremiumRainbowLoader(
+                                            size = RainbowLoaderSize.MEDIUM,
+                                            contentDesc = "Loading page ${index + 1}",
+                                            testTag = "pdf_page_loading_spinner"
                                         )
                                     }
                                 }

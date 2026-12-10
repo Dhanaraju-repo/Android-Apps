@@ -243,10 +243,11 @@ fun AdminLiveDashboardTab() {
                                 .height(38.dp)
                         ) {
                             if (isApplying) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(15.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.White
+                                com.example.ui.components.PremiumRainbowLoader(
+                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                    customDiameter = 18.dp,
+                                    showHaloBackdrop = false,
+                                    contentDesc = "Saving dashboard"
                                 )
                             } else {
                                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -516,10 +517,11 @@ fun AdminLiveDashboardTab() {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E), contentColor = Color.White)
                     ) {
                         if (isApplying) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Saving dashboard"
                             )
                         } else {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(17.dp))

@@ -433,11 +433,12 @@ fun LuxuryInlineAuthStatusStrip(
                                 modifier = Modifier.size(18.dp)
                             )
                         } else {
-                            LuxuryOrbitalAuthEmblem(
-                                size = 20.dp,
-                                primaryArcColor = LuxuryAuthPalette.GoldAccent,
-                                secondaryArcColor = accentColor,
-                                coreColor = LuxuryAuthPalette.PlumInk
+                            PremiumRainbowLoader(
+                                size = RainbowLoaderSize.SMALL,
+                                customDiameter = 22.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = titleText,
+                                testTag = "auth_inline_rainbow_loader"
                             )
                         }
                     }
@@ -585,15 +586,11 @@ fun LuxuryAuthHandoffBanner(
                                     modifier = Modifier.size(22.dp)
                                 )
                             } else {
-                                LuxuryOrbitalAuthEmblem(
-                                    size = 24.dp,
-                                    primaryArcColor = LuxuryAuthPalette.GoldAccent,
-                                    secondaryArcColor = if (flowType == AuthFlowType.ONE_TAP) {
-                                        LuxuryAuthPalette.LavenderAccent
-                                    } else {
-                                        LuxuryAuthPalette.DeepTeal
-                                    },
-                                    coreColor = LuxuryAuthPalette.PlumInk
+                                PremiumRainbowLoader(
+                                    size = RainbowLoaderSize.SMALL,
+                                    customDiameter = 26.dp,
+                                    contentDesc = "Authenticating",
+                                    testTag = "auth_handoff_rainbow_loader"
                                 )
                             }
                         }

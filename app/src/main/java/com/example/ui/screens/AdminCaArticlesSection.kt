@@ -605,7 +605,12 @@ fun AdminCaArticlesSection() {
                             .testTag("admin_ca_save_article_button")
                     ) {
                         if (isSaving) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Syncing article"
+                            )
                         } else {
                             Text(if (editingId != null) "Update & Sync Article" else "Save & Sync Article", fontWeight = FontWeight.Bold)
                         }
@@ -1225,8 +1230,12 @@ private fun InternalArticleTranslationReviewDialog(
                             enabled = !isDrafting,
                             modifier = Modifier.testTag("admin_ca_translate_retry_btn")
                         ) {
-                            if (isDrafting) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                            else Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            if (isDrafting) com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 16.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Translating article"
+                            ) else Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Translate / Retry ${if (isUrduTab) "Urdu" else motherLang.englishName}", fontSize = 11.5.sp)
                         }

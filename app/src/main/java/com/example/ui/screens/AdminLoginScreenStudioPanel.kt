@@ -577,7 +577,12 @@ fun AdminLoginScreenStudioPanel(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 if (isUploadingImage) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 18.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Uploading background"
+                                    )
                                 } else {
                                     Icon(Icons.Default.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }

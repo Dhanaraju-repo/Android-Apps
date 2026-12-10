@@ -685,7 +685,12 @@ fun AdminCardImageManagementTab() {
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         if (isSavingCardImage) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Saving card image"
+                            )
                         } else {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))

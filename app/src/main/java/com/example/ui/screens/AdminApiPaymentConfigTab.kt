@@ -320,7 +320,12 @@ fun AdminApiPaymentConfigTab() {
                                 modifier = Modifier.height(30.dp)
                             ) {
                                 if (testingKeyName == config.keyName) {
-                                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Color(0xFF0F766E))
+                                    com.example.ui.components.PremiumRainbowLoader(
+                                        size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                        customDiameter = 16.dp,
+                                        showHaloBackdrop = false,
+                                        contentDesc = "Testing connection"
+                                    )
                                     Spacer(modifier = Modifier.width(6.dp))
                                 }
                                 Text(if (testingKeyName == config.keyName) "Testing…" else "Test Connection", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))

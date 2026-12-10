@@ -395,7 +395,13 @@ fun WebUrlArticleReaderScreen(
                                             horizontalArrangement = Arrangement.Center,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                            com.example.ui.components.PremiumRainbowLoader(
+                                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                                customDiameter = 22.dp,
+                                                showHaloBackdrop = false,
+                                                contentDesc = "Preparing formatted article",
+                                                testTag = "web_article_loading_spinner"
+                                            )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text("Preparing formatted article inside app...", fontSize = 13.sp, color = CaPalette.InkMuted)
                                         }

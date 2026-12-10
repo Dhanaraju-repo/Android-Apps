@@ -803,7 +803,12 @@ fun AdminLoginDialog(
                         )
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Sending reset email"
+                            )
                         } else {
                             Text(
                                 text = stringResource(R.string.admin_reset_send_button),
@@ -884,7 +889,12 @@ fun AdminLoginDialog(
                         )
                     ) {
                         if (isLoading && !isGoogleSignInLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Signing in admin"
+                            )
                         } else {
                             Text("Sign In", fontWeight = FontWeight.Bold)
                         }
@@ -1064,10 +1074,11 @@ fun AdminLoginDialog(
                         modifier = Modifier.fillMaxWidth().testTag("admin_google_signin_button")
                     ) {
                         if (isGoogleSignInLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = Color(0xFF4285F4),
-                                strokeWidth = 2.dp
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 20.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Signing in with Google"
                             )
                         } else {
                             Text(
@@ -1563,10 +1574,11 @@ fun AdminDashboardScreen(
                         }
                     ) {
                         if (isCloudSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color(0xFF047857),
-                                strokeWidth = 2.dp
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 18.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Syncing to cloud"
                             )
                         } else {
                             Icon(
