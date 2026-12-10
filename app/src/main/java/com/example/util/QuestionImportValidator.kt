@@ -62,25 +62,31 @@ object QuestionImportValidator {
                 isQValid = false
             }
 
-            // Subject ID Validation
+            // Subject ID / Name Validation
             if (targetSubjectId.isNotBlank()) {
-                if (q.subjectId.isNotBlank() && q.subjectId != targetSubjectId) {
+                val matchesSubjId = q.subjectId.equals(targetSubjectId, ignoreCase = true)
+                val matchesSubjName = targetSubject != null && q.subjectId.equals(targetSubject.name, ignoreCase = true)
+                if (q.subjectId.isNotBlank() && !matchesSubjId && !matchesSubjName) {
                     errors.add("[$qId] Subject mismatch: Embedded '${q.subjectId}' vs Target '$targetSubjectId'.")
                     isQValid = false
                 }
             }
 
-            // Unit ID Validation
+            // Unit ID / Name Validation
             if (targetUnitId.isNotBlank()) {
-                if (q.unitId.isNotBlank() && q.unitId != targetUnitId) {
+                val matchesUnitId = q.unitId.equals(targetUnitId, ignoreCase = true)
+                val matchesUnitName = targetUnit != null && q.unitId.equals(targetUnit.name, ignoreCase = true)
+                if (q.unitId.isNotBlank() && !matchesUnitId && !matchesUnitName) {
                     errors.add("[$qId] Unit mismatch: Embedded '${q.unitId}' vs Target '$targetUnitId'.")
                     isQValid = false
                 }
             }
 
-            // Topic ID Validation
+            // Topic ID / Name Validation
             if (targetTopicId.isNotBlank()) {
-                if (q.topicId.isNotBlank() && q.topicId != targetTopicId) {
+                val matchesTopicId = q.topicId.equals(targetTopicId, ignoreCase = true)
+                val matchesTopicName = targetTopic != null && q.topicId.equals(targetTopic.name, ignoreCase = true)
+                if (q.topicId.isNotBlank() && !matchesTopicId && !matchesTopicName) {
                     errors.add("[$qId] Topic mismatch: Embedded '${q.topicId}' vs Target '$targetTopicId'.")
                     isQValid = false
                 }

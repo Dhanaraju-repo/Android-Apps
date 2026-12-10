@@ -1069,7 +1069,8 @@ fun LoginScreen(
                             sharedEmailState = prefillEmail
                             activeSubScreen = CandidateAuthSubScreen.MAIN_LOGIN
                             launchGoogleSignIn(preferOneTap = false)
-                        }
+                        },
+                        onSupportClick = { showSupportDialog = true }
                     )
                 }
 
@@ -1091,7 +1092,8 @@ fun LoginScreen(
                         onNavigateToForgotPassword = { prefillEmail ->
                             sharedEmailState = prefillEmail
                             activeSubScreen = CandidateAuthSubScreen.FORGOT_PASSWORD
-                        }
+                        },
+                        onSupportClick = { showSupportDialog = true }
                     )
                 }
 
@@ -1102,7 +1104,9 @@ fun LoginScreen(
                         onBackToLogin = { prefillEmail ->
                             sharedEmailState = prefillEmail
                             activeSubScreen = CandidateAuthSubScreen.MAIN_LOGIN
-                        }
+                        },
+                        appName = config.appName,
+                        onSupportClick = { showSupportDialog = true }
                     )
                 }
             }

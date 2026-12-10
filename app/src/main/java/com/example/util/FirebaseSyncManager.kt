@@ -32,8 +32,10 @@ import com.example.model.Question
 import com.example.model.Subject
 import com.example.model.SupportFaq
 import com.example.model.TenantAuthBinding
+import com.example.model.ExamContentSourceModel
 import com.example.model.TopBarConfig
 import com.example.model.UserProfileModel
+import com.example.model.WebUrlContentModel
 import com.example.repository.AppRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -2311,6 +2313,90 @@ object FirebaseSyncManager {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "deletePdfDocumentFromFirestore notice: ${e.message}")
+            }
+        }
+    }
+
+    fun syncWebUrlContentToFirestore(urlDoc: WebUrlContentModel) {
+        masterSyncScope.launch {
+            syncWebUrlContentToFirestoreAndAwait(urlDoc)
+        }
+    }
+
+    suspend fun syncWebUrlContentToFirestoreAndAwait(urlDoc: WebUrlContentModel): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanAppId = TenantAuthManager.normalizeInternalAppId(
+                    urlDoc.appId.ifBlank { SampleData.currentActiveAppId.value }
+                )
+                val tenantId = TenantAuthManager.resolveBindingForAppId(cleanAppId).firebaseAuthTenantId
+                val payload = mapOf(
+                    "id" to urlDoc.id,
+                    "appId" to cleanAppId,
+                    "tenantId" to tenantId,
+                    "subjectId" to urlDoc.subjectId,
+                    "unitId" to urlDoc.unitId,
+                    "topicId" to urlDoc.topicId,
+                    "title" to urlDoc.title,
+                    "url" to urlDoc.url,
+                    "normalizedUrl" to urlDoc.normalizedUrl,
+                    "sourceHost" to urlDoc.sourceHost,
+                    "isHttps" to urlDoc.isHttps,
+                    "isPublished" to urlDoc.isPublished,
+                    "validationStatus" to urlDoc.validationStatus,
+                    "publicationStatus" to urlDoc.publicationStatus,
+                    "uploadedAt" to urlDoc.uploadedAt,
+                    "updatedAt" to urlDoc.updatedAt
+                )
+                firestore.collection("apps").document(cleanAppId)
+                    .collection("web_url_contents").document(urlDoc.id)
+                    .set(payload, SetOptions.merge())
+                    .await()
+                Unit
+            }
+        }
+
+    fun deleteWebUrlContentFromFirestore(
+        urlId: String,
+        appId: String = SampleData.currentActiveAppId.value
+    ) {
+        masterSyncScope.launch {
+            try {
+                val cleanAppId = TenantAuthManager.normalizeInternalAppId(
+                    appId.ifBlank { SampleData.currentActiveAppId.value }
+                )
+                firestore.collection("apps").document(cleanAppId)
+                    .collection("web_url_contents").document(urlId)
+                    .delete()
+                    .await()
+            } catch (e: Exception) {
+                Log.w(TAG, "deleteWebUrlContentFromFirestore notice: ${e.message}")
+            }
+        }
+    }
+
+    fun syncExamContentSourceModelToFirestore(
+        appId: String,
+        model: ExamContentSourceModel
+    ) {
+        masterSyncScope.launch {
+            try {
+                val cleanAppId = TenantAuthManager.normalizeInternalAppId(
+                    appId.ifBlank { SampleData.currentActiveAppId.value }
+                )
+                val tenantId = TenantAuthManager.resolveBindingForAppId(cleanAppId).firebaseAuthTenantId
+                val payload = mapOf(
+                    "appId" to cleanAppId,
+                    "tenantId" to tenantId,
+                    "contentSourceModel" to model.value,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+                firestore.collection("apps").document(cleanAppId)
+                    .collection("configs").document("content_source_model")
+                    .set(payload, SetOptions.merge())
+                    .await()
+            } catch (e: Exception) {
+                Log.w(TAG, "syncExamContentSourceModelToFirestore notice: ${e.message}")
             }
         }
     }

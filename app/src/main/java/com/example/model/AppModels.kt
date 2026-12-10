@@ -62,11 +62,14 @@ data class AppTenantModel(
     val isAllCardEnabled: Boolean = true,
     val isGeneralCardEnabled: Boolean = true,
     val firebaseAuthTenantId: String = "",
-    val defaultProfileImageUrl: String = ""
+    val defaultProfileImageUrl: String = "",
+    val contentSourceModel: String = "JSON"
 ) {
     val code: String get() = id.replace("app_", "").uppercase()
     val examCategory: String get() = examName
     val isActive: Boolean get() = status == AppStatus.ACTIVE
+    val resolvedContentSourceModel: ExamContentSourceModel
+        get() = ExamContentSourceModel.fromString(contentSourceModel)
 }
 
 data class Subject(
@@ -897,5 +900,92 @@ data class DynamicThemeConfigModel(
     val selectedAppIds: List<String> = emptyList(),
     val isEnabled: Boolean = true
 )
+
+/**
+ * Enforces one consistent content-source type across an Exam App's Subject -> Unit -> Topic hierarchy.
+ */
+enum class ExamContentSourceModel(
+    val value: String,
+    val displayName: String,
+    val shortBadge: String,
+    val description: String
+) {
+    JSON(
+        value = "JSON",
+        displayName = "Model A – Entirely JSON",
+        shortBadge = "JSON",
+        description = "Subjects, Units, and Topics use structured MCQ JSON files with Sets & Subtopics."
+    ),
+    PDF(
+        value = "PDF",
+        displayName = "Model B – Entirely PDF",
+        shortBadge = "PDF",
+        description = "Subjects, Units, and Topics use PDF learning materials that open directly on tap."
+    ),
+    URL(
+        value = "URL",
+        displayName = "Model C – Entirely Website URL",
+        shortBadge = "URL",
+        description = "Subjects, Units, and Topics use verified external Website URLs that open directly on tap."
+    );
+
+    companion object {
+        fun fromString(raw: String?): ExamContentSourceModel {
+            return when (raw?.trim()?.uppercase()) {
+                "PDF" -> PDF
+                "URL", "WEBSITE", "WEBSITE_URL", "WEB_URL" -> URL
+                else -> JSON
+            }
+        }
+    }
+}
+
+/**
+ * External Website URL content associated with a Subject, Unit, or Topic.
+ */
+data class WebUrlContentModel(
+    val id: String = "",
+    val appId: String = "appsc-group2",
+    val subjectId: String = "",
+    val unitId: String = "", // Empty if configured at Subject level
+    val topicId: String = "", // Empty if configured at Subject or Unit level
+    val title: String = "",
+    val url: String = "",
+    val normalizedUrl: String = "",
+    val sourceHost: String = "",
+    val isHttps: Boolean = true,
+    val isPublished: Boolean = true,
+    val uploadedAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val tenantId: String = "",
+    val validationStatus: String = "VALID",
+    val publicationStatus: String = if (isPublished) "PUBLISHED" else "DRAFT"
+) {
+    val isSubjectLevel: Boolean get() = unitId.isBlank() && topicId.isBlank()
+    val isUnitLevel: Boolean get() = unitId.isNotBlank() && topicId.isBlank()
+    val isTopicLevel: Boolean get() = topicId.isNotBlank()
+    val contentLevel: ContentLevel
+        get() = when {
+            isTopicLevel -> ContentLevel.TOPIC
+            isUnitLevel -> ContentLevel.UNIT
+            else -> ContentLevel.SUBJECT
+        }
+}
+
+data class ContentSourceMigrationReport(
+    val appId: String,
+    val currentModel: ExamContentSourceModel,
+    val targetModel: ExamContentSourceModel,
+    val existingMcqsCount: Int = 0,
+    val existingPdfsCount: Int = 0,
+    val existingUrlsCount: Int = 0,
+    val requiresConfirmation: Boolean = false,
+    val migratedSuccess: Boolean = false,
+    val message: String = ""
+) {
+    val hasExistingContent: Boolean
+        get() = existingMcqsCount > 0 || existingPdfsCount > 0 || existingUrlsCount > 0
+}
+
 
 

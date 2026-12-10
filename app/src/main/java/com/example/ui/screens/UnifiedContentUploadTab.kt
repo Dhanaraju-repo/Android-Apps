@@ -28,7 +28,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.SampleData
 import com.example.model.ContentLevel
+import com.example.model.ContentSourceMigrationReport
+import com.example.model.ExamContentSourceModel
 import com.example.model.PdfDocumentModel
+import com.example.model.WebUrlContentModel
 import com.example.util.*
 import kotlinx.coroutines.launch
 
@@ -157,6 +160,12 @@ fun UnifiedContentUploadTab(
     var jsonPackageToDelete by remember { mutableStateOf<ActiveJsonPackage?>(null) }
     var isMovingJsonToTrash by remember { mutableStateOf(false) }
 
+    // Website URL state & Controlled Content Source Migration dialog state
+    var websiteUrlInput by remember { mutableStateOf("") }
+    var websiteUrlTitleInput by remember { mutableStateOf("") }
+    var editingUrlId by remember { mutableStateOf("") }
+    var pendingMigrationReport by remember { mutableStateOf<ContentSourceMigrationReport?>(null) }
+
     LaunchedEffect(selectedAppId, selectedSubjectId, selectedUnitId, selectedTopicId, selectedLevel) {
         activeJsonPackage = null
         val subjectId = selectedSubject?.id.orEmpty()
@@ -258,6 +267,55 @@ fun UnifiedContentUploadTab(
             ContentLevel.SUBJECT -> SampleData.getQuestionsCountForSubject(selectedSubjectId, selectedAppId)
             ContentLevel.UNIT -> SampleData.getQuestionsCountForUnit(selectedSubjectId, selectedUnitId, selectedAppId)
             ContentLevel.TOPIC -> SampleData.getQuestionsCountForTopic(selectedSubjectId, selectedUnitId, selectedTopicId, selectedAppId)
+        }
+    }
+
+    val destinationUrls = remember(
+        selectedAppId,
+        selectedSubjectId,
+        selectedUnitId,
+        selectedTopicId,
+        selectedLevel,
+        SampleData.webUrlContentsState.size,
+        SampleData.subjectUpdateRevision.intValue
+    ) {
+        when (selectedLevel) {
+            ContentLevel.SUBJECT -> SampleData.getUrlsForSubject(selectedAppId, selectedSubjectId, includeUnpublished = true)
+            ContentLevel.UNIT -> SampleData.getUrlsForUnit(selectedAppId, selectedSubjectId, selectedUnitId, includeUnpublished = true)
+            ContentLevel.TOPIC -> SampleData.getUrlsForTopic(selectedAppId, selectedSubjectId, selectedUnitId, selectedTopicId, includeUnpublished = true)
+        }.sortedByDescending { it.updatedAt }
+    }
+
+    val activeSourceModel = remember(
+        selectedAppId,
+        SampleData.subjectUpdateRevision.intValue,
+        activeQuestionSig,
+        SampleData.pdfDocumentsState.size,
+        SampleData.webUrlContentsState.size
+    ) {
+        ContentStatisticsEngine.getExamContentSourceModel(selectedAppId)
+    }
+
+    val examAppStats = remember(
+        selectedAppId,
+        SampleData.subjectUpdateRevision.intValue,
+        activeQuestionSig,
+        SampleData.pdfDocumentsState.size,
+        SampleData.webUrlContentsState.size
+    ) {
+        ContentStatisticsEngine.calculateExamAppStats(selectedAppId)
+    }
+
+    LaunchedEffect(selectedAppId, selectedSubjectId, selectedUnitId, selectedTopicId, selectedLevel, destinationUrls) {
+        val currentUrl = destinationUrls.firstOrNull()
+        if (currentUrl != null) {
+            websiteUrlInput = currentUrl.normalizedUrl.ifBlank { currentUrl.url }
+            websiteUrlTitleInput = currentUrl.title
+            editingUrlId = currentUrl.id
+        } else {
+            websiteUrlInput = ""
+            websiteUrlTitleInput = ""
+            editingUrlId = ""
         }
     }
 
@@ -367,6 +425,30 @@ fun UnifiedContentUploadTab(
                 )
             }
 
+            // 1B. Exam-Wise Content Source Model Consistency & Controlled Migration Switcher
+            item {
+                ExamContentSourceConsistencyCard(
+                    appName = currentApp.name,
+                    activeModel = activeSourceModel,
+                    appStats = examAppStats,
+                    onRequestSwitchModel = { targetModel ->
+                        val report = ContentStatisticsEngine.inspectMigrationImpact(selectedAppId, targetModel)
+                        if (!report.requiresConfirmation) {
+                            val result = ContentStatisticsEngine.migrateExamContentSourceModel(
+                                appId = selectedAppId,
+                                targetModel = targetModel,
+                                confirmClearExistingContent = false
+                            )
+                            lastActionMessage = result.message
+                            inspectedFile = null
+                            inspectionError = null
+                        } else {
+                            pendingMigrationReport = report
+                        }
+                    }
+                )
+            }
+
             // 2. Active Large PDF Transfer Progress Card (if uploading / paused / failed)
             if (uploadState.status != PdfUploadStatus.IDLE) {
                 item {
@@ -381,42 +463,106 @@ fun UnifiedContentUploadTab(
                 }
             }
 
-            // 3. Single File Selection & Auto-Detection Pipeline Card
-            item {
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "2. Select Single Content File (.json or .pdf)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.5.sp,
-                                color = Color(0xFF0F172A)
+            // 2B. External Website URL Configuration Section (when Exam App uses Model C: URL)
+            if (activeSourceModel == ExamContentSourceModel.URL) {
+                item {
+                    UnifiedWebsiteUrlContentSection(
+                        destinationTarget = destinationTarget,
+                        urlInput = websiteUrlInput,
+                        onUrlInputChange = { websiteUrlInput = it },
+                        urlTitleInput = websiteUrlTitleInput,
+                        onUrlTitleInputChange = { websiteUrlTitleInput = it },
+                        isPublished = isPublishedDefault,
+                        onPublishedChange = { isPublishedDefault = it },
+                        existingUrls = destinationUrls,
+                        onSaveOrUpdateUrl = {
+                            if (!AdminSessionManager.checkPermissionOrNotify(context, "Save Website URL")) return@UnifiedWebsiteUrlContentSection
+                            val res = UnifiedUploadCoordinator.saveValidatedWebsiteUrl(
+                                context = context,
+                                target = destinationTarget,
+                                rawUrl = websiteUrlInput,
+                                title = websiteUrlTitleInput,
+                                isPublished = isPublishedDefault,
+                                existingUrlId = editingUrlId
                             )
-                            if (inspectedFile != null) {
-                                TextButton(
-                                    onClick = {
-                                        inspectedFile = null
-                                        inspectionError = null
-                                        pdfTitleInput = ""
-                                        documentToReplace = null
-                                    }
-                                ) {
-                                    Text("Reset File", fontSize = 11.5.sp, color = Color(0xFFDC2626))
-                                }
+                            if (res.isSuccess) {
+                                val saved = res.getOrThrow()
+                                lastActionMessage = "Saved Website URL (${saved.sourceHost}) to ${destinationTarget.breadcrumb()}."
+                                Toast.makeText(context, lastActionMessage, Toast.LENGTH_SHORT).show()
+                            } else {
+                                val err = res.exceptionOrNull()?.message ?: "Failed to save Website URL."
+                                inspectionError = err
+                                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        onTestOpenUrl = { urlToOpen ->
+                            ContentStatisticsEngine.openExternalUrlSafely(context, urlToOpen)
+                        },
+                        onEditExistingUrl = { existing ->
+                            websiteUrlInput = existing.normalizedUrl.ifBlank { existing.url }
+                            websiteUrlTitleInput = existing.title
+                            editingUrlId = existing.id
+                            isPublishedDefault = existing.isPublished
+                        },
+                        onTogglePublishUrl = { existing ->
+                            if (AdminSessionManager.checkPermissionOrNotify(context, "Publish Website URL")) {
+                                SampleData.togglePublishWebUrlContent(existing.id)
+                            }
+                        },
+                        onRemoveUrl = { existing ->
+                            if (AdminSessionManager.checkPermissionOrNotify(context, "Remove Website URL")) {
+                                UnifiedUploadCoordinator.removeWebsiteUrl(context, existing, destinationTarget)
+                                websiteUrlInput = ""
+                                websiteUrlTitleInput = ""
+                                editingUrlId = ""
+                                lastActionMessage = "Removed Website URL from ${destinationTarget.breadcrumb()}."
                             }
                         }
+                    )
+                }
+            }
+
+            // 3. Single File Selection & Auto-Detection Pipeline Card (JSON or PDF Model)
+            if (activeSourceModel != ExamContentSourceModel.URL) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (activeSourceModel == ExamContentSourceModel.PDF) {
+                                        "2. Select PDF Learning Document (.pdf)"
+                                    } else {
+                                        "2. Select Structured MCQ File (.json)"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.5.sp,
+                                    color = Color(0xFF0F172A)
+                                )
+                                if (inspectedFile != null) {
+                                    TextButton(
+                                        onClick = {
+                                            inspectedFile = null
+                                            inspectionError = null
+                                            pdfTitleInput = ""
+                                            documentToReplace = null
+                                        }
+                                    ) {
+                                        Text("Reset File", fontSize = 11.5.sp, color = Color(0xFFDC2626))
+                                    }
+                                }
+                            }
 
                         if (documentToReplace != null) {
                             Surface(
@@ -711,8 +857,9 @@ fun UnifiedContentUploadTab(
                     }
                 }
             }
+            }
 
-            // 4. Scoped Destination Inventory (Synced MCQs Count + Published PDFs)
+            // 4. Scoped Destination Inventory (Synced MCQs Count + Published PDFs + Website URLs)
             item {
                 Card(
                     shape = RoundedCornerShape(14.dp),
@@ -737,8 +884,8 @@ fun UnifiedContentUploadTab(
                             )
                             Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFEFF6FF)) {
                                 Text(
-                                    text = "$destinationMcqCount MCQs • ${destinationPdfs.size} PDFs",
-                                    fontSize = 11.sp,
+                                    text = "${activeSourceModel.shortBadge} • $destinationMcqCount MCQs • ${destinationPdfs.size} PDFs • ${destinationUrls.size} URLs",
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF1D4ED8),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -759,7 +906,7 @@ fun UnifiedContentUploadTab(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Latest JSON package", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
+                                        Text("Latest JSON package • VALIDATED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
                                         Text(
                                             "${jsonPackage.fileName} • ${PdfUploadMetricsCalculator.formatByteSize(jsonPackage.fileSizeBytes)}",
                                             fontSize = 10.5.sp,
@@ -783,13 +930,45 @@ fun UnifiedContentUploadTab(
                             }
                         }
 
-                        if (destinationPdfs.isEmpty()) {
+                        if (destinationUrls.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                destinationUrls.forEach { urlDoc ->
+                                    UnifiedWebUrlItemCard(
+                                        urlDoc = urlDoc,
+                                        onOpen = {
+                                            ContentStatisticsEngine.openExternalUrlSafely(
+                                                context,
+                                                urlDoc.normalizedUrl.ifBlank { urlDoc.url }
+                                            )
+                                        },
+                                        onEditReplace = {
+                                            websiteUrlInput = urlDoc.normalizedUrl.ifBlank { urlDoc.url }
+                                            websiteUrlTitleInput = urlDoc.title
+                                            editingUrlId = urlDoc.id
+                                            isPublishedDefault = urlDoc.isPublished
+                                        },
+                                        onTogglePublish = {
+                                            if (AdminSessionManager.checkPermissionOrNotify(context, "Publish Website URL")) {
+                                                SampleData.togglePublishWebUrlContent(urlDoc.id)
+                                            }
+                                        },
+                                        onDelete = {
+                                            if (AdminSessionManager.checkPermissionOrNotify(context, "Remove Website URL")) {
+                                                UnifiedUploadCoordinator.removeWebsiteUrl(context, urlDoc, destinationTarget)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (destinationPdfs.isEmpty() && destinationUrls.isEmpty() && destinationMcqCount == 0) {
                             Text(
-                                text = "No PDFs uploaded at this ${selectedLevel.value.lowercase()} destination yet.",
+                                text = "No ${activeSourceModel.shortBadge} content configured at this ${selectedLevel.value.lowercase()} destination yet.",
                                 fontSize = 12.sp,
                                 color = Color(0xFF64748B)
                             )
-                        } else {
+                        } else if (destinationPdfs.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 destinationPdfs.forEach { pdfDoc ->
                                     UnifiedPdfDocumentItemCard(
@@ -830,6 +1009,27 @@ fun UnifiedContentUploadTab(
                 }
             }
         }
+    }
+
+    pendingMigrationReport?.let { report ->
+        ControlledContentSourceMigrationDialog(
+            report = report,
+            onConfirmMigration = {
+                val res = ContentStatisticsEngine.migrateExamContentSourceModel(
+                    appId = selectedAppId,
+                    targetModel = report.targetModel,
+                    confirmClearExistingContent = true
+                )
+                lastActionMessage = res.message
+                inspectedFile = null
+                inspectionError = null
+                pendingMigrationReport = null
+                Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = {
+                pendingMigrationReport = null
+            }
+        )
     }
 
     previewDocument?.let { doc ->

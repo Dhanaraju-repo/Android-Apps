@@ -751,6 +751,16 @@ fun HomeScreen(
                                         }
                                     }
                                 }
+                                val subjectDashboardStats = remember(
+                                    subject,
+                                    currentAppId,
+                                    SampleData.subjectUpdateRevision.intValue,
+                                    subtopicsCountSignature,
+                                    SampleData.pdfDocumentsState.size,
+                                    SampleData.webUrlContentsState.size
+                                ) {
+                                    com.example.util.ContentStatisticsEngine.buildSubjectDashboardStats(subject, currentAppId)
+                                }
                                 val richGradient = remember(subject.id, subject.name) {
                                     com.example.ui.theme.PremiumCardColorSystem.getGradientForSubject(subject.name, subject.id)
                                 }
@@ -759,27 +769,47 @@ fun HomeScreen(
                                         Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
                                         onNavigateToSubscription()
                                     } else {
-                                        val subjectPdfs = SampleData.getPdfsForSubject(subject.appId, subject.id)
-                                        val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)
-                                        if (subject.units.isEmpty() && subjectPdfs.isNotEmpty() && subjectDirectMcqs.isEmpty() && onNavigateToPdfViewer != null) {
-                                            val firstPdf = subjectPdfs.first()
-                                            onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, subject.id, "", "", subject)
-                                        } else if (subject.units.isEmpty() && subjectDirectMcqs.isNotEmpty() && subjectPdfs.isEmpty() && onPracticeDirectMcqs != null) {
-                                            onPracticeDirectMcqs(
-                                                subject,
-                                                "",
-                                                "${subject.name.ifBlank { "Subject" }} • Practice MCQs",
-                                                subjectDirectMcqs
-                                            )
-                                        } else {
-                                            if (isZeroMcq && subjectPdfs.isEmpty()) {
-                                                Toast.makeText(
-                                                    context,
-                                                    "⚠️ ${subject.name} question bank is updating soon! Exploring syllabus outline...",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                                        when (val navTarget = com.example.util.ContentStatisticsEngine.resolveSubjectCardNavigation(subject, currentAppId)) {
+                                            is com.example.util.DirectStudentNavigationTarget.OpenPdfDirectly -> {
+                                                if (onNavigateToPdfViewer != null) {
+                                                    onNavigateToPdfViewer(
+                                                        navTarget.pdf.pdfUrl,
+                                                        navTarget.pdf.title,
+                                                        subject.id,
+                                                        "",
+                                                        "",
+                                                        subject
+                                                    )
+                                                } else {
+                                                    onNavigateToSubject(subject)
+                                                }
                                             }
-                                            onNavigateToSubject(subject)
+                                            is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
+                                                com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                                                    context,
+                                                    navTarget.urlContent.normalizedUrl.ifBlank { navTarget.urlContent.url }
+                                                )
+                                            }
+                                            is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
+                                                val subjectDirectMcqs = SampleData.getDirectSubjectQuestions(subject.id, subject.appId)
+                                                if (onPracticeDirectMcqs != null && subjectDirectMcqs.isNotEmpty()) {
+                                                    onPracticeDirectMcqs(
+                                                        subject,
+                                                        "",
+                                                        "${subject.name.ifBlank { "Subject" }} • Practice MCQs",
+                                                        subjectDirectMcqs
+                                                    )
+                                                } else {
+                                                    onNavigateToSubject(subject)
+                                                }
+                                            }
+                                            is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {
+                                                Toast.makeText(context, navTarget.message, Toast.LENGTH_SHORT).show()
+                                                onNavigateToSubject(subject)
+                                            }
+                                            else -> {
+                                                onNavigateToSubject(subject)
+                                            }
                                         }
                                     }
                                 }
@@ -873,7 +903,8 @@ fun HomeScreen(
                                                         topicsCount = topicCount,
                                                         subtopicsCount = subtopicCount,
                                                         mcqsCount = questionCount,
-                                                        level = com.example.ui.components.HeaderLevel.SUBJECT
+                                                        level = com.example.ui.components.HeaderLevel.SUBJECT,
+                                                        customStats = subjectDashboardStats
                                                     )
                                                 },
                                                 modifier = Modifier.matchParentSize()
@@ -1004,7 +1035,8 @@ fun HomeScreen(
                                                         topicsCount = topicCount,
                                                         subtopicsCount = subtopicCount,
                                                         mcqsCount = questionCount,
-                                                        level = com.example.ui.components.HeaderLevel.SUBJECT
+                                                        level = com.example.ui.components.HeaderLevel.SUBJECT,
+                                                        customStats = subjectDashboardStats
                                                     )
                                                 }
                                             }

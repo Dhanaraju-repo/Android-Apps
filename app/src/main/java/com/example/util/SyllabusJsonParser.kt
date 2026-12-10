@@ -219,7 +219,7 @@ object SyllabusJsonParser {
             val cleanedJson = removeMetadata(trimmed)
             if (cleanedJson.startsWith("{")) {
                 val obj = JSONObject(cleanedJson)
-                if (obj.has("subtopics") || obj.has("topic") || obj.has("subject")) {
+                if (isHierarchyPackageObject(obj)) {
                     return validateSingleHierarchyPackage(obj)
                 }
                 if (obj.has("mcqs") || obj.has("questions") || obj.has("items")) {
@@ -266,7 +266,7 @@ object SyllabusJsonParser {
                     return McqValidationResult(isValid = false, errorMessage = "JSON array is empty.")
                 }
                 val first = array.getJSONObject(0)
-                if (first.has("subtopics") || first.has("topic") || first.has("subject")) {
+                if (isHierarchyPackageObject(first)) {
                     var totalQ = 0
                     var totalS = 0
                     for (i in 0 until array.length()) {
@@ -295,6 +295,13 @@ object SyllabusJsonParser {
         } catch (e: Exception) {
             return McqValidationResult(isValid = false, errorMessage = "JSON Syntax Error: ${e.message}")
         }
+    }
+
+    private fun isHierarchyPackageObject(obj: JSONObject): Boolean {
+        val isSingleMcq = (obj.has("question") || obj.has("questionText")) &&
+            !obj.has("subtopics") && !obj.has("mcqs") && !obj.has("questions") && !obj.has("items")
+        if (isSingleMcq) return false
+        return obj.has("subtopics") || obj.has("topic") || obj.has("subject")
     }
 
     private fun validateSingleHierarchyPackage(obj: JSONObject): McqValidationResult {
@@ -472,7 +479,7 @@ object SyllabusJsonParser {
             val json = removeMetadata(jsonString.trim())
             if (json.startsWith("{")) {
                 val jsonObj = JSONObject(json)
-                if (jsonObj.has("subtopics") || (jsonObj.has("subject") && jsonObj.has("topic")) || jsonObj.has("topic")) {
+                if (isHierarchyPackageObject(jsonObj)) {
                     val pkg = parseSingleHierarchyPackage(jsonObj, targetAppId)
                     return SyllabusParseResult.HierarchyMcqs(listOf(pkg))
                 }
@@ -506,7 +513,7 @@ object SyllabusJsonParser {
                 if (jsonArray.length() == 0) return SyllabusParseResult.Error("Empty array")
 
                 val firstObj = jsonArray.getJSONObject(0)
-                if (firstObj.has("subtopics") || (firstObj.has("subject") && firstObj.has("topic")) || firstObj.has("topic")) {
+                if (isHierarchyPackageObject(firstObj)) {
                     val pkgs = (0 until jsonArray.length()).map {
                         parseSingleHierarchyPackage(jsonArray.getJSONObject(it), targetAppId)
                     }
@@ -769,12 +776,17 @@ object SyllabusJsonParser {
             "negativeMarks",
             obj.optDouble("negative_marks", 0.33)
         ).takeIf { it.isFinite() && it >= 0.0 } ?: 0.33
-        val customSetName = obj.optString("setName", obj.optString("set_name", "")).trim()
+        val customSetName = obj.optString("setName", obj.optString("set_name", obj.optString("set", ""))).trim()
         val customLevel = obj.optString("contentLevel", obj.optString("content_level", "SUBTOPIC")).trim().ifBlank { "SUBTOPIC" }
+        val resolvedTopicLabel = topicName.ifBlank {
+            obj.optString("topic", obj.optString("topicName", obj.optString("topic_name", ""))).trim()
+        }
 
         val customFieldsMap = buildMap {
             if (fullTextAnswer.isNotBlank()) put("fullTextAnswer", fullTextAnswer)
             if (categoryValue.isNotBlank()) put("category", categoryValue)
+            if (resolvedTopicLabel.isNotBlank()) put("topic", resolvedTopicLabel)
+            if (customSetName.isNotBlank()) put("setName", customSetName)
         }
 
         val parsedLanguages = mutableMapOf<String, com.example.model.LocalizedQuestionContent>()

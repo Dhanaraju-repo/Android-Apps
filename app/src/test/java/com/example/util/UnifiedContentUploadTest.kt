@@ -109,6 +109,13 @@ class UnifiedContentUploadTest {
                 it.subjectId == testSubjectId ||
                 it.id.startsWith("uni_pdf_")
         }
+        SampleData.webUrlContentsState.removeAll {
+            it.appId == testAppId ||
+                it.appId == otherAppId ||
+                it.subjectId == testSubjectId
+        }
+        SampleData.clearExamContentSourceModel(testAppId)
+        SampleData.clearExamContentSourceModel(otherAppId)
         SampleData.invalidateQuestionIndex()
     }
 
@@ -714,7 +721,7 @@ class UnifiedContentUploadTest {
         // Other app isolation
         assertEquals(listOf("uni_pdf_other_app"), SampleData.getPdfsForSubject(otherAppId, testSubjectId).map { it.id })
 
-        // Import Subject + Unit + Topic MCQs and verify user-facing counts & practice query sync
+        // Verify Exam-Wise Content Source Consistency: importing JSON while PDFs are active in testAppId is blocked until controlled migration
         val subjTarget = targetFor(ContentLevel.SUBJECT)
         val unitTarget = targetFor(ContentLevel.UNIT)
         val topicTarget = targetFor(ContentLevel.TOPIC)
@@ -726,6 +733,17 @@ class UnifiedContentUploadTest {
         val subjInspect = UnifiedFileDetector.inspectCandidate("c://s.json", "s.json", "application/json", 120L, qJson("Subj").toByteArray(), qJson("Subj"), subjTarget, emptyList(), SampleData.subjectsState)
         val unitInspect = UnifiedFileDetector.inspectCandidate("c://u.json", "u.json", "application/json", 120L, qJson("Unit").toByteArray(), qJson("Unit"), unitTarget, emptyList(), SampleData.subjectsState)
         val topicInspect = UnifiedFileDetector.inspectCandidate("c://t.json", "t.json", "application/json", 120L, qJson("Topic").toByteArray(), qJson("Topic"), topicTarget, emptyList(), SampleData.subjectsState)
+
+        // Direct mixed import is blocked by Exam-Wise Content Source Consistency
+        assertTrue(UnifiedUploadCoordinator.importValidatedJson(context, subjInspect, subjTarget).isFailure)
+
+        // Perform controlled migration from PDF model to JSON model
+        val migration = ContentStatisticsEngine.migrateExamContentSourceModel(
+            appId = testAppId,
+            targetModel = com.example.model.ExamContentSourceModel.JSON,
+            confirmClearExistingContent = true
+        )
+        assertTrue(migration.migratedSuccess)
 
         assertTrue(UnifiedUploadCoordinator.importValidatedJson(context, subjInspect, subjTarget).isSuccess)
         assertTrue(UnifiedUploadCoordinator.importValidatedJson(context, unitInspect, unitTarget).isSuccess)

@@ -277,7 +277,8 @@ fun UniversalCurrentAffairsAdminSection() {
                     "2. Medium Preview (TM/EM/HM)",
                     "3. Missing Translations (${missingTranslations.size})",
                     "4. Version History & Rollback (${versionHistory.size})",
-                    "5. App Medium Mapping (${registeredApps.size})"
+                    "5. App Medium Mapping (${registeredApps.size})",
+                    "6. PDFs & Website URLs (All Apps)"
                 )
                 tabs.forEachIndexed { idx, title ->
                     Tab(
@@ -1213,6 +1214,184 @@ fun UniversalCurrentAffairsAdminSection() {
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // =========================================================
+                    // TAB 5: INDEPENDENT CURRENT AFFAIRS PDF & WEBSITE URLS
+                    // =========================================================
+                    5 -> {
+                        var caUrlTitle by remember { mutableStateOf("") }
+                        var caUrlInput by remember { mutableStateOf("") }
+                        var caPdfTitle by remember { mutableStateOf("") }
+                        var caPdfUrlInput by remember { mutableStateOf("") }
+
+                        Text(
+                            text = "Current Affairs Independent PDF & Website URL Integration",
+                            fontWeight = FontWeight.Black,
+                            fontSize = 14.sp,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "Special Exception: Current Affairs supports JSON, PDF, and Website URLs across all Exam Apps independently of each exam app's Subject → Unit → Topic content-source model.",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF475569)
+                        )
+
+                        // External Website URL Card for Current Affairs
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Add Current Affairs Website URL (All Exam Apps)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF0F172A)
+                                )
+                                OutlinedTextField(
+                                    value = caUrlTitle,
+                                    onValueChange = { caUrlTitle = it },
+                                    label = { Text("Resource Title") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = caUrlInput,
+                                    onValueChange = { caUrlInput = it },
+                                    label = { Text("Paste Website URL (https://...)") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ca_independent_url_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        val res = UniversalCurrentAffairsManager.saveCurrentAffairsWebsiteUrl(
+                                            appId = "ALL",
+                                            monthId = "ca-$targetMonth-$targetYear",
+                                            title = caUrlTitle,
+                                            rawUrl = caUrlInput
+                                        )
+                                        res.onSuccess { saved ->
+                                            caUrlTitle = ""
+                                            caUrlInput = ""
+                                            Toast.makeText(
+                                                context,
+                                                "Saved Current Affairs Website URL (${saved.sourceHost})!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }.onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                err.message ?: "Invalid URL",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ca_independent_save_url_button")
+                                ) {
+                                    Text("Save Current Affairs Website URL", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        // PDF Document Card for Current Affairs
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Attach Current Affairs PDF Document (All Exam Apps)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF0F172A)
+                                )
+                                OutlinedTextField(
+                                    value = caPdfTitle,
+                                    onValueChange = { caPdfTitle = it },
+                                    label = { Text("PDF Title") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = caPdfUrlInput,
+                                    onValueChange = { caPdfUrlInput = it },
+                                    label = { Text("PDF URL / Storage Link") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ca_independent_pdf_input")
+                                )
+                                Button(
+                                    onClick = {
+                                        val res = UniversalCurrentAffairsManager.saveCurrentAffairsPdfDocument(
+                                            appId = "ALL",
+                                            monthId = "ca-$targetMonth-$targetYear",
+                                            title = caPdfTitle,
+                                            fileName = "${targetMonth}_${targetYear}_ca.pdf",
+                                            pdfUrl = caPdfUrlInput
+                                        )
+                                        res.onSuccess {
+                                            caPdfTitle = ""
+                                            caPdfUrlInput = ""
+                                            Toast.makeText(
+                                                context,
+                                                "Saved Current Affairs PDF across all Exam Apps!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }.onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                err.message ?: "Failed saving PDF",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D4ED8)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ca_independent_save_pdf_button")
+                                ) {
+                                    Text("Save Current Affairs PDF", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        // List of Active Current Affairs URLs & PDFs
+                        UniversalCurrentAffairsManager.currentAffairsWebUrlsState.forEach { urlItem ->
+                            UnifiedWebUrlItemCard(
+                                urlDoc = urlItem,
+                                onOpen = {
+                                    com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                                        context,
+                                        urlItem.normalizedUrl.ifBlank { urlItem.url }
+                                    )
+                                },
+                                onEditReplace = {
+                                    caUrlTitle = urlItem.title
+                                    caUrlInput = urlItem.normalizedUrl.ifBlank { urlItem.url }
+                                },
+                                onTogglePublish = {},
+                                onDelete = {
+                                    UniversalCurrentAffairsManager.removeCurrentAffairsWebsiteUrl(urlItem.id)
+                                }
+                            )
                         }
                     }
                 }

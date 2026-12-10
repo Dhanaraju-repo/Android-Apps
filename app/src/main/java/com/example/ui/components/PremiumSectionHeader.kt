@@ -9,12 +9,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -171,51 +174,103 @@ fun ExactCardCountRow(
     subtopicsCount: Int = 0,
     mcqsCount: Int = 0,
     level: HeaderLevel, // SUBJECT, UNIT, TOPIC
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    setsCount: Int = 0,
+    customStats: List<CompactDashboardStat>? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (level == HeaderLevel.SUBJECT) {
-            ExactCardStatBox(
-                icon = Icons.Default.MenuBook,
-                label = "Units",
-                value = "$unitsCount",
-                color = Color(0xFF2563EB), // Blue
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (level == HeaderLevel.SUBJECT || level == HeaderLevel.UNIT) {
-            ExactCardStatBox(
-                icon = Icons.Default.Layers,
-                label = "Topics",
-                value = "$topicsCount",
-                color = Color(0xFF7C3AED), // Purple
-                modifier = Modifier.weight(1f)
-            )
-        }
-        ExactCardStatBox(
-            icon = Icons.Default.Category,
-            label = "Subtopics",
-            value = "$subtopicsCount",
-            color = com.example.ui.theme.EntityColorScheme.Tests.border,
-            modifier = Modifier.weight(1f)
-        )
-        ExactCardStatBox(
-            icon = Icons.Default.Quiz,
-            label = "MCQs",
-            value = "$mcqsCount",
-            color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-            customIconContent = {
-                PremiumMcqSheetIcon(
-                    tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-                    modifier = Modifier.size(12.dp)
+        if (!customStats.isNullOrEmpty()) {
+            customStats.forEach { stat ->
+                val isMcq = stat.isMcq || stat.label.equals("MCQs", ignoreCase = true)
+                val icon = stat.icon ?: when (stat.label.lowercase()) {
+                    "units" -> Icons.Default.MenuBook
+                    "topics" -> Icons.Default.Layers
+                    "sets" -> Icons.Default.Assignment
+                    "subtopics" -> Icons.Default.Category
+                    "mcqs" -> Icons.Default.Quiz
+                    "pdf", "pdfs", "document" -> Icons.Default.PictureAsPdf
+                    "web url", "resource", "link", "links" -> Icons.Default.Link
+                    else -> Icons.Default.Category
+                }
+                ExactCardStatBox(
+                    icon = icon,
+                    label = stat.label,
+                    value = stat.value,
+                    color = stat.color,
+                    customIconContent = if (isMcq) {
+                        {
+                            PremiumMcqSheetIcon(
+                                tint = stat.color,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-            },
-            modifier = Modifier.weight(1f)
-        )
+            }
+        } else {
+            if (level == HeaderLevel.SUBJECT) {
+                ExactCardStatBox(
+                    icon = Icons.Default.MenuBook,
+                    label = "Units",
+                    value = "$unitsCount",
+                    color = Color(0xFF2563EB), // Blue
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (level == HeaderLevel.SUBJECT || level == HeaderLevel.UNIT) {
+                ExactCardStatBox(
+                    icon = Icons.Default.Layers,
+                    label = "Topics",
+                    value = "$topicsCount",
+                    color = Color(0xFF7C3AED), // Purple
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (level == HeaderLevel.TOPIC) {
+                ExactCardStatBox(
+                    icon = Icons.Default.Assignment,
+                    label = "Sets",
+                    value = "$setsCount",
+                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
+                    modifier = Modifier.weight(1f)
+                )
+                ExactCardStatBox(
+                    icon = Icons.Default.Category,
+                    label = "Subtopics",
+                    value = "$subtopicsCount",
+                    color = Color(0xFF7C3AED),
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                ExactCardStatBox(
+                    icon = Icons.Default.Assignment,
+                    label = "Sets",
+                    value = "${if (setsCount > 0) setsCount else subtopicsCount}",
+                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            ExactCardStatBox(
+                icon = Icons.Default.Quiz,
+                label = "MCQs",
+                value = "$mcqsCount",
+                color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                customIconContent = {
+                    PremiumMcqSheetIcon(
+                        tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                        modifier = Modifier.size(12.dp)
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

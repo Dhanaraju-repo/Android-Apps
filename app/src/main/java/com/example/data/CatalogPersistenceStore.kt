@@ -11,6 +11,7 @@ import com.example.model.LoginQuotationModel
 import com.example.model.MonthlyCurrentAffairsModel
 import com.example.model.PdfDocumentModel
 import com.example.model.PromotionalPosterModel
+import com.example.model.WebUrlContentModel
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
@@ -31,6 +32,8 @@ object CatalogPersistenceStore {
     private const val OFFLINE_PDF_CACHE_DIR = "offline_pdf_cache"
 
     private const val FILE_PDF_DOCUMENTS = "pdf_documents.json"
+    private const val FILE_WEB_URL_CONTENTS = "web_url_contents.json"
+    private const val FILE_APP_CONTENT_SOURCE_MODELS = "app_content_source_models.json"
     private const val FILE_POSTERS = "posters.json"
     private const val FILE_CARD_IMAGES = "card_images.json"
     private const val FILE_WALLPAPERS = "app_wallpapers.json"
@@ -172,6 +175,24 @@ object CatalogPersistenceStore {
     fun loadPdfDocuments(context: Context): List<PdfDocumentModel> {
         val type = object : TypeToken<List<PdfDocumentModel>>() {}.type
         return readJson<List<PdfDocumentModel>>(context, FILE_PDF_DOCUMENTS, type).orEmpty()
+    }
+
+    fun saveWebUrlContents(context: Context, items: List<WebUrlContentModel>) {
+        writeJsonAtomic(context, FILE_WEB_URL_CONTENTS, items)
+    }
+
+    fun loadWebUrlContents(context: Context): List<WebUrlContentModel> {
+        val type = object : TypeToken<List<WebUrlContentModel>>() {}.type
+        return readJson<List<WebUrlContentModel>>(context, FILE_WEB_URL_CONTENTS, type).orEmpty()
+    }
+
+    fun saveAppContentSourceModels(context: Context, models: Map<String, String>) {
+        writeJsonAtomic(context, FILE_APP_CONTENT_SOURCE_MODELS, models)
+    }
+
+    fun loadAppContentSourceModels(context: Context): Map<String, String> {
+        val type = object : TypeToken<Map<String, String>>() {}.type
+        return readJson<Map<String, String>>(context, FILE_APP_CONTENT_SOURCE_MODELS, type).orEmpty()
     }
 
     fun savePosters(context: Context, posters: List<PromotionalPosterModel>) {

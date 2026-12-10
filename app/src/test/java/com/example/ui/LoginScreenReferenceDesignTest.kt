@@ -293,4 +293,75 @@ class LoginScreenReferenceDesignTest {
         assertTrue("Google Sign-In must respond on desktop layout", googleClicks == 1)
         assertTrue("Login Help icon must respond on desktop layout", helpClicks == 1)
     }
+
+    @Test
+    fun `create account and forgot password screens match Sign In reference design hierarchy across mobile and desktop viewports`() {
+        var activeMode by mutableStateOf("SIGN_UP")
+        var viewportWidth by mutableStateOf(412.dp)
+        var viewportHeight by mutableStateOf(915.dp)
+
+        composeTestRule.setContent {
+            Box(modifier = Modifier.size(viewportWidth, viewportHeight)) {
+                if (activeMode == "SIGN_UP") {
+                    com.example.ui.screens.CandidateEmailSignUpScreen(
+                        appName = "APPSC Group-2",
+                        appId = "andhra-pradesh-appsc-group-2",
+                        initialEmail = "aspirant@example.com",
+                        onSignUpComplete = {},
+                        onBackToLogin = {},
+                        onSupportClick = {}
+                    )
+                } else {
+                    com.example.ui.screens.CandidateForgotPasswordScreen(
+                        appId = "andhra-pradesh-appsc-group-2",
+                        appName = "APPSC Group-2",
+                        initialEmail = "aspirant@example.com",
+                        onBackToLogin = {},
+                        onSupportClick = {}
+                    )
+                }
+            }
+        }
+        pumpUi(300L)
+
+        // Create an Account screen shares Sign In header, exam badge, carousel with indicator dots, and cream card
+        composeTestRule.onNodeWithTag("email_signup_screen").assertExists()
+        composeTestRule.onNodeWithTag("login_brand_title").assertTextEquals("Learning Academy")
+        composeTestRule.onNodeWithTag("login_exam_badge").assertExists()
+        composeTestRule.onNodeWithText("APPSC GROUP-2").assertExists()
+        composeTestRule.onNodeWithTag("login_help_button").assertExists()
+        composeTestRule.onNodeWithTag("andhra_cultural_carousel").assertExists()
+        composeTestRule.onNodeWithTag("carousel_page_indicators").assertExists()
+        composeTestRule.onNodeWithTag("email_signup_card").assertExists()
+        composeTestRule.onNodeWithTag("signup_full_name_input").assertExists()
+        composeTestRule.onNodeWithTag("signup_email_input").assertExists()
+        composeTestRule.onNodeWithTag("signup_password_input").assertExists()
+        composeTestRule.onNodeWithTag("signup_confirm_password_input").assertExists()
+        composeTestRule.onNodeWithTag("signup_submit_button").assertExists()
+
+        // Desktop viewport on Create an Account
+        viewportWidth = 1280.dp
+        viewportHeight = 800.dp
+        pumpUi(250L)
+        composeTestRule.onNodeWithTag("login_brand_title").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("signup_submit_button").assertExists()
+
+        // Switch to Forgot Password screen and verify shared Sign In design hierarchy
+        activeMode = "FORGOT_PASSWORD"
+        viewportWidth = 412.dp
+        viewportHeight = 915.dp
+        pumpUi(300L)
+
+        composeTestRule.onNodeWithTag("forgot_password_screen").assertExists()
+        composeTestRule.onNodeWithTag("login_brand_title").assertTextEquals("Learning Academy")
+        composeTestRule.onNodeWithTag("login_exam_badge").assertExists()
+        composeTestRule.onNodeWithText("APPSC GROUP-2").assertExists()
+        composeTestRule.onNodeWithTag("login_help_button").assertExists()
+        composeTestRule.onNodeWithTag("andhra_cultural_carousel").assertExists()
+        composeTestRule.onNodeWithTag("carousel_page_indicators").assertExists()
+        composeTestRule.onNodeWithTag("forgot_password_card").assertExists()
+        composeTestRule.onNodeWithTag("forgot_password_email_input").assertExists()
+        composeTestRule.onNodeWithTag("forgot_password_send_button").assertExists()
+        composeTestRule.onNodeWithTag("forgot_password_back_to_login_button").assertExists()
+    }
 }

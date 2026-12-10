@@ -333,41 +333,65 @@ fun UnifiedJsonPreviewSection(
     allowDuplicateOverride: Boolean,
     onToggleDuplicateOverride: (Boolean) -> Unit
 ) {
+    val hierarchySummary = remember(inspection) {
+        ContentStatisticsEngine.extractJsonHierarchySummary(inspection)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Validation summary pills
+        // Validation summary pills (Topics, Sets, Subtopics, MCQs)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (hierarchySummary.topicsCount > 0) {
+                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFEFF6FF), border = BorderStroke(1.dp, Color(0xFFBFDBFE))) {
+                    Text(
+                        text = "${hierarchySummary.topicsCount} Topics",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1D4ED8),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+            }
             Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFECFDF5), border = BorderStroke(1.dp, Color(0xFFA7F3D0))) {
                 Text(
-                    text = "${inspection.previewQuestions.size} MCQs Found",
-                    fontSize = 11.sp,
+                    text = "${hierarchySummary.setsCount} Sets",
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF047857),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
             Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF3E8FF), border = BorderStroke(1.dp, Color(0xFFD8B4FE))) {
                 Text(
-                    text = "${inspection.subtopicCount.coerceAtLeast(1)} Subtopics",
-                    fontSize = 11.sp,
+                    text = "${maxOf(hierarchySummary.subtopicsCount, inspection.subtopicCount)} Subtopics",
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF7E22CE),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
-            if (inspection.hasDuplicateIds) {
-                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFFEF3C7), border = BorderStroke(1.dp, Color(0xFFFDE68A))) {
-                    val count = (inspection.duplicateQuestionIdsInFile + inspection.duplicateQuestionIdsInDb).distinct().size
-                    Text(
-                        text = "$count Duplicate IDs",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB45309),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFFDF2F8), border = BorderStroke(1.dp, Color(0xFFFBCFE8))) {
+                Text(
+                    text = "${inspection.previewQuestions.size} MCQs Found",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFBE185D),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+        }
+        if (inspection.hasDuplicateIds) {
+            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFFEF3C7), border = BorderStroke(1.dp, Color(0xFFFDE68A))) {
+                val count = (inspection.duplicateQuestionIdsInFile + inspection.duplicateQuestionIdsInDb).distinct().size
+                Text(
+                    text = "$count Duplicate IDs",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFB45309),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
 
@@ -910,3 +934,540 @@ fun UnifiedUploadHistoryList(
         }
     }
 }
+
+@Composable
+fun ExamContentSourceConsistencyCard(
+    appName: String,
+    activeModel: ExamContentSourceModel,
+    appStats: ExamAppHierarchicalStats,
+    onRequestSwitchModel: (ExamContentSourceModel) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("exam_content_source_consistency_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Exam-Wise Content Source Model",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = Color(0xFF0F172A)
+                    )
+                    Text(
+                        text = "$appName • Enforced across Subject → Unit → Topic",
+                        fontSize = 11.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = when (activeModel) {
+                        ExamContentSourceModel.JSON -> Color(0xFFDBEAFE)
+                        ExamContentSourceModel.PDF -> Color(0xFFFEE2E2)
+                        ExamContentSourceModel.URL -> Color(0xFFDCFCE7)
+                    }
+                ) {
+                    Text(
+                        text = "ACTIVE: ${activeModel.shortBadge}",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = when (activeModel) {
+                            ExamContentSourceModel.JSON -> Color(0xFF1D4ED8)
+                            ExamContentSourceModel.PDF -> Color(0xFFDC2626)
+                            ExamContentSourceModel.URL -> Color(0xFF15803D)
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Three Content Source Model options (Model A: JSON, Model B: PDF, Model C: Website URL)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExamContentSourceModel.entries.forEach { model ->
+                    val isSelected = activeModel == model
+                    val accentColor = when (model) {
+                        ExamContentSourceModel.JSON -> Color(0xFF1D4ED8)
+                        ExamContentSourceModel.PDF -> Color(0xFFDC2626)
+                        ExamContentSourceModel.URL -> Color(0xFF047857)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) accentColor else Color(0xFFF8FAFC),
+                        border = BorderStroke(1.2.dp, if (isSelected) accentColor else Color(0xFFCBD5E1)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("source_model_option_${model.value.lowercase()}")
+                            .clickable {
+                                if (!isSelected) onRequestSwitchModel(model)
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = when (model) {
+                                    ExamContentSourceModel.JSON -> "Option A: JSON"
+                                    ExamContentSourceModel.PDF -> "Option B: PDF"
+                                    ExamContentSourceModel.URL -> "Option C: URL"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isSelected) Color.White else Color(0xFF0F172A),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = when (model) {
+                                    ExamContentSourceModel.JSON -> "MCQ Practice"
+                                    ExamContentSourceModel.PDF -> "PDF Documents"
+                                    ExamContentSourceModel.URL -> "Website Links"
+                                },
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isSelected) Color.White.copy(alpha = 0.88f) else Color(0xFF64748B),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Hierarchical Exam App Statistics Summary Banner
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFF8FAFC),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val summaryItems = when (activeModel) {
+                        ExamContentSourceModel.JSON -> listOf(
+                            "${appStats.subjectsCount} Subjects",
+                            "${appStats.unitsCount} Units",
+                            "${appStats.topicsCount} Topics",
+                            "${appStats.setsCount} Sets",
+                            "${appStats.mcqsCount} MCQs"
+                        )
+                        ExamContentSourceModel.PDF -> listOf(
+                            "${appStats.subjectsCount} Subjects",
+                            "${appStats.unitsCount} Units",
+                            "${appStats.topicsCount} Topics",
+                            "${appStats.pdfsCount} PDFs"
+                        )
+                        ExamContentSourceModel.URL -> listOf(
+                            "${appStats.subjectsCount} Subjects",
+                            "${appStats.unitsCount} Units",
+                            "${appStats.topicsCount} Topics",
+                            "${appStats.urlsCount} URLs"
+                        )
+                    }
+                    Text(
+                        text = summaryItems.joinToString(" • "),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1E293B)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UnifiedWebsiteUrlContentSection(
+    destinationTarget: UploadDestinationTarget,
+    urlInput: String,
+    onUrlInputChange: (String) -> Unit,
+    urlTitleInput: String,
+    onUrlTitleInputChange: (String) -> Unit,
+    isPublished: Boolean,
+    onPublishedChange: (Boolean) -> Unit,
+    existingUrls: List<WebUrlContentModel>,
+    onSaveOrUpdateUrl: () -> Unit,
+    onTestOpenUrl: (String) -> Unit,
+    onEditExistingUrl: (WebUrlContentModel) -> Unit,
+    onTogglePublishUrl: (WebUrlContentModel) -> Unit,
+    onRemoveUrl: (WebUrlContentModel) -> Unit
+) {
+    val liveValidation = remember(urlInput) {
+        if (urlInput.isBlank()) null else ContentStatisticsEngine.validateWebsiteUrl(urlInput)
+    }
+    val destValidation = destinationTarget.validate()
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("unified_website_url_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "2. External Website URL Configuration (${destinationTarget.level.value})",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = Color(0xFF0F172A)
+                )
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color(0xFFDCFCE7)
+                ) {
+                    Text(
+                        text = "HTTPS READY",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color(0xFF15803D),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = urlTitleInput,
+                onValueChange = onUrlTitleInputChange,
+                label = { Text("Resource Title (Optional)") },
+                placeholder = { Text("e.g., Official APPSC Portal / Study Reference") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("unified_url_title_input")
+            )
+
+            OutlinedTextField(
+                value = urlInput,
+                onValueChange = onUrlInputChange,
+                label = { Text("Paste External Website URL (https://...)") },
+                placeholder = { Text("https://psc.ap.gov.in") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                isError = liveValidation != null && !liveValidation.isValid,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("unified_url_input")
+            )
+
+            liveValidation?.let { validation ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (validation.isValid) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, if (validation.isValid) Color(0xFF86EFAC) else Color(0xFFFCA5A5)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (validation.isValid) {
+                                    "VALIDATED (${if (validation.isHttps) "HTTPS" else "HTTP"}) • Host: ${validation.host}"
+                                } else {
+                                    validation.errorMessage ?: "Invalid URL"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (validation.isValid) Color(0xFF15803D) else Color(0xFFDC2626)
+                            )
+                            if (validation.isValid) {
+                                Text(
+                                    text = validation.normalizedUrl,
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF475569),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (validation.isValid) {
+                            TextButton(onClick = { onTestOpenUrl(validation.normalizedUrl) }) {
+                                Text("Test Link", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Publish Website Link for Direct Student Navigation",
+                    fontSize = 12.sp,
+                    color = Color(0xFF334155),
+                    fontWeight = FontWeight.Medium
+                )
+                Switch(
+                    checked = isPublished,
+                    onCheckedChange = onPublishedChange
+                )
+            }
+
+            Button(
+                onClick = onSaveOrUpdateUrl,
+                enabled = destValidation.isValid && liveValidation?.isValid == true,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("unified_save_url_button")
+            ) {
+                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (existingUrls.isNotEmpty()) "Update / Replace Website URL" else "Save Website URL to ${destinationTarget.level.value}",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (existingUrls.isNotEmpty()) {
+                HorizontalDivider(color = Color(0xFFE2E8F0))
+                Text(
+                    text = "Configured Website URL at Selected ${destinationTarget.level.value}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
+                    color = Color(0xFF0F172A)
+                )
+                existingUrls.forEach { item ->
+                    UnifiedWebUrlItemCard(
+                        urlDoc = item,
+                        onOpen = { onTestOpenUrl(item.normalizedUrl.ifBlank { item.url }) },
+                        onEditReplace = { onEditExistingUrl(item) },
+                        onTogglePublish = { onTogglePublishUrl(item) },
+                        onDelete = { onRemoveUrl(item) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UnifiedWebUrlItemCard(
+    urlDoc: WebUrlContentModel,
+    onOpen: () -> Unit,
+    onEditReplace: () -> Unit,
+    onTogglePublish: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val formattedDate = remember(urlDoc.updatedAt) {
+        ContentStatisticsEngine.formatTimestamp(urlDoc.updatedAt.coerceAtLeast(urlDoc.uploadedAt))
+    }
+
+    val (levelLabel, levelBg, levelColor) = when {
+        urlDoc.isSubjectLevel -> Triple("SUBJECT URL", Color(0xFFDCFCE7), Color(0xFF15803D))
+        urlDoc.isUnitLevel -> Triple("UNIT URL", Color(0xFFFEF3C7), Color(0xFFB45309))
+        else -> Triple("TOPIC URL", Color(0xFFE0F2FE), Color(0xFF0369A1))
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(4.dp), color = levelBg) {
+                        Text(
+                            text = levelLabel,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = levelColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (urlDoc.isPublished) Color(0xFFDCFCE7) else Color(0xFFF1F5F9)
+                    ) {
+                        Text(
+                            text = if (urlDoc.isPublished) "PUBLISHED" else "DRAFT",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (urlDoc.isPublished) Color(0xFF15803D) else Color(0xFF64748B),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFEFF6FF)) {
+                        Text(
+                            text = urlDoc.validationStatus.ifBlank { "VALID" },
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1D4ED8),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Switch(checked = urlDoc.isPublished, onCheckedChange = { onTogglePublish() })
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = urlDoc.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.5.sp,
+                    color = Color(0xFF0F172A)
+                )
+                Text(
+                    text = urlDoc.normalizedUrl.ifBlank { urlDoc.url },
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF1D4ED8),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Host: ${urlDoc.sourceHost} • Last updated: $formattedDate",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF64748B)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onOpen,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Open URL", fontSize = 11.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onEditReplace,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Edit / Replace", fontSize = 11.sp)
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = "Remove URL", tint = Color(0xFFDC2626))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ControlledContentSourceMigrationDialog(
+    report: ContentSourceMigrationReport,
+    onConfirmMigration: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = {
+            Text(
+                text = "Controlled Content Source Migration",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = Color(0xFF0F172A)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Switch Exam App '${report.appId}' from ${report.currentModel.displayName} to ${report.targetModel.displayName}?",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF1E293B)
+                )
+                if (report.hasExistingContent) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFFEF3C7),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Existing Content Check",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E)
+                            )
+                            Text(
+                                text = "• JSON MCQs: ${report.existingMcqsCount}\n• PDF Documents: ${report.existingPdfsCount}\n• Website URLs: ${report.existingUrlsCount}",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = report.message,
+                    fontSize = 12.sp,
+                    color = Color(0xFF475569)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmMigration,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (report.requiresConfirmation) Color(0xFFB45309) else Color(0xFF047857)
+                )
+            ) {
+                Text(if (report.requiresConfirmation) "Confirm & Migrate Model" else "Switch Model")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+

@@ -2779,4 +2779,136 @@ object UniversalCurrentAffairsManager {
 
         refreshMissingTranslationsAudit()
     }
+
+    // =========================================================================
+    // INDEPENDENT CURRENT AFFAIRS MULTI-SOURCE MANAGEMENT (JSON, PDF, URL)
+    // =========================================================================
+
+    val currentAffairsWebUrlsState = mutableStateListOf<com.example.model.WebUrlContentModel>()
+    val currentAffairsPdfDocsState = mutableStateListOf<com.example.model.PdfDocumentModel>()
+
+    /**
+     * Saves a Website URL for Current Affairs independently of any Exam App's Subject/Unit/Topic source model.
+     */
+    fun saveCurrentAffairsWebsiteUrl(
+        appId: String = "ALL",
+        monthId: String = "",
+        title: String,
+        rawUrl: String,
+        isPublished: Boolean = true
+    ): Result<com.example.model.WebUrlContentModel> {
+        val consistency = ContentStatisticsEngine.validateContentSourceForExam(
+            appId = appId,
+            requestedType = com.example.model.ExamContentSourceModel.URL,
+            isCurrentAffairs = true
+        )
+        if (consistency.isFailure) {
+            return Result.failure(consistency.exceptionOrNull() ?: IllegalStateException("Validation failed"))
+        }
+        val urlValidation = ContentStatisticsEngine.validateWebsiteUrl(rawUrl)
+        if (!urlValidation.isValid) {
+            return Result.failure(IllegalArgumentException(urlValidation.errorMessage ?: "Invalid Current Affairs URL"))
+        }
+        val now = System.currentTimeMillis()
+        val id = "ca_url_${appId}_${monthId.ifBlank { now.toString() }}".replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val model = com.example.model.WebUrlContentModel(
+            id = id,
+            appId = appId.ifBlank { "ALL" },
+            subjectId = "subj-current-affairs",
+            unitId = monthId,
+            topicId = "",
+            title = title.trim().ifBlank { "Current Affairs External Link" },
+            url = urlValidation.normalizedUrl,
+            normalizedUrl = urlValidation.normalizedUrl,
+            sourceHost = urlValidation.host,
+            isHttps = urlValidation.isHttps,
+            isPublished = isPublished,
+            uploadedAt = now,
+            updatedAt = now,
+            validationStatus = "VALID",
+            publicationStatus = if (isPublished) "PUBLISHED" else "DRAFT"
+        )
+        val existingIdx = currentAffairsWebUrlsState.indexOfFirst { it.id == model.id }
+        if (existingIdx != -1) {
+            currentAffairsWebUrlsState[existingIdx] = model
+        } else {
+            currentAffairsWebUrlsState.add(0, model)
+        }
+        return Result.success(model)
+    }
+
+    /**
+     * Saves a PDF document for Current Affairs independently of any Exam App's Subject/Unit/Topic source model.
+     */
+    fun saveCurrentAffairsPdfDocument(
+        appId: String = "ALL",
+        monthId: String = "",
+        title: String,
+        fileName: String,
+        pdfUrl: String,
+        fileSizeBytes: Long = 0L,
+        isPublished: Boolean = true
+    ): Result<com.example.model.PdfDocumentModel> {
+        val consistency = ContentStatisticsEngine.validateContentSourceForExam(
+            appId = appId,
+            requestedType = com.example.model.ExamContentSourceModel.PDF,
+            isCurrentAffairs = true
+        )
+        if (consistency.isFailure) {
+            return Result.failure(consistency.exceptionOrNull() ?: IllegalStateException("Validation failed"))
+        }
+        if (pdfUrl.isBlank()) {
+            return Result.failure(IllegalArgumentException("PDF URL cannot be blank."))
+        }
+        val now = System.currentTimeMillis()
+        val id = "ca_pdf_${appId}_${monthId.ifBlank { now.toString() }}".replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val doc = com.example.model.PdfDocumentModel(
+            id = id,
+            appId = appId.ifBlank { "ALL" },
+            subjectId = "subj-current-affairs",
+            unitId = monthId,
+            topicId = "",
+            title = title.trim().ifBlank { fileName.ifBlank { "Current Affairs PDF" } },
+            fileName = fileName.ifBlank { "current_affairs.pdf" },
+            pdfUrl = pdfUrl.trim(),
+            fileSizeBytes = fileSizeBytes,
+            isPublished = isPublished,
+            uploadedAt = now,
+            updatedAt = now
+        )
+        val existingIdx = currentAffairsPdfDocsState.indexOfFirst { it.id == doc.id }
+        if (existingIdx != -1) {
+            currentAffairsPdfDocsState[existingIdx] = doc
+        } else {
+            currentAffairsPdfDocsState.add(0, doc)
+        }
+        return Result.success(doc)
+    }
+
+    fun getCurrentAffairsWebsiteUrlsForApp(appId: String): List<com.example.model.WebUrlContentModel> {
+        val clean = appId.trim()
+        return currentAffairsWebUrlsState.filter {
+            it.appId.equals("ALL", ignoreCase = true) ||
+                clean.isBlank() ||
+                it.appId.equals(clean, ignoreCase = true)
+        }
+    }
+
+    fun getCurrentAffairsPdfsForApp(appId: String): List<com.example.model.PdfDocumentModel> {
+        val clean = appId.trim()
+        return currentAffairsPdfDocsState.filter {
+            it.appId.equals("ALL", ignoreCase = true) ||
+                clean.isBlank() ||
+                it.appId.equals(clean, ignoreCase = true)
+        }
+    }
+
+    fun removeCurrentAffairsWebsiteUrl(urlId: String) {
+        currentAffairsWebUrlsState.removeAll { it.id == urlId }
+    }
+
+    fun removeCurrentAffairsPdfDocument(pdfId: String) {
+        currentAffairsPdfDocsState.removeAll { it.id == pdfId }
+    }
 }
+

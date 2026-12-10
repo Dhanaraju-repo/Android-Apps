@@ -155,12 +155,17 @@ fun SyllabusExplorerScreen(
                             adminDefault = SampleData.cardBorderConfigState.value.subjectAppearance
                         )
                         val isSubjectDownloaded = com.example.util.OfflineSyncManager.isSubjectDownloaded(currentSubject.id)
-                        val totalSubtopics = remember(currentSubject.id, activeQuestionSig, SampleData.dynamicSubtopicCounts.size) {
-                            currentSubject.units.sumOf { unit ->
-                                unit.topics.sumOf { topic ->
-                                    SampleData.getSubtopicCount(currentSubject.appId, topic.id, topic.subtopics)
-                                }
-                            }
+                        val subjectDashboardStats = remember(
+                            currentSubject,
+                            activeQuestionSig,
+                            SampleData.pdfDocumentsState.size,
+                            SampleData.webUrlContentsState.size,
+                            SampleData.subjectUpdateRevision.intValue
+                        ) {
+                            com.example.util.ContentStatisticsEngine.buildSubjectDashboardStats(
+                                subject = currentSubject,
+                                appId = currentSubject.appId
+                            )
                         }
                         CompactEntityDashboardCard(
                             title = currentSubject.name,
@@ -171,32 +176,7 @@ fun SyllabusExplorerScreen(
                             ),
                             cornerRadiusDp = subjectAppearance.cardCornerRadiusDp,
                             borderThicknessDp = subjectAppearance.borderThicknessDp,
-                            stats = listOf(
-                                CompactDashboardStat(
-                                    label = "Units",
-                                    value = "$totalUnits",
-                                    color = com.example.ui.theme.EntityColorScheme.Units.border,
-                                    icon = Icons.Default.MenuBook
-                                ),
-                                CompactDashboardStat(
-                                    label = "Topics",
-                                    value = "$totalTopics",
-                                    color = com.example.ui.theme.EntityColorScheme.Topics.border,
-                                    icon = Icons.Default.Layers
-                                ),
-                                CompactDashboardStat(
-                                    label = "Sets",
-                                    value = "$totalSubtopics",
-                                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
-                                    icon = Icons.Default.AutoAwesomeMosaic
-                                ),
-                                CompactDashboardStat(
-                                    label = "MCQs",
-                                    value = "$totalMcqs",
-                                    color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-                                    isMcq = true
-                                )
-                            ),
+                            stats = subjectDashboardStats,
                             dashboardTestTag = "subject_dashboard_header",
                             isDownloaded = isSubjectDownloaded,
                             downloadContentDescription = "Download Subject",
@@ -230,25 +210,14 @@ fun SyllabusExplorerScreen(
                         )
                     }
 
-                    if (subjectPdfs.isNotEmpty() || subjectDirectMcqs.isNotEmpty()) {
+                    if (subjectDirectMcqs.isNotEmpty()) {
                         item(key = "subject_study_materials_block") {
-                            val pdfCardAppearance = SampleData.getPdfCardAppearanceConfigForApp(currentSubject.appId)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing)
                             ) {
-                                subjectPdfs.forEach { pdfDoc ->
-                                    com.example.ui.components.SubjectStyledPdfCard(
-                                        pdfDoc = pdfDoc,
-                                        appearance = pdfCardAppearance,
-                                        levelBadgeLabel = "SUBJECT PDF",
-                                        onClick = {
-                                            onNavigateToPdfViewer(pdfDoc.pdfUrl, pdfDoc.title, currentSubject.id, "", "", null)
-                                        }
-                                    )
-                                }
                                 if (subjectDirectMcqs.isNotEmpty()) {
                                     Card(
                                         shape = RoundedCornerShape(14.dp),
@@ -360,6 +329,22 @@ fun SyllabusExplorerScreen(
                             val unitSubtopicsCount = remember(currentSubject.id, unit.id, currentSubject.appId, subtopicsCountSignature) {
                                 unit.topics.sumOf { topic -> SampleData.getSubtopicCount(currentSubject.appId, topic.id, topic.subtopics) }
                             }
+                            val unitDashboardStats = remember(
+                                currentSubject.id,
+                                unit,
+                                currentSubject.appId,
+                                questionsCountSignature,
+                                subtopicsCountSignature,
+                                SampleData.pdfDocumentsState.size,
+                                SampleData.webUrlContentsState.size,
+                                SampleData.subjectUpdateRevision.intValue
+                            ) {
+                                com.example.util.ContentStatisticsEngine.buildUnitDashboardStats(
+                                    subject = currentSubject,
+                                    unit = unit,
+                                    appId = currentSubject.appId
+                                )
+                            }
                             val unitGradient = remember(unit.id, currentSubject.name) {
                                 com.example.ui.theme.PremiumCardColorSystem.getGradientForUnit(
                                     unit.unitNumber,
@@ -420,20 +405,55 @@ fun SyllabusExplorerScreen(
                                             upgradePromptFeature =
                                                 "Unit ${unit.unitNumber.takeIf { it > 0 } ?: (unitIndex + 1)}: ${unit.name}"
                                         } else {
-                                            val unitPdfs = SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, unit.id)
-                                            val unitMcqs = SampleData.getDirectUnitQuestions(currentSubject.id, unit.id, currentSubject.appId)
-                                            if (unitPdfs.isNotEmpty() && unit.topics.isEmpty() && unitMcqs.isEmpty()) {
-                                                val firstPdf = unitPdfs.first()
-                                                onNavigateToPdfViewer(firstPdf.pdfUrl, firstPdf.title, currentSubject.id, unit.id, "", null)
-                                            } else if (unitMcqs.isNotEmpty() && unit.topics.isEmpty() && unitPdfs.isEmpty()) {
-                                                onPracticeDirectMcqs(
-                                                    currentSubject,
-                                                    unit.id,
-                                                    "${unit.name} • Unit MCQs",
-                                                    unitMcqs
+                                            when (
+                                                val target = com.example.util.ContentStatisticsEngine.resolveUnitCardNavigation(
+                                                    subject = currentSubject,
+                                                    unit = unit,
+                                                    appId = currentSubject.appId
                                                 )
-                                            } else {
-                                                onSelectUnit(currentSubject, unit)
+                                            ) {
+                                                is com.example.util.DirectStudentNavigationTarget.OpenPdfDirectly -> {
+                                                    onNavigateToPdfViewer(
+                                                        target.pdf.pdfUrl,
+                                                        target.pdf.title,
+                                                        currentSubject.id,
+                                                        unit.id,
+                                                        "",
+                                                        null
+                                                    )
+                                                }
+                                                is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
+                                                    val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                                                        context,
+                                                        target.urlContent.url
+                                                    )
+                                                    if (!opened) {
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            "Unable to open external link: ${target.urlContent.url}",
+                                                            android.widget.Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                                is com.example.util.DirectStudentNavigationTarget.NavigateToDirectMcqPractice -> {
+                                                    val unitMcqs = SampleData.getDirectUnitQuestions(currentSubject.id, unit.id, currentSubject.appId)
+                                                    onPracticeDirectMcqs(
+                                                        currentSubject,
+                                                        unit.id,
+                                                        "${unit.name} • Unit MCQs",
+                                                        unitMcqs
+                                                    )
+                                                }
+                                                is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        target.message,
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                                else -> {
+                                                    onSelectUnit(currentSubject, unit)
+                                                }
                                             }
                                         }
                                     },
@@ -462,7 +482,8 @@ fun SyllabusExplorerScreen(
                                                     topicsCount = unit.topics.size,
                                                     subtopicsCount = unitSubtopicsCount,
                                                     mcqsCount = unitMcqCount,
-                                                    level = com.example.ui.components.HeaderLevel.UNIT
+                                                    level = com.example.ui.components.HeaderLevel.UNIT,
+                                                    customStats = unitDashboardStats
                                                 )
                                             },
                                             modifier = Modifier.matchParentSize()
@@ -531,34 +552,11 @@ fun SyllabusExplorerScreen(
                                                     topicsCount = unit.topics.size,
                                                     subtopicsCount = unitSubtopicsCount,
                                                     mcqsCount = unitMcqCount,
-                                                    level = HeaderLevel.UNIT
+                                                    level = HeaderLevel.UNIT,
+                                                    customStats = unitDashboardStats
                                                 )
                                             }
                                         }
-                                    }
-                                }
-                            }
-
-                            val unitPdfs = remember(currentSubject.appId, currentSubject.id, unit.id, SampleData.pdfDocumentsState.size) {
-                                SampleData.getPdfsForUnit(currentSubject.appId, currentSubject.id, unit.id)
-                            }
-                            if (unitPdfs.isNotEmpty()) {
-                                val pdfCardAppearance = SampleData.getPdfCardAppearanceConfigForApp(currentSubject.appId)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp, bottom = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing)
-                                ) {
-                                    unitPdfs.forEach { pdfDoc ->
-                                        com.example.ui.components.SubjectStyledPdfCard(
-                                            pdfDoc = pdfDoc,
-                                            appearance = pdfCardAppearance,
-                                            levelBadgeLabel = "UNIT PDF",
-                                            onClick = {
-                                                onNavigateToPdfViewer(pdfDoc.pdfUrl, pdfDoc.title, currentSubject.id, unit.id, "", null)
-                                            }
-                                        )
                                     }
                                 }
                             }
@@ -746,6 +744,21 @@ fun UnitTopicsScreen(
                             adminDefault = SampleData.cardBorderConfigState.value.unitAppearance
                         )
                         val isUnitDownloaded = com.example.util.OfflineSyncManager.isUnitDownloaded(currentSubject.id, currentUnit.id)
+                        val unitHeaderStats = remember(
+                            currentSubject.id,
+                            currentUnit,
+                            currentSubject.appId,
+                            activeUnitQuestionSig,
+                            SampleData.pdfDocumentsState.size,
+                            SampleData.webUrlContentsState.size,
+                            SampleData.subjectUpdateRevision.intValue
+                        ) {
+                            com.example.util.ContentStatisticsEngine.buildUnitDashboardStats(
+                                subject = currentSubject,
+                                unit = currentUnit,
+                                appId = currentSubject.appId
+                            )
+                        }
                         CompactEntityDashboardCard(
                             title = SampleData.formatUnitTitle(currentUnit.unitNumber, currentUnit.name),
                             palette = com.example.ui.theme.EntityColorScheme.Units,
@@ -755,26 +768,7 @@ fun UnitTopicsScreen(
                             ),
                             cornerRadiusDp = unitAppearance.cardCornerRadiusDp,
                             borderThicknessDp = unitAppearance.borderThicknessDp,
-                            stats = listOf(
-                                CompactDashboardStat(
-                                    label = "Topics",
-                                    value = "${currentUnit.topics.size}",
-                                    color = com.example.ui.theme.EntityColorScheme.Topics.border,
-                                    icon = Icons.Default.Layers
-                                ),
-                                CompactDashboardStat(
-                                    label = "Sets",
-                                    value = "$unitSubtopicsCount",
-                                    color = com.example.ui.theme.EntityColorScheme.Tests.border,
-                                    icon = Icons.Default.AutoAwesomeMosaic
-                                ),
-                                CompactDashboardStat(
-                                    label = "MCQs",
-                                    value = "$unitMcqCount",
-                                    color = com.example.ui.theme.EntityColorScheme.Mcqs.border,
-                                    isMcq = true
-                                )
-                            ),
+                            stats = unitHeaderStats,
                             dashboardTestTag = "unit_dashboard_header",
                             isDownloaded = isUnitDownloaded,
                             downloadContentDescription = "Download Unit",
@@ -801,36 +795,6 @@ fun UnitTopicsScreen(
                                 screenKey = "Unit Topics Screen"
                             )
                         )
-                    }
-
-                    if (unitPdfs.isNotEmpty()) {
-                        item(key = "unit_study_pdfs_${currentUnit.id}") {
-                            val pdfCardAppearance = SampleData.getPdfCardAppearanceConfigForApp(currentSubject.appId)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing)
-                            ) {
-                                unitPdfs.forEach { pdfDoc ->
-                                    com.example.ui.components.SubjectStyledPdfCard(
-                                        pdfDoc = pdfDoc,
-                                        appearance = pdfCardAppearance,
-                                        levelBadgeLabel = "UNIT PDF",
-                                        onClick = {
-                                            onNavigateToPdfViewer(
-                                                pdfDoc.pdfUrl,
-                                                pdfDoc.title,
-                                                currentSubject.id,
-                                                currentUnit.id,
-                                                "",
-                                                null
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     if (unitDirectMcqs.isNotEmpty()) {
@@ -952,6 +916,24 @@ fun UnitTopicsScreen(
                                 val mcqCount = SampleData.getQuestionsCountForTopic(currentSubject.id, currentUnit.id, topic.id, currentSubject.appId)
                                 Triple(setsCount, subtopicsCount, mcqCount)
                             }
+                            val topicDashboardStats = remember(
+                                topic.id,
+                                currentSubject.id,
+                                currentSubject.appId,
+                                currentUnit.id,
+                                questionsCountSignature,
+                                subtopicsCountSignature,
+                                SampleData.pdfDocumentsState.size,
+                                SampleData.webUrlContentsState.size,
+                                SampleData.subjectUpdateRevision.intValue
+                            ) {
+                                com.example.util.ContentStatisticsEngine.buildTopicDashboardStats(
+                                    subject = currentSubject,
+                                    unit = currentUnit,
+                                    topic = topic,
+                                    appId = currentSubject.appId
+                                )
+                            }
                             val topicGradient = remember(topic.id, topic.name) {
                                 com.example.ui.theme.PremiumCardColorSystem.getGradientForTopic(
                                     topicIndex,
@@ -1010,34 +992,47 @@ fun UnitTopicsScreen(
                                         if (isTopicLocked) {
                                             upgradePromptFeature = "Topic: ${topic.name}"
                                         } else {
-                                            val topicPdfs = SampleData.getPdfsForTopic(
-                                                currentSubject.appId,
-                                                currentSubject.id,
-                                                currentUnit.id,
-                                                topic.id
-                                            )
-                                            if (topicPdfs.size == 1 && totalMcqCount == 0 && totalSetsCount == 0) {
-                                                val singlePdf = topicPdfs.first()
-                                                onNavigateToPdfViewer(
-                                                    singlePdf.pdfUrl,
-                                                    singlePdf.title,
-                                                    currentSubject.id,
-                                                    currentUnit.id,
-                                                    topic.id,
-                                                    topic
+                                            when (
+                                                val target = com.example.util.ContentStatisticsEngine.resolveTopicCardNavigation(
+                                                    subject = currentSubject,
+                                                    unit = currentUnit,
+                                                    topic = topic,
+                                                    appId = currentSubject.appId
                                                 )
-                                            } else if (topicPdfs.isNotEmpty() && totalMcqCount == 0 && totalSetsCount == 0) {
-                                                val firstPdf = topicPdfs.first()
-                                                onNavigateToPdfViewer(
-                                                    firstPdf.pdfUrl,
-                                                    firstPdf.title,
-                                                    currentSubject.id,
-                                                    currentUnit.id,
-                                                    topic.id,
-                                                    topic
-                                                )
-                                            } else {
-                                                onSelectTopic(currentSubject, currentUnit, topic)
+                                            ) {
+                                                is com.example.util.DirectStudentNavigationTarget.OpenPdfDirectly -> {
+                                                    onNavigateToPdfViewer(
+                                                        target.pdf.pdfUrl,
+                                                        target.pdf.title,
+                                                        currentSubject.id,
+                                                        currentUnit.id,
+                                                        topic.id,
+                                                        topic
+                                                    )
+                                                }
+                                                is com.example.util.DirectStudentNavigationTarget.OpenWebsiteUrlDirectly -> {
+                                                    val opened = com.example.util.ContentStatisticsEngine.openExternalUrlSafely(
+                                                        context,
+                                                        target.urlContent.url
+                                                    )
+                                                    if (!opened) {
+                                                        android.widget.Toast.makeText(
+                                                            context,
+                                                            "Unable to open external link: ${target.urlContent.url}",
+                                                            android.widget.Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                                is com.example.util.DirectStudentNavigationTarget.EmptyContentState -> {
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        target.message,
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                                else -> {
+                                                    onSelectTopic(currentSubject, currentUnit, topic)
+                                                }
                                             }
                                         }
                                     },
@@ -1063,9 +1058,11 @@ fun UnitTopicsScreen(
                                             downloadContentDescription = "Download Topic",
                                             statsFooterContent = {
                                                 com.example.ui.components.ExactCardCountRow(
+                                                    setsCount = totalSetsCount,
                                                     subtopicsCount = totalSubtopicsCount,
                                                     mcqsCount = totalMcqCount,
-                                                    level = com.example.ui.components.HeaderLevel.TOPIC
+                                                    level = com.example.ui.components.HeaderLevel.TOPIC,
+                                                    customStats = topicDashboardStats
                                                 )
                                             },
                                             modifier = Modifier.matchParentSize()
@@ -1132,47 +1129,18 @@ fun UnitTopicsScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 ExactCardCountRow(
+                                                    setsCount = totalSetsCount,
                                                     subtopicsCount = totalSubtopicsCount,
                                                     mcqsCount = totalMcqCount,
-                                                    level = HeaderLevel.TOPIC
+                                                    level = HeaderLevel.TOPIC,
+                                                    customStats = topicDashboardStats
                                                 )
                                             }
                                         }
                                     }
                                 }
                             }
-
-                        val topicPdfs = remember(currentSubject.appId, currentSubject.id, currentUnit.id, topic.id, SampleData.pdfDocumentsState.size) {
-                            SampleData.getPdfsForTopic(currentSubject.appId, currentSubject.id, currentUnit.id, topic.id)
                         }
-                        if (topicPdfs.isNotEmpty()) {
-                            val pdfCardAppearance = SampleData.getPdfCardAppearanceConfigForApp(currentSubject.appId)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp, bottom = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(com.example.ui.components.SubjectCardDesignTokens.GridItemSpacing)
-                            ) {
-                                topicPdfs.forEach { pdfDoc ->
-                                    com.example.ui.components.SubjectStyledPdfCard(
-                                        pdfDoc = pdfDoc,
-                                        appearance = pdfCardAppearance,
-                                        levelBadgeLabel = "TOPIC PDF",
-                                        onClick = {
-                                            onNavigateToPdfViewer(
-                                                pdfDoc.pdfUrl,
-                                                pdfDoc.title,
-                                                currentSubject.id,
-                                                currentUnit.id,
-                                                topic.id,
-                                                topic
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
 
                     item(key = "bottom_spacer") {
                         Spacer(modifier = Modifier.height(24.dp))

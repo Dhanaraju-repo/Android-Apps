@@ -128,25 +128,10 @@ fun generateSetsForQuestionsList(
     questions: List<Question>,
     baseId: String = "set"
 ): List<PracticeSetModel> {
-    if (questions.isEmpty()) return emptyList()
-
-    val chunks = questions.chunked(10)
-    return chunks.mapIndexed { index, chunkQuestions ->
-        val setNumber = index + 1
-        val startQ = index * 10 + 1
-        val endQ = startQ + chunkQuestions.size - 1
-        PracticeSetModel(
-            id = "${baseId}-set-$setNumber",
-            title = "Set %02d".format(setNumber),
-            subtitle = "${chunkQuestions.size} Qs • Q$startQ – Q$endQ",
-            setNumber = setNumber,
-            questionsCount = chunkQuestions.size,
-            startQuestionNumber = startQ,
-            endQuestionNumber = endQ,
-            questions = chunkQuestions,
-            badge = ""
-        )
-    }
+    return com.example.util.ContentStatisticsEngine.generatePracticeSetsForQuestions(
+        ownerId = baseId,
+        questions = questions
+    )
 }
 
 private fun resolveHierarchyContext(
@@ -421,6 +406,55 @@ fun TopicSetsScreen(
                         category = "topic",
                         adminDefault = SampleData.cardBorderConfigState.value.topicAppearance
                     )
+                    val effectiveUnitForStats = unit ?: UnitModel(
+                        id = unitId,
+                        unitNumber = 1,
+                        name = subject.name,
+                        topics = listOf(activeTopicVal)
+                    )
+                    val topicHeaderStats = remember(
+                        subject.id,
+                        effectiveUnitForStats.id,
+                        activeTopicVal.id,
+                        subject.appId,
+                        setsList.size,
+                        subtopicsCount,
+                        topicQuestions.size,
+                        SampleData.pdfDocumentsState.size,
+                        SampleData.webUrlContentsState.size,
+                        SampleData.subjectUpdateRevision.intValue
+                    ) {
+                        val model = com.example.util.ContentStatisticsEngine.getExamContentSourceModel(subject.appId)
+                        if (model == com.example.model.ExamContentSourceModel.JSON) {
+                            listOf(
+                                CompactDashboardStat(
+                                    label = "Sets",
+                                    value = "${setsList.size}",
+                                    color = EntityColorScheme.Tests.border,
+                                    icon = Icons.Default.Layers
+                                ),
+                                CompactDashboardStat(
+                                    label = "Subtopics",
+                                    value = "$subtopicsCount",
+                                    color = EntityColorScheme.Topics.border,
+                                    icon = Icons.Default.Category
+                                ),
+                                CompactDashboardStat(
+                                    label = "MCQs",
+                                    value = "${topicQuestions.size}",
+                                    color = EntityColorScheme.Mcqs.border,
+                                    isMcq = true
+                                )
+                            )
+                        } else {
+                            com.example.util.ContentStatisticsEngine.buildTopicDashboardStats(
+                                subject = subject,
+                                unit = effectiveUnitForStats,
+                                topic = activeTopicVal,
+                                appId = subject.appId
+                            )
+                        }
+                    }
                     CompactEntityDashboardCard(
                         title = activeTopicVal.name,
                         subtitle = activeTopicVal.subtitle,
@@ -431,26 +465,7 @@ fun TopicSetsScreen(
                         ),
                         cornerRadiusDp = topicAppearance.cardCornerRadiusDp,
                         borderThicknessDp = topicAppearance.borderThicknessDp,
-                        stats = listOf(
-                            CompactDashboardStat(
-                                label = "Sets",
-                                value = "${setsList.size}",
-                                color = EntityColorScheme.Tests.border,
-                                icon = Icons.Default.Layers
-                            ),
-                            CompactDashboardStat(
-                                label = "Subtopics",
-                                value = "$subtopicsCount",
-                                color = EntityColorScheme.Topics.border,
-                                icon = Icons.Default.Category
-                            ),
-                            CompactDashboardStat(
-                                label = "MCQs",
-                                value = "${topicQuestions.size}",
-                                color = EntityColorScheme.Mcqs.border,
-                                isMcq = true
-                            )
-                        ),
+                        stats = topicHeaderStats,
                         dashboardTestTag = "topic_dashboard_header",
                         modifier = Modifier.premiumTargetAnimation(
                             target = com.example.model.AnimatableTarget.TOPIC_CARDS,

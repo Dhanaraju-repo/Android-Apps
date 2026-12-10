@@ -1665,6 +1665,28 @@ object SampleData {
         return if (subjectId.isBlank()) raw else raw.filter { it.subjectId.isBlank() || it.subjectId == subjectId }
     }
 
+    fun getQuestionsForTopicDirect(
+        subjectId: String,
+        unitId: String,
+        topicId: String,
+        appId: String = ""
+    ): List<Question> {
+        val index = getQuestionIndex()
+        val targetAppId = resolveTargetAppId(subjectId, appId, index)
+        val exactByHierarchy = index.byTopic["$targetAppId|$subjectId|$unitId|$topicId"]
+            ?: index.byTopic["$appId|$subjectId|$unitId|$topicId"]
+        val exactByTopicId = index.byTopicIdOnly["$targetAppId|$topicId"]
+            ?: index.byTopicIdOnly["$appId|$topicId"]
+        if (isExplicitTenantAppId(appId)) {
+            return (exactByHierarchy ?: exactByTopicId ?: emptyList()).filter { it.isActive }
+        }
+        return (exactByHierarchy
+            ?: index.byTopic["|$subjectId|$unitId|$topicId"]
+            ?: exactByTopicId
+            ?: index.byTopicIdOnly["|$topicId"]
+            ?: emptyList()).filter { it.isActive }
+    }
+
     fun getQuestionsCountForSubject(subjectId: String, appId: String = ""): Int {
         val index = getQuestionIndex()
         val targetAppId = resolveTargetAppId(subjectId, appId, index)
@@ -2873,6 +2895,13 @@ object SampleData {
     }
 
     fun savePdfDocument(pdfDoc: PdfDocumentModel) {
+        val consistencyCheck = com.example.util.ContentStatisticsEngine.validateContentSourceForExam(
+            appId = pdfDoc.appId,
+            requestedType = ExamContentSourceModel.PDF
+        )
+        if (consistencyCheck.isFailure) {
+            throw (consistencyCheck.exceptionOrNull() ?: IllegalStateException("Content source mismatch"))
+        }
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             val index = pdfDocumentsState.indexOfFirst { it.id == pdfDoc.id }
             if (index != -1) {
@@ -2880,12 +2909,20 @@ object SampleData {
             } else {
                 pdfDocumentsState.add(pdfDoc)
             }
+            subjectUpdateRevision.intValue += 1
         }
         persistPdfDocumentsToDisk()
         com.example.util.FirebaseSyncManager.syncPdfDocumentToFirestore(pdfDoc)
     }
 
     suspend fun savePdfDocumentAndAwait(pdfDoc: PdfDocumentModel): Result<Unit> {
+        val consistencyCheck = com.example.util.ContentStatisticsEngine.validateContentSourceForExam(
+            appId = pdfDoc.appId,
+            requestedType = ExamContentSourceModel.PDF
+        )
+        if (consistencyCheck.isFailure) {
+            return Result.failure(consistencyCheck.exceptionOrNull() ?: IllegalStateException("Content source mismatch"))
+        }
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
                 val index = pdfDocumentsState.indexOfFirst { it.id == pdfDoc.id }
@@ -2894,6 +2931,7 @@ object SampleData {
                 } else {
                     pdfDocumentsState.add(pdfDoc)
                 }
+                subjectUpdateRevision.intValue += 1
             }
         }
         persistPdfDocumentsToDisk()
@@ -2904,6 +2942,7 @@ object SampleData {
         val doc = pdfDocumentsState.find { it.id == pdfId }
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             pdfDocumentsState.removeAll { it.id == pdfId }
+            subjectUpdateRevision.intValue += 1
         }
         persistPdfDocumentsToDisk()
         com.example.util.FirebaseSyncManager.deletePdfDocumentFromFirestore(
@@ -2916,6 +2955,7 @@ object SampleData {
     fun removePdfDocumentFromLocalState(pdfId: String) {
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             pdfDocumentsState.removeAll { it.id == pdfId }
+            subjectUpdateRevision.intValue += 1
         }
         persistPdfDocumentsToDisk()
     }
@@ -2927,6 +2967,7 @@ object SampleData {
             val updated = current.copy(isPublished = !current.isPublished, updatedAt = System.currentTimeMillis())
             androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
                 pdfDocumentsState[index] = updated
+                subjectUpdateRevision.intValue += 1
             }
             persistPdfDocumentsToDisk()
             com.example.util.FirebaseSyncManager.syncPdfDocumentToFirestore(updated)
@@ -2953,6 +2994,243 @@ object SampleData {
             }
         }
         persistPdfDocumentsToDisk()
+    }
+
+    val webUrlContentsState = mutableStateListOf<WebUrlContentModel>()
+    val appContentSourceModelState = androidx.compose.runtime.mutableStateMapOf<String, ExamContentSourceModel>()
+
+    fun getConfiguredExamContentSourceModel(appId: String): ExamContentSourceModel? {
+        val clean = appId.trim()
+        if (clean.isBlank()) return null
+        appContentSourceModelState[clean]?.let { return it }
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean)
+        if (normalized.isNotBlank()) {
+            appContentSourceModelState[normalized]?.let { return it }
+        }
+        return appContentSourceModelState.entries.firstOrNull { (k, _) ->
+            k.equals(clean, ignoreCase = true) || (normalized.isNotBlank() && k.equals(normalized, ignoreCase = true))
+        }?.value
+    }
+
+    fun setExamContentSourceModel(appId: String, model: ExamContentSourceModel) {
+        val clean = appId.trim().ifBlank { currentActiveAppId.value }
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean).ifBlank { clean }
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            appContentSourceModelState[clean] = model
+            appContentSourceModelState[normalized] = model
+            val appIdx = appsListState.indexOfFirst {
+                it.id.equals(clean, ignoreCase = true) || it.id.equals(normalized, ignoreCase = true)
+            }
+            if (appIdx != -1) {
+                appsListState[appIdx] = appsListState[appIdx].copy(
+                    contentSourceModel = model.value
+                )
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistAppContentSourceModelsToDisk()
+        com.example.util.FirebaseSyncManager.syncExamContentSourceModelToFirestore(normalized, model)
+    }
+
+    fun clearExamContentSourceModel(appId: String) {
+        val clean = appId.trim()
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            appContentSourceModelState.remove(clean)
+            if (normalized.isNotBlank()) {
+                appContentSourceModelState.remove(normalized)
+            }
+        }
+        persistAppContentSourceModelsToDisk()
+    }
+
+    fun getUrlsForSubject(
+        appId: String,
+        subjectId: String,
+        includeUnpublished: Boolean = false
+    ): List<WebUrlContentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        if (cleanSubjId.isBlank()) return emptyList()
+        return webUrlContentsState.filter { item ->
+            val matchApp = item.appId.isBlank() || item.appId.equals("ALL", ignoreCase = true) ||
+                cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                item.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchPublished = item.isPublished || isAdmin
+            matchApp && matchSubject && item.isSubjectLevel && matchPublished
+        }
+    }
+
+    fun getUrlsForUnit(
+        appId: String,
+        subjectId: String,
+        unitId: String,
+        includeUnpublished: Boolean = false
+    ): List<WebUrlContentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        val cleanUnitId = unitId.trim()
+        if (cleanUnitId.isBlank()) return emptyList()
+        return webUrlContentsState.filter { item ->
+            val matchApp = item.appId.isBlank() || item.appId.equals("ALL", ignoreCase = true) ||
+                cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                item.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
+            val matchPublished = item.isPublished || isAdmin
+            matchApp && matchSubject && matchUnit && item.isUnitLevel && matchPublished
+        }
+    }
+
+    fun getUrlsForTopic(
+        appId: String,
+        subjectId: String,
+        unitId: String,
+        topicId: String,
+        includeUnpublished: Boolean = false
+    ): List<WebUrlContentModel> {
+        val isAdmin = includeUnpublished || (appContext?.let { com.example.util.AdminSessionManager.isAdminLoggedIn(it) } == true)
+        val cleanAppId = appId.trim()
+        val cleanSubjId = subjectId.trim()
+        val cleanUnitId = unitId.trim()
+        val cleanTopicId = topicId.trim()
+        if (cleanTopicId.isBlank()) return emptyList()
+        return webUrlContentsState.filter { item ->
+            val matchApp = item.appId.isBlank() || item.appId.equals("ALL", ignoreCase = true) ||
+                cleanAppId.isBlank() || cleanAppId.equals("ALL", ignoreCase = true) ||
+                item.appId.trim().equals(cleanAppId, ignoreCase = true)
+            val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
+            val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
+            val matchTopic = item.topicId.trim().equals(cleanTopicId, ignoreCase = true)
+            val matchPublished = item.isPublished || isAdmin
+            matchApp && matchSubject && matchUnit && matchTopic && item.isTopicLevel && matchPublished
+        }
+    }
+
+    fun saveWebUrlContent(urlDoc: WebUrlContentModel): Result<WebUrlContentModel> {
+        val consistencyCheck = com.example.util.ContentStatisticsEngine.validateContentSourceForExam(
+            appId = urlDoc.appId,
+            requestedType = ExamContentSourceModel.URL
+        )
+        if (consistencyCheck.isFailure) {
+            return Result.failure(consistencyCheck.exceptionOrNull() ?: IllegalStateException("Content source mismatch"))
+        }
+        val validation = com.example.util.ContentStatisticsEngine.validateWebsiteUrl(urlDoc.url)
+        if (!validation.isValid) {
+            return Result.failure(IllegalArgumentException(validation.errorMessage ?: "Invalid website URL"))
+        }
+        val now = System.currentTimeMillis()
+        val resolvedId = urlDoc.id.ifBlank {
+            val scopeKey = listOf(urlDoc.appId, urlDoc.subjectId, urlDoc.unitId, urlDoc.topicId)
+                .filter { it.isNotBlank() }
+                .joinToString("_")
+            "url_${scopeKey}"
+        }
+        val cleanDoc = urlDoc.copy(
+            id = resolvedId,
+            url = validation.normalizedUrl,
+            normalizedUrl = validation.normalizedUrl,
+            sourceHost = validation.host,
+            isHttps = validation.isHttps,
+            validationStatus = "VALID",
+            updatedAt = now,
+            uploadedAt = if (urlDoc.uploadedAt > 0L) urlDoc.uploadedAt else now,
+            publicationStatus = if (urlDoc.isPublished) "PUBLISHED" else "DRAFT"
+        )
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            // Replace existing URL at the exact same Subject/Unit/Topic slot or ID
+            val existingIdx = webUrlContentsState.indexOfFirst { existing ->
+                existing.id == cleanDoc.id || (
+                    existing.appId.equals(cleanDoc.appId, ignoreCase = true) &&
+                        existing.subjectId.equals(cleanDoc.subjectId, ignoreCase = true) &&
+                        existing.unitId.equals(cleanDoc.unitId, ignoreCase = true) &&
+                        existing.topicId.equals(cleanDoc.topicId, ignoreCase = true)
+                    )
+            }
+            if (existingIdx != -1) {
+                webUrlContentsState[existingIdx] = cleanDoc.copy(id = webUrlContentsState[existingIdx].id)
+            } else {
+                webUrlContentsState.add(cleanDoc)
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistWebUrlContentsToDisk()
+        com.example.util.FirebaseSyncManager.syncWebUrlContentToFirestore(cleanDoc)
+        return Result.success(cleanDoc)
+    }
+
+    fun deleteWebUrlContent(urlId: String) {
+        val doc = webUrlContentsState.find { it.id == urlId }
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            webUrlContentsState.removeAll { it.id == urlId }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistWebUrlContentsToDisk()
+        com.example.util.FirebaseSyncManager.deleteWebUrlContentFromFirestore(
+            urlId = urlId,
+            appId = doc?.appId.orEmpty()
+        )
+    }
+
+    fun togglePublishWebUrlContent(urlId: String) {
+        val index = webUrlContentsState.indexOfFirst { it.id == urlId }
+        if (index != -1) {
+            val current = webUrlContentsState[index]
+            val nextPublished = !current.isPublished
+            val updated = current.copy(
+                isPublished = nextPublished,
+                publicationStatus = if (nextPublished) "PUBLISHED" else "DRAFT",
+                updatedAt = System.currentTimeMillis()
+            )
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                webUrlContentsState[index] = updated
+                subjectUpdateRevision.intValue += 1
+            }
+            persistWebUrlContentsToDisk()
+            com.example.util.FirebaseSyncManager.syncWebUrlContentToFirestore(updated)
+        }
+    }
+
+    fun clearQuestionsForApp(appId: String) {
+        val clean = appId.trim()
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            questionsState.removeAll { q ->
+                q.appId.equals(clean, ignoreCase = true) ||
+                    (normalized.isNotBlank() && q.appId.equals(normalized, ignoreCase = true))
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        invalidateQuestionIndex()
+    }
+
+    fun clearPdfsForApp(appId: String) {
+        val clean = appId.trim()
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            pdfDocumentsState.removeAll { doc ->
+                doc.appId.equals(clean, ignoreCase = true) ||
+                    (normalized.isNotBlank() && doc.appId.equals(normalized, ignoreCase = true))
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistPdfDocumentsToDisk()
+    }
+
+    fun clearWebUrlsForApp(appId: String) {
+        val clean = appId.trim()
+        val normalized = com.example.util.TenantAuthManager.normalizeInternalAppId(clean)
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            webUrlContentsState.removeAll { u ->
+                u.appId.equals(clean, ignoreCase = true) ||
+                    (normalized.isNotBlank() && u.appId.equals(normalized, ignoreCase = true))
+            }
+            subjectUpdateRevision.intValue += 1
+        }
+        persistWebUrlContentsToDisk()
     }
 
     @Volatile
@@ -3384,6 +3662,26 @@ object SampleData {
         }
     }
 
+    private fun persistWebUrlContentsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try { webUrlContentsState.toList() } catch (_: Exception) { return }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveWebUrlContents(ctx, snapshot)
+        }
+    }
+
+    private fun persistAppContentSourceModelsToDisk() {
+        val ctx = appContext ?: return
+        val snapshot = try {
+            appContentSourceModelState.entries.associate { it.key to it.value.value }
+        } catch (_: Exception) {
+            return
+        }
+        sampleDataBackgroundScope.launch {
+            CatalogPersistenceStore.saveAppContentSourceModels(ctx, snapshot)
+        }
+    }
+
     private fun persistPostersToDisk() {
         val ctx = appContext ?: return
         val snapshot = try { postersState.toList() } catch (_: Exception) { return }
@@ -3453,6 +3751,8 @@ object SampleData {
                 val dbQuestions = db.questionDao().getAllQuestionsEveryAppDirect()
                     .map { it.toDomainQuestion() }
                 val diskPdfs = CatalogPersistenceStore.loadPdfDocuments(ctx)
+                val diskWebUrls = CatalogPersistenceStore.loadWebUrlContents(ctx)
+                val diskSourceModels = CatalogPersistenceStore.loadAppContentSourceModels(ctx)
                 val diskPosters = CatalogPersistenceStore.loadPosters(ctx)
                 val diskCards = CatalogPersistenceStore.loadCardImages(ctx)
                 val diskWallpapers = CatalogPersistenceStore.loadAppWallpapers(ctx)
@@ -3509,6 +3809,18 @@ object SampleData {
                         if (diskPdfs.isNotEmpty()) {
                             val ids = pdfDocumentsState.mapTo(HashSet()) { it.id }
                             pdfDocumentsState.addAll(diskPdfs.filter { it.id !in ids })
+                        }
+                        if (diskWebUrls.isNotEmpty()) {
+                            val ids = webUrlContentsState.mapTo(HashSet()) { it.id }
+                            webUrlContentsState.addAll(diskWebUrls.filter { it.id !in ids })
+                        }
+                        if (diskSourceModels.isNotEmpty()) {
+                            diskSourceModels.forEach { (appIdKey, modelRaw) ->
+                                appContentSourceModelState.putIfAbsent(
+                                    appIdKey,
+                                    ExamContentSourceModel.fromString(modelRaw)
+                                )
+                            }
                         }
                         if (diskPosters.isNotEmpty()) {
                             val ids = postersState.mapTo(HashSet()) { it.id }
@@ -4850,7 +5162,7 @@ object SampleData {
                                     topicId = targetTopic!!.id,
                                     contentLevel = if (normalizedRequestedLevel == "TOPIC") "TOPIC" else "SUBTOPIC",
                                     subtopic = subtopicName,
-                                    setName = subtopicName,
+                                    setName = q.customFields["setName"]?.takeIf { it.isNotBlank() } ?: "",
                                     language = pkg.language,
                                     contentHash = q.contentHash ?: com.example.util.SyllabusJsonParser.calculateQuestionHash(q.questionText, q.options),
                                     questionHighlights = emptyList(),
@@ -4923,11 +5235,9 @@ object SampleData {
                             if (rawQId.isNotBlank()) rawQId else "mcq-${java.util.UUID.randomUUID().toString().take(8)}"
                         }
 
-                        val resolvedSetName = q.setName.takeIf { it.isNotBlank() && it != "Set 1" } ?: when {
-                            isSubjectScope -> "Subject Practice"
-                            isUnitScope -> "Unit Practice"
-                            else -> subtopicName
-                        }
+                        val resolvedSetName = q.customFields["setName"]?.takeIf { it.isNotBlank() }
+                            ?: q.setName.takeIf { it.isNotBlank() && it != "Set 1" }
+                            ?: ""
 
                         val boundQ = q.copy(
                             id = scopedId,
