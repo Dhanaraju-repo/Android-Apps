@@ -5940,27 +5940,5 @@
       "password",
       "google.com"
     ]
-  },
-  {
-    "internalAppTenantId": "central-other-central-nia-inspector",
-    "packageName": "com.independent.examapps.centralothercentral.niainspector",
-    "appName": "NIA Inspector",
-    "shortName": "NIA Inspector",
-    "medium": "Hindi + English",
-    "languageCode": "hi",
-    "supportedLanguages": [
-      "hi",
-      "en"
-    ],
-    "firebaseAuthTenantId": "tn-central-other-central-nia-inspector",
-    "firebaseProjectId": "",
-    "legacyAppIds": [
-      "central-other-central-nia-inspector-en",
-      "central-other-central-nia-inspector-hi"
-    ],
-    "authProviders": [
-      "password",
-      "google.com"
-    ]
   }
 ]
