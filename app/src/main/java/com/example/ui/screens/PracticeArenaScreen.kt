@@ -168,6 +168,7 @@ fun PracticeArenaScreen(
     sectionType: PracticeSectionType? = null,
     initialQuestionIndex: Int = 0,
     preserveQuestionOrder: Boolean = false,
+    onAskAiVoiceTutor: ((Question) -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -547,11 +548,37 @@ fun PracticeArenaScreen(
                                 )
                             }
 
-                            // Right Tools: Bookmark, Palette, Theme Toggle, Submit Button
+                            // Right Tools: AI Voice Tutor, Bookmark, Palette, Theme Toggle, Submit Button
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (onAskAiVoiceTutor != null && !isMockTest) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color(0xFFF3ECFF),
+                                        border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(36.dp)
+                                            .clickable {
+                                                activeQuestions.getOrNull(currentIndex)?.let { q ->
+                                                    onAskAiVoiceTutor(q)
+                                                }
+                                            }
+                                            .testTag("practice_ai_voice_tutor_button")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.GraphicEq,
+                                                contentDescription = "Ask AI Voice Tutor",
+                                                tint = Color(0xFF7C3AED),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // Bookmark Button
                                 val isBookmarked = activeQuestions.getOrNull(currentIndex)?.id in bookmarkedQuestionIds
                                 Surface(

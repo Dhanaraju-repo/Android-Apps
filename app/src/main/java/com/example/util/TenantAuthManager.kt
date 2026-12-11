@@ -184,7 +184,11 @@ object TenantAuthManager {
                 val byPkg = SampleData.appsListState.find { it.packageName.equals(resolvedPkg, ignoreCase = true) }
                 byPkg?.id ?: TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID
             }
-            candidate == "appsc-group2" || candidate == "andhra-pradesh-appsc-group-2-en" || candidate == "andhra-pradesh-appsc-group-2-te" ->
+            candidate.equals("appsc-group2", ignoreCase = true) ||
+                candidate.equals("appsc_group2", ignoreCase = true) ||
+                candidate.equals("appsc_group_2", ignoreCase = true) ||
+                candidate.equals("andhra-pradesh-appsc-group-2-en", ignoreCase = true) ||
+                candidate.equals("andhra-pradesh-appsc-group-2-te", ignoreCase = true) ->
                 TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID
             candidate == "ap-dsc" || candidate == "andhra-pradesh-ap-dsc-en" || candidate == "andhra-pradesh-ap-dsc-te" ->
                 "andhra-pradesh-ap-dsc"

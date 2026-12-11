@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -20,20 +21,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SampleData
+import com.example.model.ContentAuditLogEntry
+import com.example.model.ContentFileCategoryTab
 import com.example.model.ContentFileRecord
+import com.example.model.ContentSubscriptionAccess
 import com.example.model.ManagedContentAssetType
+import com.example.model.SynchronizedDeletionMode
 import com.example.model.SynchronizedDeletionPlan
 import com.example.util.AdminSessionManager
 import com.example.util.ContentFileRegistryEngine
 import com.example.util.ContentStatisticsEngine
 import com.example.util.PdfUploadMetricsCalculator
+import com.example.util.SharedContentReferenceManager
 import com.example.util.UniversalCurrentAffairsManager
+import com.example.util.UploadDestinationTarget
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Centralized Category-Wise Content & Translation File Manager with once-per-file
- * deduplicated statistics, hierarchy grouping, inline preview/editing, and
- * synchronized deletion.
+ * Centralized Content & Translation File Manager with:
+ * - Structured folders: Exam App / Subject / Unit / Topic and Current Affairs / Year / Month
+ * - Separate categories: All, Original Files, Translated Files, Approved, Rejected, Failed
+ * - Deduplicated once-per-file translation statistics
+ * - Shared Content Reference reuse across Exam Apps (hash + syllabus/topic match)
+ * - Independent app-wise Visibility, Approval, and Subscription Access controls
+ * - Reference-safe synchronized deletion & Audit Log inspector
  */
 @Composable
 fun AdminContentFileManagerSection(
@@ -42,8 +56,13 @@ fun AdminContentFileManagerSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        SharedContentReferenceManager.initialize(context)
+    }
+
     var filterAppId by remember(selectedAppId) { mutableStateOf(selectedAppId.ifBlank { "ALL" }) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryTab by remember { mutableStateOf(ContentFileCategoryTab.ALL) }
     var selectedTypeFilter by remember { mutableStateOf<ManagedContentAssetType?>(null) }
     var hierarchyMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Syllabus, 2 = Current Affairs
 
@@ -51,12 +70,18 @@ fun AdminContentFileManagerSection(
     var editingFile by remember { mutableStateOf<ContentFileRecord?>(null) }
     var editTitleInput by remember { mutableStateOf("") }
     var editPublishedFlag by remember { mutableStateOf(true) }
+    var reuseSourceFile by remember { mutableStateOf<ContentFileRecord?>(null) }
+    var showAuditLogDialog by remember { mutableStateOf(false) }
     var pendingDeletePlan by remember { mutableStateOf<SynchronizedDeletionPlan?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
     var lastSyncMessage by remember { mutableStateOf<String?>(null) }
 
     val revision = ContentFileRegistryEngine.registryRevision.intValue
     val activeQSig = SampleData.activeQuestionSignature()
+    val auditLogs by SharedContentReferenceManager.auditLogsState.collectAsState()
+    val sharedAssets by SharedContentReferenceManager.sharedAssetsState.collectAsState()
+    val translatedArtifacts by SharedContentReferenceManager.translatedArtifactsState.collectAsState()
+
     val allRecords = remember(
         filterAppId,
         revision,
@@ -64,14 +89,20 @@ fun AdminContentFileManagerSection(
         SampleData.pdfDocumentsState.size,
         SampleData.webUrlContentsState.size,
         SampleData.currentAffairsState.size,
-        UniversalCurrentAffairsManager.currentAffairsWebUrlsState.size
+        UniversalCurrentAffairsManager.currentAffairsWebUrlsState.size,
+        sharedAssets.size,
+        translatedArtifacts.size
     ) {
         ContentFileRegistryEngine.buildCategoryFileIndex(filterAppId)
     }
 
-    val filteredRecords = remember(allRecords, searchQuery, selectedTypeFilter, hierarchyMode) {
+    val categoryFilteredRecords = remember(allRecords, selectedCategoryTab) {
+        ContentFileRegistryEngine.filterByCategoryTab(allRecords, selectedCategoryTab)
+    }
+
+    val filteredRecords = remember(categoryFilteredRecords, searchQuery, selectedTypeFilter, hierarchyMode) {
         val q = searchQuery.trim()
-        allRecords.filter { rec ->
+        categoryFilteredRecords.filter { rec ->
             val matchScope = when (hierarchyMode) {
                 1 -> !rec.category.isCurrentAffairs
                 2 -> rec.category.isCurrentAffairs
@@ -82,18 +113,33 @@ fun AdminContentFileManagerSection(
                 rec.title.contains(q, ignoreCase = true) ||
                 rec.fileName.contains(q, ignoreCase = true) ||
                 rec.fileId.contains(q, ignoreCase = true) ||
+                rec.contentHash.contains(q, ignoreCase = true) ||
+                rec.sharedContentId.contains(q, ignoreCase = true) ||
                 rec.category.folderPath.contains(q, ignoreCase = true) ||
                 rec.sourceUrl.contains(q, ignoreCase = true)
             matchScope && matchType && matchQuery
         }
     }
 
+    // Strictly once per source file
     val oncePerFileTotals = remember(filteredRecords) {
         ContentFileRegistryEngine.computeDeduplicatedAggregateStats(filteredRecords)
     }
 
-    val groupedByFolder = remember(filteredRecords) {
-        filteredRecords.groupBy { it.category.folderPath }
+    val groupedByFolder = remember(filteredRecords, selectedCategoryTab) {
+        filteredRecords.groupBy { rec ->
+            when (selectedCategoryTab) {
+                ContentFileCategoryTab.TRANSLATED_FILES -> {
+                    rec.translatedDerivatives.firstOrNull()?.folderPath
+                        ?.ifBlank { rec.category.translatedFolderPath(rec.targetSecondaryLanguageCode) }
+                        ?: rec.category.translatedFolderPath(rec.targetSecondaryLanguageCode)
+                }
+                ContentFileCategoryTab.ORIGINAL_FILES -> {
+                    rec.originalFolderPath.ifBlank { rec.category.originalFolderPath }
+                }
+                else -> rec.category.folderPath
+            }
+        }
     }
 
     Column(
@@ -118,24 +164,35 @@ fun AdminContentFileManagerSection(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
                             Icons.Default.FolderCopy,
-                            contentDescription = "Category-Wise File Manager",
+                            contentDescription = "Centralized File Manager",
                             tint = Color(0xFF4338CA),
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Category-Wise File & Translation Manager",
+                                text = "Centralized Content & Translation Manager",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                                 color = Color(0xFF312E81)
                             )
                             Text(
-                                text = "${filteredRecords.size} unique files • Deduplicated once-per-file stats",
+                                text = "${filteredRecords.distinctBy { it.fileId }.size} unique files • Stats counted once per source file",
                                 fontSize = 11.sp,
                                 color = Color(0xFF4338CA)
                             )
                         }
+                    }
+
+                    TextButton(
+                        onClick = { showAuditLogDialog = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("view_audit_logs_button")
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = "View audit logs", modifier = Modifier.size(16.dp), tint = Color(0xFF4338CA))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Audit (${auditLogs.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4338CA))
                     }
                 }
 
@@ -169,7 +226,7 @@ fun AdminContentFileManagerSection(
             }
         }
 
-        // Filters Card (Pastel Ice Blue)
+        // Category Tabs + Search + Filters Card (Pastel Ice Blue)
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = Color(0xFFF6F9FC),
@@ -177,10 +234,35 @@ fun AdminContentFileManagerSection(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Separate Category Tabs: All, Original Files, Translated Files, Approved, Rejected, Failed
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ContentFileCategoryTab.entries.forEach { tab ->
+                        val count = ContentFileRegistryEngine.filterByCategoryTab(allRecords, tab).size
+                        FilterChip(
+                            selected = selectedCategoryTab == tab,
+                            onClick = { selectedCategoryTab = tab },
+                            label = {
+                                Text(
+                                    text = "${tab.label} ($count)",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontSize = 11.sp
+                                )
+                            },
+                            modifier = Modifier.testTag("category_tab_${tab.code}")
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search file ID, name, URL, Subject / Year / Month...", fontSize = 12.sp) },
+                    placeholder = { Text("Search file ID, hash, URL, Subject / Year / Month...", fontSize = 12.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search files") },
                     trailingIcon = {
                         if (searchQuery.isNotBlank()) {
@@ -196,7 +278,7 @@ fun AdminContentFileManagerSection(
                         .testTag("file_manager_search_input")
                 )
 
-                // App Filter Chips
+                // Exam App Filter Chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -217,14 +299,14 @@ fun AdminContentFileManagerSection(
                     }
                 }
 
-                // Hierarchy + Type Filter Row
+                // Hierarchy + Asset Type Filters
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(0 to "All Folders", 1 to "Syllabus Hierarchy", 2 to "Current Affairs (Year/Month)").forEach { (mode, label) ->
+                    listOf(0 to "All Folders", 1 to "Syllabus Hierarchy", 2 to "Current Affairs (Month)").forEach { (mode, label) ->
                         FilterChip(
                             selected = hierarchyMode == mode,
                             onClick = { hierarchyMode = mode },
@@ -260,8 +342,8 @@ fun AdminContentFileManagerSection(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Color(0xFF6D28D9), modifier = Modifier.size(28.dp))
-                    Text("No matching files in this category", fontWeight = FontWeight.Bold, color = Color(0xFF312E81), fontSize = 13.sp)
-                    Text("Try switching filters or upload new JSON, PDF, or URL content.", fontSize = 11.5.sp, color = Color(0xFF475569))
+                    Text("No matching files in ${selectedCategoryTab.label}", fontWeight = FontWeight.Bold, color = Color(0xFF312E81), fontSize = 13.sp)
+                    Text("Switch category tabs or upload new JSON, PDF, or URL content.", fontSize = 11.5.sp, color = Color(0xFF475569))
                 }
             }
         } else {
@@ -284,7 +366,7 @@ fun AdminContentFileManagerSection(
                                 Text(
                                     text = folderPath,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
                                     color = Color(0xFF0F172A),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -304,11 +386,52 @@ fun AdminContentFileManagerSection(
                         files.forEach { record ->
                             ContentFileItemCard(
                                 record = record,
+                                activeCategoryTab = selectedCategoryTab,
                                 onPreview = { previewFile = record },
                                 onEdit = {
                                     editingFile = record
                                     editTitleInput = record.title
                                     editPublishedFlag = record.publicationStatus.equals("PUBLISHED", ignoreCase = true)
+                                },
+                                onReuseCrossApp = {
+                                    if (AdminSessionManager.checkPermissionOrNotify(context, "Reuse Shared Content")) {
+                                        reuseSourceFile = record
+                                    }
+                                },
+                                onToggleVisibility = {
+                                    if (AdminSessionManager.checkPermissionOrNotify(context, "Toggle App Visibility")) {
+                                        SharedContentReferenceManager.setAppVisibility(
+                                            context = context,
+                                            record = record,
+                                            visible = !record.isVisibleToStudents
+                                        )
+                                        lastSyncMessage = "Updated visibility for '${record.title}' in ${record.category.appId} (other apps unchanged)."
+                                    }
+                                },
+                                onToggleApproval = {
+                                    if (AdminSessionManager.checkPermissionOrNotify(context, "Toggle App Approval")) {
+                                        SharedContentReferenceManager.setAppApproval(
+                                            context = context,
+                                            record = record,
+                                            approved = !record.isApprovedForApp
+                                        )
+                                        lastSyncMessage = "Updated approval for '${record.title}' in ${record.category.appId} (other apps unchanged)."
+                                    }
+                                },
+                                onCycleSubscriptionAccess = {
+                                    if (AdminSessionManager.checkPermissionOrNotify(context, "Change Subscription Access")) {
+                                        val nextAccess = when (record.subscriptionAccess) {
+                                            ContentSubscriptionAccess.INHERIT_SUBJECT -> ContentSubscriptionAccess.FREE
+                                            ContentSubscriptionAccess.FREE -> ContentSubscriptionAccess.SUBSCRIPTION_REQUIRED
+                                            ContentSubscriptionAccess.SUBSCRIPTION_REQUIRED -> ContentSubscriptionAccess.INHERIT_SUBJECT
+                                        }
+                                        SharedContentReferenceManager.setAppSubscriptionAccess(
+                                            context = context,
+                                            record = record,
+                                            access = nextAccess
+                                        )
+                                        lastSyncMessage = "Set ${record.category.appId} access for '${record.title}' to ${nextAccess.label}."
+                                    }
                                 },
                                 onDelete = {
                                     if (AdminSessionManager.checkPermissionOrNotify(context, "Delete Content File")) {
@@ -323,6 +446,7 @@ fun AdminContentFileManagerSection(
         }
     }
 
+    // File Preview Dialog
     previewFile?.let { rec ->
         AlertDialog(
             onDismissRequest = { previewFile = null },
@@ -331,10 +455,28 @@ fun AdminContentFileManagerSection(
                 Text(rec.title, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), fontSize = 15.sp)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text("Unique File ID: ${rec.fileId}", fontSize = 11.sp, color = Color(0xFF334155), fontWeight = FontWeight.SemiBold)
-                    Text("Folder: ${rec.category.folderPath}", fontSize = 11.sp, color = Color(0xFF475569))
-                    Text("Type: ${rec.assetType.label} • Status: ${rec.publicationStatus}", fontSize = 11.sp, color = Color(0xFF475569))
+                    Text("Original Folder: ${rec.originalFolderPath.ifBlank { rec.category.originalFolderPath }}", fontSize = 11.sp, color = Color(0xFF475569))
+                    if (rec.contentHash.isNotBlank()) {
+                        Text("Content Hash (SHA-256): ${rec.contentHash.take(24)}...", fontSize = 10.5.sp, color = Color(0xFF475569))
+                    }
+                    if (rec.isSharedAcrossApps) {
+                        Text(
+                            "Shared Reference ID: ${rec.sharedContentId} • Referencing Apps: ${rec.referencedAppIds.joinToString(", ")}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0369A1)
+                        )
+                    }
+                    Text(
+                        "App Controls: Visible=${rec.isVisibleToStudents} • Approved=${rec.isApprovedForApp} • Access=${rec.subscriptionAccess.label}",
+                        fontSize = 11.sp,
+                        color = Color(0xFF334155)
+                    )
                     if (rec.sourceUrl.isNotBlank()) {
                         Text("Source URL: ${rec.sourceUrl}", fontSize = 11.sp, color = Color(0xFF1D4ED8))
                     }
@@ -343,11 +485,11 @@ fun AdminContentFileManagerSection(
                     }
                     if (rec.translatedDerivatives.isNotEmpty()) {
                         HorizontalDivider(color = Color(0xFFE2E8F0))
-                        Text("Paired Translation Link:", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF312E81))
+                        Text("Stored Translated Files:", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF312E81))
                         rec.translatedDerivatives.forEach { deriv ->
                             Text(
-                                text = "• ${deriv.translatedFileId} (${deriv.languageLabel}) → ${deriv.status} (${deriv.translatedUnits}/${deriv.totalUnits})",
-                                fontSize = 11.sp,
+                                text = "• ${deriv.translatedFileId} (${deriv.languageLabel}) -> ${deriv.status} (${deriv.translatedUnits}/${deriv.totalUnits})\n  Folder: ${deriv.folderPath}",
+                                fontSize = 10.5.sp,
                                 color = Color(0xFF334155)
                             )
                         }
@@ -367,6 +509,7 @@ fun AdminContentFileManagerSection(
         )
     }
 
+    // Metadata Edit Dialog
     editingFile?.let { rec ->
         AlertDialog(
             onDismissRequest = { editingFile = null },
@@ -420,19 +563,179 @@ fun AdminContentFileManagerSection(
         )
     }
 
+    // Shared Content Cross-App Reuse Dialog
+    reuseSourceFile?.let { src ->
+        val eligibleTargets: List<UploadDestinationTarget> = remember(src.fileId, revision) {
+            SharedContentReferenceManager.getMatchingEligibleAppsForReuse(src)
+        }
+        AlertDialog(
+            onDismissRequest = { reuseSourceFile = null },
+            containerColor = Color(0xFFE0F2FE),
+            title = {
+                Text("Reuse Shared Content Reference", fontWeight = FontWeight.Bold, color = Color(0xFF0C4A6E), fontSize = 15.sp)
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Links '${src.title}' via a shared reference without creating duplicate JSON or translation files. Only Exam Apps with matching Subject, Unit, and Topic are eligible.",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF0369A1)
+                    )
+                    if (eligibleTargets.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "No unlinked Exam Apps with a verified matching Subject/Unit/Topic were found for '${src.category.topicName.ifBlank { src.category.subjectName }}'.",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF475569),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    } else {
+                        eligibleTargets.forEach { target ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("reuse_target_${target.appId}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(target.appName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0F172A))
+                                        Text(target.breadcrumb(), fontSize = 10.5.sp, color = Color(0xFF475569))
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val reuseRes = SharedContentReferenceManager.reuseSharedContentForTargetApp(
+                                                context = context,
+                                                sourceRecord = src,
+                                                target = target
+                                            )
+                                            if (reuseRes.isSuccess) {
+                                                val asset = reuseRes.getOrThrow()
+                                                lastSyncMessage = "Linked '${src.title}' to ${target.appName} via shared reference (${asset.appBindings.size} apps sharing 1 canonical file)."
+                                                Toast.makeText(context, lastSyncMessage, Toast.LENGTH_SHORT).show()
+                                                reuseSourceFile = null
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    reuseRes.exceptionOrNull()?.message ?: "Could not reuse content",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Link", fontSize = 11.5.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { reuseSourceFile = null }) {
+                    Text("Close", maxLines = 1, softWrap = false)
+                }
+            }
+        )
+    }
+
+    // Immutable Audit Log Inspector Dialog
+    if (showAuditLogDialog) {
+        val dateFmt = remember { SimpleDateFormat("dd MMM HH:mm:ss", Locale.US) }
+        AlertDialog(
+            onDismissRequest = { showAuditLogDialog = false },
+            containerColor = Color(0xFFF6F9FC),
+            title = {
+                Text("Content & Translation Audit Logs (${auditLogs.size})", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color(0xFF0F172A))
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (auditLogs.isEmpty()) {
+                        Text("No audit events recorded yet.", fontSize = 12.sp, color = Color(0xFF64748B))
+                    } else {
+                        auditLogs.take(50).forEach { entry: ContentAuditLogEntry ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(entry.actionType, fontWeight = FontWeight.Bold, fontSize = 10.5.sp, color = Color(0xFF3730A3))
+                                        Text(dateFmt.format(Date(entry.timestamp)), fontSize = 10.sp, color = Color(0xFF64748B))
+                                    }
+                                    Text(entry.details, fontSize = 11.sp, color = Color(0xFF1E293B))
+                                    if (entry.folderPath.isNotBlank()) {
+                                        Text("Folder: ${entry.folderPath} • App: ${entry.appId}", fontSize = 10.sp, color = Color(0xFF64748B))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAuditLogDialog = false }) {
+                    Text("Close", maxLines = 1, softWrap = false)
+                }
+            }
+        )
+    }
+
+    // Reference-Safe Synchronized Deletion Dialog
     pendingDeletePlan?.let { plan ->
+        val isDetachOnly = plan.deletionMode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE
         AlertDialog(
             onDismissRequest = { if (!isDeleting) pendingDeletePlan = null },
-            containerColor = Color(0xFFFFECEF),
+            containerColor = if (isDetachOnly) Color(0xFFE0F2FE) else Color(0xFFFFECEF),
             title = {
-                Text("Confirm Synchronized Deletion", fontWeight = FontWeight.Bold, color = Color(0xFF9F1239))
+                Text(
+                    text = if (isDetachOnly) "Detach Shared Content Reference?" else "Confirm Synchronized Deletion",
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDetachOnly) Color(0xFF0C4A6E) else Color(0xFF9F1239)
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(plan.summary, fontSize = 12.sp, color = Color(0xFF1E293B))
-                    if (plan.associatedTranslatedFileIds.isNotEmpty()) {
+                    if (isDetachOnly) {
                         Text(
-                            "Associated translations: ${plan.associatedTranslatedFileIds.joinToString(", ")}",
+                            "Remaining referencing apps (${plan.remainingReferencingAppIds.size}): ${plan.remainingReferencingAppIds.joinToString(", ")}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0369A1)
+                        )
+                    } else if (plan.associatedTranslatedFileIds.isNotEmpty()) {
+                        Text(
+                            "Associated translations to delete: ${plan.associatedTranslatedFileIds.joinToString(", ")}",
                             fontSize = 11.sp,
                             color = Color(0xFF881337)
                         )
@@ -456,10 +759,21 @@ fun AdminContentFileManagerSection(
                         }
                     },
                     enabled = !isDeleting,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBE123C)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDetachOnly) Color(0xFF0284C7) else Color(0xFFBE123C)
+                    ),
                     modifier = Modifier.testTag("confirm_synchronized_delete_btn")
                 ) {
-                    Text(if (isDeleting) "Deleting..." else "Delete Permanently", maxLines = 1, softWrap = false)
+                    Text(
+                        text = when {
+                            isDeleting && isDetachOnly -> "Detaching..."
+                            isDeleting -> "Deleting..."
+                            isDetachOnly -> "Detach App Reference"
+                            else -> "Delete Permanently"
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             },
             dismissButton = {
@@ -480,12 +794,12 @@ private fun FileStatPill(label: String, count: Int, bgColor: Color, textColor: C
     ) {
         Text(
             text = "$label: $count",
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             color = textColor,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
 }
@@ -493,8 +807,13 @@ private fun FileStatPill(label: String, count: Int, bgColor: Color, textColor: C
 @Composable
 private fun ContentFileItemCard(
     record: ContentFileRecord,
+    activeCategoryTab: ContentFileCategoryTab,
     onPreview: () -> Unit,
     onEdit: () -> Unit,
+    onReuseCrossApp: () -> Unit,
+    onToggleVisibility: () -> Unit,
+    onToggleApproval: () -> Unit,
+    onCycleSubscriptionAccess: () -> Unit,
     onDelete: () -> Unit
 ) {
     val cardBg = when (record.assetType) {
@@ -518,18 +837,54 @@ private fun ContentFileItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = record.title,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = Color(0xFF0F172A),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (record.isSharedAcrossApps || record.referencedAppIds.size > 1) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFDBEAFE),
+                                modifier = Modifier.testTag("shared_badge_${record.fileId}")
+                            ) {
+                                Text(
+                                    text = "Shared (${record.referencedAppIds.size} apps)",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1D4ED8),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    val folderSubtitle = when (activeCategoryTab) {
+                        ContentFileCategoryTab.TRANSLATED_FILES -> record.translatedDerivatives.firstOrNull()?.folderPath
+                            ?: record.category.translatedFolderPath(record.targetSecondaryLanguageCode)
+                        ContentFileCategoryTab.ORIGINAL_FILES -> record.originalFolderPath.ifBlank { record.category.originalFolderPath }
+                        else -> record.category.folderPath
+                    }
                     Text(
-                        text = record.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color(0xFF0F172A),
+                        text = "${record.assetType.label} • ID: ${record.fileId} • ${if (record.isVisibleToStudents) "Visible" else "Hidden"}",
+                        fontSize = 10.5.sp,
+                        color = Color(0xFF475569),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${record.assetType.label} • ID: ${record.fileId} • ${record.publicationStatus}",
-                        fontSize = 10.5.sp,
-                        color = Color(0xFF475569),
+                        text = buildString {
+                            append(folderSubtitle)
+                            if (record.contentHash.isNotBlank()) {
+                                append(" • SHA: ${record.contentHash.take(8)}")
+                            }
+                        },
+                        fontSize = 10.sp,
+                        color = Color(0xFF64748B),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -569,8 +924,58 @@ private fun ContentFileItemCard(
                 }
             }
 
+            // Independent App-Wise Visibility, Approval & Subscription Access Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = record.isVisibleToStudents,
+                    onClick = onToggleVisibility,
+                    label = {
+                        Text(
+                            if (record.isVisibleToStudents) "Visible" else "Hidden",
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.testTag("toggle_visibility_${record.fileId}")
+                )
+                FilterChip(
+                    selected = record.isApprovedForApp,
+                    onClick = onToggleApproval,
+                    label = {
+                        Text(
+                            if (record.isApprovedForApp) "Approved" else "Pending",
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.testTag("toggle_approval_${record.fileId}")
+                )
+                AssistChip(
+                    onClick = onCycleSubscriptionAccess,
+                    label = {
+                        Text(
+                            "Access: ${record.subscriptionAccess.label}",
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.testTag("cycle_subscription_${record.fileId}")
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -584,7 +989,18 @@ private fun ContentFileItemCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Preview", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                 }
-                if (record.assetType != ManagedContentAssetType.JSON_PACKAGE) {
+                if (record.assetType == ManagedContentAssetType.JSON_PACKAGE) {
+                    TextButton(
+                        onClick = onReuseCrossApp,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("reuse_file_${record.fileId}")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "Reuse in matching Exam App", tint = Color(0xFF0369A1), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reuse", color = Color(0xFF0369A1), fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                    }
+                } else {
                     TextButton(
                         onClick = onEdit,
                         modifier = Modifier
@@ -604,7 +1020,13 @@ private fun ContentFileItemCard(
                 ) {
                     Icon(Icons.Default.DeleteForever, contentDescription = "Synchronized delete", tint = Color(0xFFBE123C), modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sync Delete", color = Color(0xFFBE123C), fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                    Text(
+                        text = if (record.isSharedAcrossApps) "Detach Ref" else "Sync Delete",
+                        color = Color(0xFFBE123C),
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

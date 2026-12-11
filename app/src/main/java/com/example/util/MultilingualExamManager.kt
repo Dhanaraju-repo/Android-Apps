@@ -856,7 +856,8 @@ object MultilingualExamManager {
     /**
      * Automatically translates a single English question into [targetLangCode] via
      * [EducationalTranslationEngine.generateAutoTranslationCheckedAsync] and saves it to Room + Firestore.
-     * Records explicit FAILED status & error reason if translation fails.
+     * Prevents duplicate translation processing via SHA-256 content-hash lookup and concurrency locks,
+     * and records explicit FAILED status & error reason if translation fails.
      */
     suspend fun autoTranslateQuestionAndSave(
         question: Question,
@@ -876,27 +877,105 @@ object MultilingualExamManager {
                 updatedAt = System.currentTimeMillis()
             )
 
-        val translated = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(
-            enContent = enContent,
-            targetLanguageCode = normalizedTarget,
-            markVerified = markVerified
-        )
+        val qHash = question.contentHash?.takeIf { it.isNotBlank() }
+            ?: SyllabusJsonParser.calculateQuestionHash(enContent.question, enContent.options)
 
-        val updatedLanguages = question.languages.toMutableMap().apply {
-            put("en", enContent)
-            put(normalizedTarget, translated)
+        val existingEntry = question.languages[normalizedTarget]
+        val existingStatus = existingEntry?.resolvedStatus()
+        val alreadyTranslatedValid = existingEntry != null &&
+            existingEntry.question.isNotBlank() &&
+            existingEntry.options.isNotEmpty() &&
+            existingStatus != TranslationWorkflowStatus.FAILED &&
+            existingStatus != TranslationWorkflowStatus.REJECTED &&
+            !existingEntry.question.trim().equals(enContent.question.trim(), ignoreCase = true)
+
+        if (alreadyTranslatedValid) {
+            return question
         }
-        val updatedQ = question.copy(
-            languages = updatedLanguages,
-            updatedAt = System.currentTimeMillis()
-        )
-        com.example.data.SampleData.updateQuestion(updatedQ)
-        return updatedQ
+
+        val reusable = if (existingStatus != TranslationWorkflowStatus.REJECTED) {
+            SharedContentReferenceManager.findReusableTranslation(qHash, normalizedTarget)
+        } else {
+            null
+        }
+        if (reusable != null) {
+            val reusedContent = if (markVerified) {
+                reusable.copy(
+                    isVerified = true,
+                    translationStatus = TranslationWorkflowStatus.APPROVED.code,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else {
+                reusable.copy(updatedAt = System.currentTimeMillis())
+            }
+            val updatedLanguages = question.languages.toMutableMap().apply {
+                put("en", enContent)
+                put(normalizedTarget, reusedContent)
+            }
+            val updatedQ = question.copy(
+                contentHash = qHash,
+                languages = updatedLanguages,
+                updatedAt = System.currentTimeMillis()
+            )
+            com.example.data.SampleData.updateQuestion(updatedQ)
+            SharedContentReferenceManager.recordAuditLog(
+                context = com.example.data.SampleData.getAppContext(),
+                actionType = "TRANSLATION_SKIPPED_DUPLICATE",
+                appId = question.appId,
+                details = "Reused existing '$normalizedTarget' translation for question hash ${qHash.take(12)} without duplicate translation call.",
+                fileId = question.importBatchId.orEmpty(),
+                contentHash = qHash
+            )
+            return updatedQ
+        }
+
+        val acquiredLock = SharedContentReferenceManager.tryAcquireTranslationLock(qHash, normalizedTarget)
+        if (!acquiredLock) {
+            kotlinx.coroutines.delay(150L)
+            SharedContentReferenceManager.findReusableTranslation(qHash, normalizedTarget)?.let { delayedReuse ->
+                val updatedLanguages = question.languages.toMutableMap().apply {
+                    put("en", enContent)
+                    put(normalizedTarget, delayedReuse.copy(updatedAt = System.currentTimeMillis()))
+                }
+                val updatedQ = question.copy(
+                    contentHash = qHash,
+                    languages = updatedLanguages,
+                    updatedAt = System.currentTimeMillis()
+                )
+                com.example.data.SampleData.updateQuestion(updatedQ)
+                return updatedQ
+            }
+        }
+
+        return try {
+            val translated = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(
+                enContent = enContent,
+                targetLanguageCode = normalizedTarget,
+                markVerified = markVerified
+            )
+
+            val updatedLanguages = question.languages.toMutableMap().apply {
+                put("en", enContent)
+                put(normalizedTarget, translated)
+            }
+            val updatedQ = question.copy(
+                contentHash = qHash,
+                languages = updatedLanguages,
+                updatedAt = System.currentTimeMillis()
+            )
+            com.example.data.SampleData.updateQuestion(updatedQ)
+            updatedQ
+        } finally {
+            if (acquiredLock) {
+                SharedContentReferenceManager.releaseTranslationLock(qHash, normalizedTarget)
+            }
+        }
     }
 
     /**
      * Automatically translates all questions in [questions] that are missing, failed, rejected, or
-     * untranslated-English in the target language, saving both valid drafts and failure diagnostics.
+     * untranslated-English in the target language, preventing duplicate translations and saving the
+     * resulting translated file record into its structured Exam App / Subject / Unit / Topic folder.
      */
     suspend fun autoTranslateMissingQuestionsForExam(
         examIdOrAppId: String,
@@ -924,17 +1003,107 @@ object MultilingualExamManager {
                 else -> false
             }
         }
-        if (candidates.isEmpty()) return 0
 
         var translatedCount = 0
+        val processedQuestions = mutableListOf<Question>()
         candidates.forEachIndexed { index, q ->
             runCatching {
                 val updated = autoTranslateQuestionAndSave(q, targetLangCode = targetLang, markVerified = false)
+                processedQuestions.add(updated)
                 if (updated.languages[targetLang]?.resolvedStatus() != TranslationWorkflowStatus.FAILED) {
                     translatedCount++
                 }
             }
             onProgress(index + 1, candidates.size)
+        }
+
+        val updatedById = processedQuestions.associateBy { it.id }
+        val finalBatchQuestions = questions.map { updatedById[it.id] ?: it }
+        if (finalBatchQuestions.isNotEmpty()) {
+            val ctx = com.example.data.SampleData.getAppContext()
+            val normApp = TenantAuthManager.normalizeInternalAppId(examIdOrAppId)
+            val appName = com.example.data.SampleData.appsListState.find {
+                TenantAuthManager.normalizeInternalAppId(it.id).equals(normApp, ignoreCase = true)
+            }?.name ?: normApp.uppercase(Locale.US)
+            val langMeta = SupportedLanguageCatalog.findByCode(targetLang)
+            val subjects = com.example.data.SampleData.subjectsState.toList()
+
+            finalBatchQuestions.groupBy { q ->
+                val bKey = q.importBatchId?.takeIf { it.isNotBlank() }
+                    ?: q.source?.takeIf { it.isNotBlank() }
+                    ?: "scope_${q.subjectId}_${q.unitId}_${q.topicId}"
+                "$bKey|${q.subjectId}|${q.unitId}|${q.topicId}"
+            }.forEach { (groupKey, groupQs) ->
+                val sample = groupQs.first()
+                val batchId = sample.importBatchId.orEmpty()
+                val subjName = subjects.find { it.id == sample.subjectId }?.name ?: sample.subjectId
+                val unitName = subjects.flatMap { it.units }.find { it.id == sample.unitId }?.name.orEmpty()
+                val topicName = subjects.flatMap { it.units }.flatMap { it.topics }.find { it.id == sample.topicId }?.name.orEmpty()
+                val category = com.example.model.FileHierarchyCategory(
+                    isCurrentAffairs = false,
+                    appId = normApp,
+                    appName = appName,
+                    subjectId = sample.subjectId,
+                    subjectName = subjName,
+                    unitId = sample.unitId,
+                    unitName = unitName,
+                    topicId = sample.topicId,
+                    topicName = topicName
+                )
+                val packageHash = SharedContentReferenceManager.resolveBatchHash(batchId, groupQs)
+                val sharedAsset = SharedContentReferenceManager.findSharedAssetForBatchOrHash(batchId, packageHash)
+                val validCount = groupQs.count { q ->
+                    val sec = q.languages[targetLang]
+                    sec != null && sec.question.isNotBlank() &&
+                        sec.resolvedStatus() != TranslationWorkflowStatus.FAILED &&
+                        sec.resolvedStatus() != TranslationWorkflowStatus.REJECTED
+                }
+                val approvedCount = groupQs.count {
+                    it.languages[targetLang]?.resolvedStatus() == TranslationWorkflowStatus.APPROVED
+                }
+                val failedCount = groupQs.count {
+                    it.languages[targetLang]?.resolvedStatus() == TranslationWorkflowStatus.FAILED
+                }
+                val rejectedCount = groupQs.count {
+                    it.languages[targetLang]?.resolvedStatus() == TranslationWorkflowStatus.REJECTED
+                }
+                val pendingCount = (groupQs.size - approvedCount - failedCount - rejectedCount).coerceAtLeast(0)
+                val artifactStatus = when {
+                    approvedCount == groupQs.size && groupQs.isNotEmpty() -> "APPROVED"
+                    failedCount > 0 && validCount == 0 -> "FAILED"
+                    rejectedCount > 0 && approvedCount == 0 -> "REJECTED"
+                    else -> "PENDING"
+                }
+                val fullGroupKey = "$normApp|$groupKey"
+                val slug = fullGroupKey.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)
+                val parentFileId = "file_json_${normApp}_$slug"
+                val storageSlug = (sharedAsset?.sharedContentId?.ifBlank { null } ?: batchId.ifBlank { slug })
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val artifact = com.example.model.StoredTranslatedArtifact(
+                    translatedFileId = "trans_${normApp}_${storageSlug}_$targetLang",
+                    parentOriginalFileId = parentFileId,
+                    sharedContentId = sharedAsset?.sharedContentId.orEmpty(),
+                    sourceContentHash = packageHash,
+                    appId = normApp,
+                    folderPath = category.translatedFolderPath(targetLang),
+                    storagePath = "json_packages/$normApp/translated/$targetLang/$storageSlug.json",
+                    languageCode = targetLang,
+                    languageLabel = langMeta.englishName,
+                    status = artifactStatus,
+                    totalUnits = groupQs.size,
+                    translatedUnits = validCount,
+                    approvedUnits = approvedCount,
+                    failedUnits = failedCount,
+                    rejectedUnits = rejectedCount,
+                    pendingUnits = pendingCount,
+                    updatedAt = System.currentTimeMillis()
+                )
+                SharedContentReferenceManager.storeTranslatedArtifact(
+                    context = ctx,
+                    artifact = artifact,
+                    recordAudit = candidates.isNotEmpty()
+                )
+            }
         }
         return translatedCount
     }

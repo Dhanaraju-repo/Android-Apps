@@ -1184,7 +1184,9 @@ fun AdminDashboardScreen(
         // Department 5: Unified Multilingual Exam Studio
         "Multilingual Studio",
         // Department 4 (Admin Only): Centralized Configuration & Keys Vault
-        "Config & Keys"
+        "Config & Keys",
+        // Department 4 (Admin Only): Voice Learning Management & Analytics
+        "Voice Learning"
     )
 
     val tabIcons = listOf(
@@ -1211,7 +1213,8 @@ fun AdminDashboardScreen(
         Icons.Default.Help,              // 20: Support
         Icons.Default.CloudQueue,        // 21: CDN Configuration
         Icons.Default.Translate,         // 22: Unified Multilingual Studio
-        Icons.Default.VpnKey             // 23: Centralized Config & Keys
+        Icons.Default.VpnKey,            // 23: Centralized Config & Keys
+        Icons.Default.GraphicEq          // 24: Voice Learning Management
     )
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -1686,7 +1689,7 @@ fun AdminDashboardScreen(
                 ),
                 DeptPill(
                     title = "Apps & Platform",
-                    tabIndices = listOf(22, 15, 16, 17, 21, 23),
+                    tabIndices = listOf(22, 15, 16, 17, 21, 23, 24),
                     icon = Icons.Default.Apps,
                     activeBg = Color(0xFFFAF3E6),
                     activeBorder = Color(0xFF8A4F17),
@@ -2105,6 +2108,9 @@ fun AdminDashboardScreen(
                         21 -> AdminCdnSettingsTab()
                         22 -> AdminMultilingualStudioTab()
                         23 -> AdminCentralizedConfigTab()
+                        24 -> AdminVoiceConfigTab(
+                            selectedAppId = SampleData.currentActiveAppId.value
+                        )
                         else -> AdminDashboardTab(
                             onSwitchToUser = onSwitchToUserPage,
                             onLogoutClick = { showLogoutDialog = true },

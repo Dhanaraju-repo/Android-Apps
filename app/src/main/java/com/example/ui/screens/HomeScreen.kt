@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
@@ -108,6 +109,7 @@ fun HomeScreen(
     onNavigateToSpeedDuel: () -> Unit = {},
     onNavigateToOfflineManager: () -> Unit = {},
     onNavigateToAiMentor: () -> Unit = {},
+    onNavigateToVoiceLearning: (com.example.voice.model.VoiceModuleType, String?, String?) -> Unit = { _, _, _ -> },
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToAppSelection: () -> Unit = {},
     onNavigateToPdfViewer: ((pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackSubject: Subject?) -> Unit)? = null,
@@ -143,7 +145,10 @@ fun HomeScreen(
 
     LaunchedEffect(currentAppId) {
         syllabusViewModel.loadSubjects(currentAppId)
+        com.example.voice.VoiceLearningManager.ensureInitialized(context)
     }
+    val voicePlaybackState by com.example.voice.VoiceLearningManager.playbackState.collectAsStateWithLifecycle()
+    val voiceAdminConfig by com.example.voice.VoiceLearningManager.adminConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         progressRepo.milestoneEvents.collect { event ->
@@ -413,6 +418,11 @@ fun HomeScreen(
                     }
                 },
                 onNavigateToAiMentor = { navigateFromDrawer { onNavigateToAiMentor() } },
+                onNavigateToVoiceLearning = {
+                    navigateFromDrawer {
+                        onNavigateToVoiceLearning(com.example.voice.model.VoiceModuleType.AUDIO_LESSONS, null, null)
+                    }
+                },
                 onNavigateToSavedQuestions = { navigateFromDrawer { onNavigateToSavedQuestions() } },
                 onNavigateToAppSelection = { navigateFromDrawer { onNavigateToAppSelection() } },
                 onReportIssue = {
@@ -676,20 +686,113 @@ fun HomeScreen(
                             }
                         }
 
-                        // 4. Premium "Exam Syllabus & Papers" Card matching reference image
+                        // 4. Premium "Exam Syllabus & Papers" Card + Voice Learning Studio Entry
                         item(key = "exam_syllabus_card", contentType = "exam_syllabus") {
-                            Box(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 2.dp)
-                                    .homeSmoothReveal(
-                                        index = 5
-                                    ),
-                                contentAlignment = Alignment.CenterStart
+                                    .homeSmoothReveal(index = 5),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ExamSyllabusAndPapersCard(
                                     modifier = Modifier.wrapContentSize()
                                 )
+                                if (voiceAdminConfig.voiceEnabled) {
+                                    Surface(
+                                        onClick = {
+                                            onNavigateToVoiceLearning(
+                                                com.example.voice.model.VoiceModuleType.AUDIO_LESSONS,
+                                                null,
+                                                null
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color(0xFFF3ECFF),
+                                        border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                                        shadowElevation = 2.dp,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("home_voice_studio_card")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color(0xFF7C3AED),
+                                                    modifier = Modifier.size(34.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.GraphicEq,
+                                                            contentDescription = "Voice Learning Studio",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Column {
+                                                    Text(
+                                                        text = "Voice Learning Studio",
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color(0xFF1E1B4B)
+                                                    )
+                                                    Text(
+                                                        text = "Audio Lessons • Voice MCQs • AI Tutor • Audio CA",
+                                                        fontSize = 11.sp,
+                                                        color = Color(0xFF4C1D95),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    onNavigateToVoiceLearning(
+                                                        com.example.voice.model.VoiceModuleType.AI_VOICE_TUTOR,
+                                                        null,
+                                                        null
+                                                    )
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color.White,
+                                                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                                                modifier = Modifier.testTag("home_voice_ai_tutor_chip")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Mic,
+                                                        contentDescription = "Open AI Voice Tutor",
+                                                        tint = Color(0xFF7C3AED),
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = "AI Tutor",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF5B21B6)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -815,7 +918,7 @@ fun HomeScreen(
                         ),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 18.dp)
+                            .padding(end = 16.dp, bottom = if (voicePlaybackState.queue.isNotEmpty() && voicePlaybackState.status != com.example.voice.model.VoicePlaybackStatus.IDLE) 88.dp else 18.dp)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
@@ -848,6 +951,32 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // Persistent Voice Mini-Player docked cleanly above navigation bar
+                    com.example.ui.components.VoiceMiniPlayerBar(
+                        playbackState = voicePlaybackState,
+                        onPlayPause = {
+                            if (voicePlaybackState.status == com.example.voice.model.VoicePlaybackStatus.PLAYING) {
+                                com.example.voice.VoiceLearningManager.pausePlayback()
+                            } else {
+                                com.example.voice.VoiceLearningManager.resumePlayback()
+                            }
+                        },
+                        onNext = { com.example.voice.VoiceLearningManager.nextItem() },
+                        onStop = { com.example.voice.VoiceLearningManager.stopPlayback() },
+                        onExpand = {
+                            onNavigateToVoiceLearning(
+                                voicePlaybackState.activeModule,
+                                null,
+                                null
+                            )
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .widthIn(max = 680.dp)
+                    )
                 }
             }
         }

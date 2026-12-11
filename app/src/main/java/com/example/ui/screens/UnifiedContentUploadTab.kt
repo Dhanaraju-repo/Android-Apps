@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.SampleData
+import com.example.model.ContentDuplicateDetectionResult
 import com.example.model.ContentLevel
 import com.example.model.ContentSourceMigrationReport
 import com.example.model.ExamContentSourceModel
@@ -521,11 +522,13 @@ fun UnifiedContentUploadTab(
                         },
                         onRemoveUrl = { existing ->
                             if (AdminSessionManager.checkPermissionOrNotify(context, "Remove Website URL")) {
-                                UnifiedUploadCoordinator.removeWebsiteUrl(context, existing, destinationTarget)
-                                websiteUrlInput = ""
-                                websiteUrlTitleInput = ""
-                                editingUrlId = ""
-                                lastActionMessage = "Removed Website URL from ${destinationTarget.breadcrumb()}."
+                                coroutineScope.launch {
+                                    UnifiedUploadCoordinator.removeWebsiteUrl(context, existing, destinationTarget)
+                                    websiteUrlInput = ""
+                                    websiteUrlTitleInput = ""
+                                    editingUrlId = ""
+                                    lastActionMessage = "Removed Website URL from ${destinationTarget.breadcrumb()}."
+                                }
                             }
                         },
                         onReviewExistingUrl = { existing -> reviewingWebUrl = existing },
@@ -753,6 +756,122 @@ fun UnifiedContentUploadTab(
                             }
 
                             if (file.isValid && file.detectedType == DetectedFileType.JSON) {
+                                val duplicateDetection = remember(
+                                    file.canonicalContentHash,
+                                    file.fileName,
+                                    destinationTarget,
+                                    ContentFileRegistryEngine.registryRevision.intValue
+                                ) {
+                                    SharedContentReferenceManager.detectDuplicateOrSharedMatch(
+                                        contentHash = file.canonicalContentHash,
+                                        fileName = file.fileName,
+                                        target = destinationTarget,
+                                        existingRecords = ContentFileRegistryEngine.buildCategoryFileIndex("ALL")
+                                    )
+                                }
+
+                                if (duplicateDetection.canReuseAsSharedReference) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFE0F2FE),
+                                        border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    Icons.Default.Hub,
+                                                    contentDescription = "Shared content match",
+                                                    tint = Color(0xFF0369A1),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Cross-App Shared Content Match (Hash + Topic Verified)",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0C4A6E)
+                                                )
+                                            }
+                                            Text(
+                                                text = duplicateDetection.summaryMessage,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF0369A1)
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    if (!AdminSessionManager.checkPermissionOrNotify(context, "Reuse Shared Content")) return@Button
+                                                    isImportingJson = true
+                                                    coroutineScope.launch {
+                                                        try {
+                                                            val reuseRes = UnifiedUploadCoordinator.reuseMatchedJsonReference(
+                                                                context = context,
+                                                                detection = duplicateDetection,
+                                                                target = destinationTarget
+                                                            )
+                                                            if (reuseRes.isSuccess) {
+                                                                val asset = reuseRes.getOrThrow()
+                                                                lastActionMessage = "Linked shared reference '${asset.originalFileName}' across ${asset.appBindings.size} exam apps (no duplicate file or translation created)."
+                                                                Toast.makeText(context, lastActionMessage, Toast.LENGTH_SHORT).show()
+                                                                inspectedFile = null
+                                                            } else {
+                                                                val err = reuseRes.exceptionOrNull()?.message ?: "Could not link shared content."
+                                                                inspectionError = err
+                                                                Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                                            }
+                                                        } finally {
+                                                            isImportingJson = false
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !isImportingJson,
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("unified_reuse_shared_reference_button")
+                                            ) {
+                                                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Reuse Shared Reference (Recommended)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                } else if (duplicateDetection.sameAppExactDuplicate != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFFFF3EB),
+                                        border = BorderStroke(1.dp, Color(0xFFFCD34D)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = duplicateDetection.summaryMessage,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF92400E),
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                } else if (duplicateDetection.filenameOnlyMatchIgnored) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFF3F0FF),
+                                        border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = duplicateDetection.summaryMessage,
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF4338CA),
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
+
                                 UnifiedJsonPreviewSection(
                                     inspection = file,
                                     allowDuplicateOverride = allowDuplicateOverride,
@@ -980,7 +1099,9 @@ fun UnifiedContentUploadTab(
                                         },
                                         onDelete = {
                                             if (AdminSessionManager.checkPermissionOrNotify(context, "Remove Website URL")) {
-                                                UnifiedUploadCoordinator.removeWebsiteUrl(context, urlDoc, destinationTarget)
+                                                coroutineScope.launch {
+                                                    UnifiedUploadCoordinator.removeWebsiteUrl(context, urlDoc, destinationTarget)
+                                                }
                                             }
                                         },
                                         onReviewTranslations = { reviewingWebUrl = urlDoc },
@@ -1106,6 +1227,13 @@ fun UnifiedContentUploadTab(
                                     resourceId = doc.id
                                 )
                                 SampleData.removePdfDocumentFromLocalState(doc.id)
+                                SharedContentReferenceManager.recordAuditLog(
+                                    context = context,
+                                    actionType = "PDF_MOVED_TO_TRASH",
+                                    appId = doc.appId.ifBlank { selectedAppId },
+                                    details = "Moved PDF '${doc.title}' to Trash from Content Upload",
+                                    fileId = "file_pdf_${doc.id}"
+                                )
                                 Toast.makeText(context, "PDF moved to Trash", Toast.LENGTH_SHORT).show()
                                 documentToDelete = null
                             } catch (error: Exception) {
@@ -1135,9 +1263,11 @@ fun UnifiedContentUploadTab(
         AlertDialog(
             onDismissRequest = { if (!isMovingJsonToTrash) jsonPackageToDelete = null },
             containerColor = Color(0xFFFFF3EB),
-            title = { Text("Move JSON package to Trash?", fontWeight = FontWeight.Bold) },
+            title = { Text("Delete JSON Package & Linked Translations?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Move '${jsonPackage.fileName}' out of the active package slot? Its MCQs remain unchanged and the file can be restored.")
+                Text(
+                    "Removes '${jsonPackage.fileName}' from Content Upload. Associated translated files and records for this app will be deleted automatically, while shared content referenced by other Exam Apps stays preserved."
+                )
             },
             confirmButton = {
                 Button(
@@ -1145,16 +1275,25 @@ fun UnifiedContentUploadTab(
                         isMovingJsonToTrash = true
                         coroutineScope.launch {
                             try {
-                                AdminContentLifecycleService.moveFileToTrash(
+                                val syncDel = ContentFileRegistryEngine.deleteJsonPackageFromContentUpload(
+                                    context = context,
+                                    packageId = jsonPackage.id,
                                     appId = jsonPackage.appId,
-                                    fileType = "JSON",
-                                    resourceId = jsonPackage.id
+                                    syncToCloud = true
                                 )
+                                if (syncDel == null || !syncDel.detachedReferenceOnly) {
+                                    AdminContentLifecycleService.moveFileToTrash(
+                                        appId = jsonPackage.appId,
+                                        fileType = "JSON",
+                                        resourceId = jsonPackage.id
+                                    )
+                                }
                                 activeJsonPackage = null
-                                Toast.makeText(context, "JSON package moved to Trash", Toast.LENGTH_SHORT).show()
+                                lastActionMessage = syncDel?.summaryMessage ?: "JSON package deleted."
+                                Toast.makeText(context, lastActionMessage, Toast.LENGTH_SHORT).show()
                                 jsonPackageToDelete = null
                             } catch (error: Exception) {
-                                val message = error.message ?: "JSON package could not be moved to Trash."
+                                val message = error.message ?: "JSON package could not be deleted."
                                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             } finally {
                                 isMovingJsonToTrash = false
@@ -1164,7 +1303,7 @@ fun UnifiedContentUploadTab(
                     enabled = !isMovingJsonToTrash,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB45309))
                 ) {
-                    Text(if (isMovingJsonToTrash) "Moving..." else "Move to Trash")
+                    Text(if (isMovingJsonToTrash) "Deleting..." else "Confirm Delete")
                 }
             },
             dismissButton = {

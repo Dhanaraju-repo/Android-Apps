@@ -4,14 +4,15 @@ import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import com.example.data.SampleData
+import com.example.model.ContentFileCategoryTab
 import com.example.model.ContentFileRecord
+import com.example.model.ContentSubscriptionAccess
 import com.example.model.CurrentAffair
 import com.example.model.FileHierarchyCategory
 import com.example.model.FileTranslationStats
 import com.example.model.ManagedContentAssetType
-import com.example.model.PdfDocumentModel
-import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.SynchronizedDeletionMode
 import com.example.model.SynchronizedDeletionPlan
 import com.example.model.SynchronizedDeletionResult
 import com.example.model.TranslatedDerivativeRecord
@@ -22,15 +23,17 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
- * Centralized Category-Wise Content & Translation File Registry and Synchronized Deletion Engine.
+ * Centralized Category-Wise Content & Translation File Registry and Reference-Safe Deletion Engine.
  *
- * - Automatically groups all JSON MCQ packages, PDFs, Syllabus URLs, Current Affairs articles, and
- *   CA Web URLs into the canonical hierarchy:
+ * - Automatically groups all JSON MCQ packages, PDFs, Syllabus URLs, Current Affairs articles,
+ *   CA Web URLs, and their stored translated files into:
  *     - Exam App / Subject / Unit / Topic
  *     - Exam App / Current Affairs / Year / Month
- * - Computes strictly deduplicated ONCE-PER-FILE translation statistics.
- * - Executes surgical synchronized deletion of an original file/URL + only its directly linked
- *   translations, cached segments, and batch MCQs while leaving all unrelated content intact.
+ * - Separately categorizes Original Files, Translated Files, Approved, Rejected, and Failed items.
+ * - Computes strictly deduplicated ONCE-PER-FILE translation statistics (`successfullyTranslated`,
+ *   `failed`, `pending`, `rejected`, `approvedMcqs`).
+ * - Executes reference-safe synchronized deletion (detaches app reference when sibling apps
+ *   share the file, and cascades original + translated file cleanup only when 0 references remain).
  */
 object ContentFileRegistryEngine {
 
@@ -68,11 +71,9 @@ object ContentFileRegistryEngine {
         prefs.edit().putStringSet(KEY_TOMBSTONE_IDS, existing).apply()
     }
 
-    /**
-     * Builds the deduplicated category-wise file inventory across the requested [appIdFilter]
-     * (`"ALL"` or empty includes all apps cleanly grouped under their own Exam App folder).
-     */
     fun buildCategoryFileIndex(appIdFilter: String = "ALL"): List<ContentFileRecord> {
+        SampleData.getAppContext()?.let { SharedContentReferenceManager.initialize(it) }
+
         val normFilter = appIdFilter.trim().let {
             if (it.isBlank() || it.equals("ALL", ignoreCase = true)) "ALL"
             else TenantAuthManager.normalizeInternalAppId(it)
@@ -100,7 +101,6 @@ object ContentFileRegistryEngine {
             .filter { q ->
                 q.id.isNotBlank() &&
                     !isTombstoned(q.id) &&
-                    !isTombstoned(q.importBatchId) &&
                     matchesAppFilter(q.appId, normFilter)
             }
 
@@ -160,16 +160,46 @@ object ContentFileRegistryEngine {
             val displayFileName = first.source?.takeIf { it.isNotBlank() }
                 ?: "${topicName.ifBlank { unitName.ifBlank { subjName } }.replace(" ", "_")}_mcqs.json"
 
+            val batchId = first.importBatchId.orEmpty()
+            val packageHash = SharedContentReferenceManager.resolveBatchHash(batchId, uniqueQuestions)
+            val sharedAsset = SharedContentReferenceManager.findSharedAssetForBatchOrHash(batchId, packageHash)
+            val appBinding = sharedAsset?.appBindings?.firstOrNull {
+                TenantAuthManager.normalizeInternalAppId(it.appId).equals(normApp, ignoreCase = true)
+            }
+            val refAppIds = sharedAsset?.appBindings
+                ?.map { TenantAuthManager.normalizeInternalAppId(it.appId) }
+                ?.distinct()
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf(normApp)
+
+            val category = FileHierarchyCategory(
+                isCurrentAffairs = false,
+                appId = normApp,
+                appName = appName,
+                subjectId = first.subjectId,
+                subjectName = subjName,
+                unitId = first.unitId,
+                unitName = unitName,
+                topicId = first.topicId,
+                topicName = topicName
+            )
+            val translatedFolder = category.translatedFolderPath(secondaryCode)
+            val storedArtifact = SharedContentReferenceManager.translatedArtifactsState.value.firstOrNull { art ->
+                (art.sharedContentId.isNotBlank() && art.sharedContentId == sharedAsset?.sharedContentId &&
+                    art.languageCode == secondaryCode &&
+                    TenantAuthManager.normalizeInternalAppId(art.appId).equals(normApp, ignoreCase = true)) ||
+                    (art.parentOriginalFileId == fileId && art.languageCode == secondaryCode)
+            }
+
             val derivativeStatus = when {
                 approvedMcqsCount == uniqueQuestions.size && uniqueQuestions.isNotEmpty() -> "APPROVED"
                 failedCount > 0 && translatedCount == 0 -> "FAILED"
                 rejectedCount > 0 && approvedMcqsCount == 0 -> "REJECTED"
-                translatedCount > 0 -> "PENDING"
                 else -> "PENDING"
             }
 
             val derivative = TranslatedDerivativeRecord(
-                translatedFileId = "${fileId}_$secondaryCode",
+                translatedFileId = storedArtifact?.translatedFileId ?: "${fileId}_$secondaryCode",
                 parentOriginalFileId = fileId,
                 languageCode = secondaryCode,
                 languageLabel = secondaryLang.englishName,
@@ -180,26 +210,28 @@ object ContentFileRegistryEngine {
                 failedUnits = failedCount,
                 rejectedUnits = rejectedCount,
                 pendingUnits = pendingCount,
-                storageRefOrCacheKey = first.importBatchId.orEmpty()
+                storageRefOrCacheKey = storedArtifact?.storagePath
+                    ?: sharedAsset?.translatedLanguagePaths?.get(secondaryCode)
+                    ?: batchId,
+                folderPath = storedArtifact?.folderPath ?: translatedFolder,
+                sourceContentHash = packageHash,
+                updatedAt = storedArtifact?.updatedAt ?: uniqueQuestions.maxOfOrNull { it.updatedAt } ?: System.currentTimeMillis()
             )
+
+            val visibleFlag = appBinding?.isVisibleToStudents ?: uniqueQuestions.any { it.isActive }
+            val approvedFlag = appBinding?.isApprovedForApp ?: (approvedMcqsCount == uniqueQuestions.size && uniqueQuestions.isNotEmpty())
+            val subscriptionAccess = appBinding?.subscriptionAccess ?: ContentSubscriptionAccess.INHERIT_SUBJECT
 
             recordsById[fileId] = ContentFileRecord(
                 fileId = fileId,
                 assetType = ManagedContentAssetType.JSON_PACKAGE,
-                category = FileHierarchyCategory(
-                    isCurrentAffairs = false,
-                    appId = normApp,
-                    appName = appName,
-                    subjectId = first.subjectId,
-                    subjectName = subjName,
-                    unitId = first.unitId,
-                    unitName = unitName,
-                    topicId = first.topicId,
-                    topicName = topicName
-                ),
+                category = category,
                 title = displayFileName,
                 fileName = displayFileName,
-                importBatchId = first.importBatchId.orEmpty(),
+                storagePath = sharedAsset?.canonicalStoragePath.orEmpty(),
+                contentHash = packageHash,
+                sizeBytes = sharedAsset?.sizeBytes ?: 0L,
+                importBatchId = batchId,
                 linkedQuestionIds = uniqueQuestions.map { it.id },
                 targetSecondaryLanguageCode = secondaryCode,
                 targetSecondaryLanguageLabel = secondaryLang.englishName,
@@ -212,8 +244,16 @@ object ContentFileRegistryEngine {
                     approvedMcqs = approvedMcqsCount,
                     totalItems = uniqueQuestions.size
                 ),
-                publicationStatus = if (uniqueQuestions.any { it.isActive }) "PUBLISHED" else "DRAFT",
-                updatedAt = uniqueQuestions.maxOfOrNull { it.updatedAt } ?: System.currentTimeMillis()
+                publicationStatus = if (visibleFlag) "PUBLISHED" else "HIDDEN",
+                updatedAt = uniqueQuestions.maxOfOrNull { it.updatedAt } ?: System.currentTimeMillis(),
+                sharedContentId = sharedAsset?.sharedContentId.orEmpty(),
+                referencedAppIds = refAppIds,
+                isSharedAcrossApps = refAppIds.size > 1,
+                isVisibleToStudents = visibleFlag,
+                isApprovedForApp = approvedFlag,
+                subscriptionAccess = subscriptionAccess,
+                originalFolderPath = category.originalFolderPath,
+                translatedFolderPaths = mapOf(secondaryCode to derivative.folderPath)
             )
         }
 
@@ -231,20 +271,21 @@ object ContentFileRegistryEngine {
                 if (isTombstoned(fileId)) return@forEach
                 val secondaryCode = LanguagePolicyEngine.resolveSecondaryLanguageCode(normApp)
                 val secondaryLang = SupportedLanguageCatalog.findByCode(secondaryCode)
+                val category = FileHierarchyCategory(
+                    isCurrentAffairs = false,
+                    appId = normApp,
+                    appName = appsById[normApp]?.name ?: normApp.uppercase(Locale.US),
+                    subjectId = pdf.subjectId,
+                    subjectName = subjectLookup[pdf.subjectId]?.name ?: pdf.subjectId,
+                    unitId = pdf.unitId,
+                    unitName = unitLookup[pdf.unitId].orEmpty(),
+                    topicId = pdf.topicId,
+                    topicName = topicLookup[pdf.topicId].orEmpty()
+                )
                 recordsById[fileId] = ContentFileRecord(
                     fileId = fileId,
                     assetType = ManagedContentAssetType.PDF_DOCUMENT,
-                    category = FileHierarchyCategory(
-                        isCurrentAffairs = false,
-                        appId = normApp,
-                        appName = appsById[normApp]?.name ?: normApp.uppercase(Locale.US),
-                        subjectId = pdf.subjectId,
-                        subjectName = subjectLookup[pdf.subjectId]?.name ?: pdf.subjectId,
-                        unitId = pdf.unitId,
-                        unitName = unitLookup[pdf.unitId].orEmpty(),
-                        topicId = pdf.topicId,
-                        topicName = topicLookup[pdf.topicId].orEmpty()
-                    ),
+                    category = category,
                     title = pdf.title.ifBlank { pdf.fileName },
                     fileName = pdf.fileName.ifBlank { pdf.title },
                     sourceUrl = pdf.pdfUrl,
@@ -255,7 +296,11 @@ object ContentFileRegistryEngine {
                     targetSecondaryLanguageLabel = secondaryLang.englishName,
                     stats = FileTranslationStats(totalItems = 1),
                     publicationStatus = if (pdf.isPublished) "PUBLISHED" else "DRAFT",
-                    updatedAt = pdf.updatedAt
+                    updatedAt = pdf.updatedAt,
+                    referencedAppIds = listOf(normApp),
+                    isVisibleToStudents = pdf.isPublished,
+                    isApprovedForApp = pdf.isPublished,
+                    originalFolderPath = category.originalFolderPath
                 )
             }
 
@@ -273,26 +318,28 @@ object ContentFileRegistryEngine {
                 if (isTombstoned(fileId)) return@forEach
                 val secondaryCode = LanguagePolicyEngine.resolveSecondaryLanguageCode(normApp)
                 val secondaryLang = SupportedLanguageCatalog.findByCode(secondaryCode)
+                val category = FileHierarchyCategory(
+                    isCurrentAffairs = false,
+                    appId = normApp,
+                    appName = appsById[normApp]?.name ?: normApp.uppercase(Locale.US),
+                    subjectId = urlDoc.subjectId,
+                    subjectName = subjectLookup[urlDoc.subjectId]?.name ?: urlDoc.subjectId,
+                    unitId = urlDoc.unitId,
+                    unitName = unitLookup[urlDoc.unitId].orEmpty(),
+                    topicId = urlDoc.topicId,
+                    topicName = topicLookup[urlDoc.topicId].orEmpty()
+                )
                 val (stats, derivative) = computeUrlTranslationStats(
                     parentFileId = fileId,
                     urlDoc = urlDoc,
                     secondaryCode = secondaryCode,
-                    secondaryLabel = secondaryLang.englishName
+                    secondaryLabel = secondaryLang.englishName,
+                    translatedFolderPath = category.translatedFolderPath(secondaryCode)
                 )
                 recordsById[fileId] = ContentFileRecord(
                     fileId = fileId,
                     assetType = ManagedContentAssetType.SYLLABUS_URL,
-                    category = FileHierarchyCategory(
-                        isCurrentAffairs = false,
-                        appId = normApp,
-                        appName = appsById[normApp]?.name ?: normApp.uppercase(Locale.US),
-                        subjectId = urlDoc.subjectId,
-                        subjectName = subjectLookup[urlDoc.subjectId]?.name ?: urlDoc.subjectId,
-                        unitId = urlDoc.unitId,
-                        unitName = unitLookup[urlDoc.unitId].orEmpty(),
-                        topicId = urlDoc.topicId,
-                        topicName = topicLookup[urlDoc.topicId].orEmpty()
-                    ),
+                    category = category,
                     title = urlDoc.title.ifBlank { urlDoc.sourceHost },
                     fileName = urlDoc.normalizedUrl.ifBlank { urlDoc.url },
                     sourceUrl = urlDoc.normalizedUrl.ifBlank { urlDoc.url },
@@ -303,7 +350,12 @@ object ContentFileRegistryEngine {
                     translatedDerivatives = listOf(derivative),
                     stats = stats,
                     publicationStatus = if (urlDoc.isPublished) "PUBLISHED" else "DRAFT",
-                    updatedAt = urlDoc.updatedAt
+                    updatedAt = urlDoc.updatedAt,
+                    referencedAppIds = listOf(normApp),
+                    isVisibleToStudents = urlDoc.isPublished,
+                    isApprovedForApp = urlDoc.isTranslationApproved(secondaryCode),
+                    originalFolderPath = category.originalFolderPath,
+                    translatedFolderPaths = mapOf(secondaryCode to derivative.folderPath)
                 )
             }
 
@@ -322,23 +374,25 @@ object ContentFileRegistryEngine {
                 if (isTombstoned(fileId)) return@forEach
                 val secondaryCode = if (normApp == "ALL") "hi" else LanguagePolicyEngine.resolveSecondaryLanguageCode(normApp)
                 val secondaryLang = SupportedLanguageCatalog.findByCode(secondaryCode)
+                val category = FileHierarchyCategory(
+                    isCurrentAffairs = true,
+                    appId = normApp,
+                    appName = if (normApp == "ALL") "All Exam Apps" else (appsById[normApp]?.name ?: normApp.uppercase(Locale.US)),
+                    caYear = ca.year.ifBlank { extractYearFallback(ca.publishedDate) },
+                    caMonth = ca.month.ifBlank { extractMonthFallback(ca.publishedDate) }
+                )
                 val (stats, derivative) = computeCurrentAffairStats(
                     parentFileId = fileId,
                     article = ca,
                     secondaryCode = secondaryCode,
-                    secondaryLabel = secondaryLang.englishName
+                    secondaryLabel = secondaryLang.englishName,
+                    translatedFolderPath = category.translatedFolderPath(secondaryCode)
                 )
                 val resolvedUrl = ca.externalUrl.ifBlank { ca.sourceUrl.orEmpty() }
                 recordsById[fileId] = ContentFileRecord(
                     fileId = fileId,
                     assetType = ManagedContentAssetType.CA_ARTICLE,
-                    category = FileHierarchyCategory(
-                        isCurrentAffairs = true,
-                        appId = normApp,
-                        appName = if (normApp == "ALL") "All Exam Apps" else (appsById[normApp]?.name ?: normApp.uppercase(Locale.US)),
-                        caYear = ca.year.ifBlank { extractYearFallback(ca.publishedDate) },
-                        caMonth = ca.month.ifBlank { extractMonthFallback(ca.publishedDate) }
-                    ),
+                    category = category,
                     title = ca.title,
                     fileName = if (resolvedUrl.isNotBlank()) resolvedUrl else "${ca.title.take(40)}.json",
                     sourceUrl = resolvedUrl,
@@ -349,7 +403,12 @@ object ContentFileRegistryEngine {
                     translatedDerivatives = listOf(derivative),
                     stats = stats,
                     publicationStatus = ca.status.ifBlank { "PUBLISHED" },
-                    updatedAt = ca.updatedAt
+                    updatedAt = ca.updatedAt,
+                    referencedAppIds = if (normApp == "ALL") emptyList() else listOf(normApp),
+                    isVisibleToStudents = ca.status.equals("PUBLISHED", ignoreCase = true),
+                    isApprovedForApp = ca.isTranslationApproved(secondaryCode),
+                    originalFolderPath = category.originalFolderPath,
+                    translatedFolderPaths = mapOf(secondaryCode to derivative.folderPath)
                 )
             }
 
@@ -368,24 +427,26 @@ object ContentFileRegistryEngine {
                 if (isTombstoned(fileId)) return@forEach
                 val secondaryCode = if (normApp == "ALL") "hi" else LanguagePolicyEngine.resolveSecondaryLanguageCode(normApp)
                 val secondaryLang = SupportedLanguageCatalog.findByCode(secondaryCode)
+                val year = extractYearFromEpoch(urlDoc.uploadedAt)
+                val month = extractMonthFromEpoch(urlDoc.uploadedAt)
+                val category = FileHierarchyCategory(
+                    isCurrentAffairs = true,
+                    appId = normApp,
+                    appName = if (normApp == "ALL") "All Exam Apps" else (appsById[normApp]?.name ?: normApp.uppercase(Locale.US)),
+                    caYear = year,
+                    caMonth = month
+                )
                 val (stats, derivative) = computeUrlTranslationStats(
                     parentFileId = fileId,
                     urlDoc = urlDoc,
                     secondaryCode = secondaryCode,
-                    secondaryLabel = secondaryLang.englishName
+                    secondaryLabel = secondaryLang.englishName,
+                    translatedFolderPath = category.translatedFolderPath(secondaryCode)
                 )
-                val year = extractYearFromEpoch(urlDoc.uploadedAt)
-                val month = extractMonthFromEpoch(urlDoc.uploadedAt)
                 recordsById[fileId] = ContentFileRecord(
                     fileId = fileId,
                     assetType = ManagedContentAssetType.CA_EXTERNAL_URL,
-                    category = FileHierarchyCategory(
-                        isCurrentAffairs = true,
-                        appId = normApp,
-                        appName = if (normApp == "ALL") "All Exam Apps" else (appsById[normApp]?.name ?: normApp.uppercase(Locale.US)),
-                        caYear = year,
-                        caMonth = month
-                    ),
+                    category = category,
                     title = urlDoc.title.ifBlank { urlDoc.sourceHost },
                     fileName = urlDoc.normalizedUrl.ifBlank { urlDoc.url },
                     sourceUrl = urlDoc.normalizedUrl.ifBlank { urlDoc.url },
@@ -396,7 +457,12 @@ object ContentFileRegistryEngine {
                     translatedDerivatives = listOf(derivative),
                     stats = stats,
                     publicationStatus = if (urlDoc.isPublished) "PUBLISHED" else "DRAFT",
-                    updatedAt = urlDoc.updatedAt
+                    updatedAt = urlDoc.updatedAt,
+                    referencedAppIds = if (normApp == "ALL") emptyList() else listOf(normApp),
+                    isVisibleToStudents = urlDoc.isPublished,
+                    isApprovedForApp = urlDoc.isTranslationApproved(secondaryCode),
+                    originalFolderPath = category.originalFolderPath,
+                    translatedFolderPaths = mapOf(secondaryCode to derivative.folderPath)
                 )
             }
 
@@ -406,9 +472,30 @@ object ContentFileRegistryEngine {
         )
     }
 
-    /**
-     * Strictly aggregates translation statistics ONCE PER FILE across unique file IDs.
-     */
+    fun filterByCategoryTab(
+        records: List<ContentFileRecord>,
+        categoryTab: ContentFileCategoryTab
+    ): List<ContentFileRecord> = when (categoryTab) {
+        ContentFileCategoryTab.ALL -> records
+        ContentFileCategoryTab.ORIGINAL_FILES -> records
+        ContentFileCategoryTab.TRANSLATED_FILES -> records.filter { rec ->
+            rec.stats.successfullyTranslated > 0 ||
+                rec.translatedDerivatives.any { it.translatedUnits > 0 || it.approvedUnits > 0 }
+        }
+        ContentFileCategoryTab.APPROVED -> records.filter { rec ->
+            rec.stats.approvedMcqs > 0 ||
+                rec.translatedDerivatives.any { it.status == "APPROVED" || it.approvedUnits > 0 }
+        }
+        ContentFileCategoryTab.REJECTED -> records.filter { rec ->
+            rec.stats.rejected > 0 ||
+                rec.translatedDerivatives.any { it.status == "REJECTED" || it.rejectedUnits > 0 }
+        }
+        ContentFileCategoryTab.FAILED -> records.filter { rec ->
+            rec.stats.failed > 0 ||
+                rec.translatedDerivatives.any { it.status == "FAILED" || it.failedUnits > 0 }
+        }
+    }
+
     fun computeDeduplicatedAggregateStats(records: List<ContentFileRecord>): FileTranslationStats {
         val unique = records.distinctBy { it.fileId }
         return FileTranslationStats(
@@ -422,28 +509,49 @@ object ContentFileRegistryEngine {
     }
 
     fun buildDeletionPlan(record: ContentFileRecord): SynchronizedDeletionPlan {
-        val otherAppsCount = SampleData.appsListState.count {
-            !TenantAuthManager.normalizeInternalAppId(it.id)
-                .equals(TenantAuthManager.normalizeInternalAppId(record.category.appId), ignoreCase = true)
+        val safety = SharedContentReferenceManager.evaluateDeletionSafety(record)
+        val otherAppsCount = if (safety.mode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE) {
+            safety.remainingReferencingAppIds.size
+        } else {
+            SampleData.appsListState.count {
+                !TenantAuthManager.normalizeInternalAppId(it.id)
+                    .equals(TenantAuthManager.normalizeInternalAppId(record.category.appId), ignoreCase = true)
+            }
         }
-        val translationIds = record.translatedDerivatives.map { it.translatedFileId }
-        val cacheKeys = buildList {
-            if (record.sourceUrl.isNotBlank()) add(record.sourceUrl)
-            if (record.contentHash.isNotBlank()) add("hash:${record.contentHash}")
+        val translationIds = if (safety.mode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE) {
+            emptyList()
+        } else {
+            record.translatedDerivatives.map { it.translatedFileId }
         }
-        val storagePaths = listOfNotNull(record.storagePath.takeIf { it.isNotBlank() })
-        val summary = buildString {
-            append("Deletes '${record.title}' (${record.assetType.label})")
-            if (translationIds.isNotEmpty()) {
-                append(", ${translationIds.size} linked translation record(s)")
+        val cacheKeys = if (safety.mode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE) {
+            emptyList()
+        } else {
+            buildList {
+                if (record.sourceUrl.isNotBlank()) add(record.sourceUrl)
+                if (record.contentHash.isNotBlank()) add("hash:${record.contentHash}")
             }
-            if (record.linkedQuestionIds.isNotEmpty()) {
-                append(", ${record.linkedQuestionIds.size} linked MCQ(s) from this batch only")
+        }
+        val storagePaths = safety.storagePathsToDelete
+        val summary = if (safety.mode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE) {
+            buildString {
+                append("Detaches shared reference '${record.title}' from '${record.category.appName.ifBlank { record.category.appId }}' ONLY ")
+                append("(${record.linkedQuestionIds.size} app-scoped MCQ binding(s)). ")
+                append("Shared original files, translated files, and ${safety.remainingReferencingAppIds.size} referencing exam app(s) (${safety.remainingReferencingAppIds.joinToString(", ")}) are PRESERVED.")
             }
-            if (cacheKeys.isNotEmpty()) {
-                append(", and cached URL translation segments")
+        } else {
+            buildString {
+                append("Permanently deletes '${record.title}' (${record.assetType.label})")
+                if (translationIds.isNotEmpty()) {
+                    append(", ${translationIds.size} linked translation file/record(s)")
+                }
+                if (record.linkedQuestionIds.isNotEmpty()) {
+                    append(", ${record.linkedQuestionIds.size} linked MCQ(s) from this batch only")
+                }
+                if (cacheKeys.isNotEmpty()) {
+                    append(", and cached URL translation segments")
+                }
+                append(". Audit logs, other files, unrelated MCQs, and $otherAppsCount exam app(s) stay untouched.")
             }
-            append(". Other files, unrelated MCQs, and $otherAppsCount exam app(s) stay untouched.")
         }
         return SynchronizedDeletionPlan(
             targetFile = record,
@@ -452,7 +560,10 @@ object ContentFileRegistryEngine {
             cacheKeysToClear = cacheKeys,
             storagePathsToRemove = storagePaths,
             preservedAppsCount = otherAppsCount,
-            summary = summary
+            summary = summary,
+            deletionMode = safety.mode,
+            sharedContentId = safety.sharedContentId,
+            remainingReferencingAppIds = safety.remainingReferencingAppIds
         )
     }
 
@@ -461,14 +572,19 @@ object ContentFileRegistryEngine {
         record: ContentFileRecord,
         syncToCloud: Boolean = true
     ): SynchronizedDeletionResult {
+        val decision = SharedContentReferenceManager.evaluateDeletionSafety(record)
+        val isDetachOnly = decision.mode == SynchronizedDeletionMode.DETACH_SHARED_REFERENCE
+
         val tombstones = buildList {
             add(record.fileId)
             if (record.linkedPdfId.isNotBlank()) add(record.linkedPdfId)
             if (record.linkedUrlId.isNotBlank()) add(record.linkedUrlId)
             if (record.linkedArticleId.isNotBlank()) add(record.linkedArticleId)
-            if (record.importBatchId.isNotBlank()) add(record.importBatchId)
             addAll(record.linkedQuestionIds)
-            record.translatedDerivatives.forEach { add(it.translatedFileId) }
+            if (!isDetachOnly) {
+                if (record.importBatchId.isNotBlank()) add(record.importBatchId)
+                record.translatedDerivatives.forEach { add(it.translatedFileId) }
+            }
         }
         addTombstones(tombstones, context)
 
@@ -476,7 +592,7 @@ object ContentFileRegistryEngine {
         var clearedCacheEntries = 0
         var cloudOk = true
 
-        if (record.sourceUrl.isNotBlank() || record.contentHash.isNotBlank()) {
+        if (!isDetachOnly && (record.sourceUrl.isNotBlank() || record.contentHash.isNotBlank())) {
             clearedCacheEntries += UrlArticleContentEngine.clearCachedArticleAndTranslations(
                 context = context,
                 rawUrl = record.sourceUrl,
@@ -525,20 +641,45 @@ object ContentFileRegistryEngine {
             }
         }
 
+        SharedContentReferenceManager.finalizeDeletionInRegistry(context, record, decision)
+
         if (record.category.appId.isNotBlank() && !record.category.appId.equals("ALL", ignoreCase = true)) {
             runCatching { SampleData.syncCategoryCountsForApp(record.category.appId) }
         }
         registryRevision.intValue += 1
 
-        val removedTranslations = record.translatedDerivatives.size
+        val removedTranslations = if (isDetachOnly) 0 else record.translatedDerivatives.size
+        val summary = if (isDetachOnly) {
+            "Detached shared reference '${record.title}' for ${record.category.appId} ($removedQuestions app-scoped MCQ(s) removed). Preserved original & translated files for ${decision.remainingReferencingAppIds.size} other app(s)."
+        } else {
+            "Synchronized deletion completed for '${record.title}': removed $removedTranslations translation file(s), $removedQuestions batch MCQ(s), and $clearedCacheEntries cached segment(s)."
+        }
         return SynchronizedDeletionResult(
             deletedFileId = record.fileId,
             removedTranslationCount = removedTranslations,
             removedQuestionCount = removedQuestions,
             clearedCacheEntries = clearedCacheEntries,
             syncToCloudSucceeded = cloudOk,
-            summaryMessage = "Synchronized deletion completed for '${record.title}': removed $removedTranslations translation link(s), $removedQuestions batch MCQ(s), and $clearedCacheEntries cached segment(s)."
+            summaryMessage = summary,
+            deletionMode = decision.mode,
+            detachedReferenceOnly = isDetachOnly,
+            remainingReferencingAppsCount = decision.remainingReferencingAppIds.size,
+            deletedUnderlyingStorageFiles = !isDetachOnly
         )
+    }
+
+    suspend fun deleteJsonPackageFromContentUpload(
+        context: Context?,
+        packageId: String,
+        appId: String,
+        syncToCloud: Boolean = true
+    ): SynchronizedDeletionResult? {
+        val normApp = TenantAuthManager.normalizeInternalAppId(appId)
+        val matchingRecord = buildCategoryFileIndex(normApp).firstOrNull { rec ->
+            rec.assetType == ManagedContentAssetType.JSON_PACKAGE &&
+                (rec.importBatchId == packageId || rec.fileId.contains(packageId))
+        } ?: return null
+        return performSynchronizedDelete(context, matchingRecord, syncToCloud = syncToCloud)
     }
 
     fun updateFileMetadata(
@@ -598,6 +739,16 @@ object ContentFileRegistryEngine {
             else -> return false
         }
         registryRevision.intValue += 1
+        SharedContentReferenceManager.recordAuditLog(
+            context = context,
+            actionType = "METADATA_UPDATED",
+            appId = record.category.appId,
+            details = "Updated metadata for '${record.title}' -> title='$cleanTitle', published=$isPublished",
+            fileId = record.fileId,
+            sharedContentId = record.sharedContentId,
+            contentHash = record.contentHash,
+            folderPath = record.category.folderPath
+        )
         return true
     }
 
@@ -616,7 +767,8 @@ object ContentFileRegistryEngine {
         parentFileId: String,
         urlDoc: WebUrlContentModel,
         secondaryCode: String,
-        secondaryLabel: String
+        secondaryLabel: String,
+        translatedFolderPath: String
     ): Pair<FileTranslationStats, TranslatedDerivativeRecord> {
         val status = urlDoc.resolvedTranslationStatus(secondaryCode)
         val hasText = urlDoc.hasLocalizedText(secondaryCode)
@@ -638,7 +790,10 @@ object ContentFileRegistryEngine {
             failedUnits = failed,
             rejectedUnits = rejected,
             pendingUnits = pending,
-            storageRefOrCacheKey = urlDoc.sourceContentHash.ifBlank { urlDoc.normalizedUrl }
+            storageRefOrCacheKey = urlDoc.sourceContentHash.ifBlank { urlDoc.normalizedUrl },
+            folderPath = translatedFolderPath,
+            sourceContentHash = urlDoc.sourceContentHash,
+            updatedAt = urlDoc.updatedAt
         )
         return FileTranslationStats(
             successfullyTranslated = translated,
@@ -654,7 +809,8 @@ object ContentFileRegistryEngine {
         parentFileId: String,
         article: CurrentAffair,
         secondaryCode: String,
-        secondaryLabel: String
+        secondaryLabel: String,
+        translatedFolderPath: String
     ): Pair<FileTranslationStats, TranslatedDerivativeRecord> {
         val status = article.resolvedTranslationStatus(secondaryCode)
         val hasText = article.hasLocalizedText(secondaryCode)
@@ -676,7 +832,10 @@ object ContentFileRegistryEngine {
             failedUnits = failed,
             rejectedUnits = rejected,
             pendingUnits = pending,
-            storageRefOrCacheKey = (article.sourceContentHash as String?).orEmpty()
+            storageRefOrCacheKey = (article.sourceContentHash as String?).orEmpty(),
+            folderPath = translatedFolderPath,
+            sourceContentHash = (article.sourceContentHash as String?).orEmpty(),
+            updatedAt = article.updatedAt
         )
         return FileTranslationStats(
             successfullyTranslated = translated,

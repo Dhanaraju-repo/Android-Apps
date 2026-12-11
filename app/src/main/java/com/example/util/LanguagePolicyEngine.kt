@@ -79,12 +79,38 @@ object LanguagePolicyEngine {
         }
     }
 
+    private val STATE_ABBREVIATION_MAP = mapOf(
+        "appsc" to "te",
+        "ap_dsc" to "te",
+        "ap-dsc" to "te",
+        "ap_tet" to "te",
+        "ap-tet" to "te",
+        "tspsc" to "te",
+        "tnpsc" to "ta",
+        "kpsc" to "kn",
+        "mpsc" to "mr",
+        "gpsc" to "gu",
+        "opsc" to "or",
+        "wbpsc" to "bn",
+        "wbcsc" to "bn",
+        "apsc" to "as",
+        "ppsc" to "pa"
+    )
+
     fun resolveStateMotherLanguageCode(stateOrCategory: String): String? {
         val lower = stateOrCategory.trim().lowercase(Locale.ROOT)
         if (lower.isBlank()) return null
         STATE_MOTHER_LANGUAGE_MAP.entries.firstOrNull { (state, _) ->
             lower.contains(state) || lower.contains(state.replace(" ", "-"))
         }?.let { return it.value }
+
+        STATE_ABBREVIATION_MAP.entries.firstOrNull { (abbrev, _) ->
+            lower.contains(abbrev)
+        }?.let { return it.value }
+
+        if (lower.startsWith("ap_") || lower.startsWith("ap-") || lower.startsWith("apsc")) {
+            return "te"
+        }
         return null
     }
 

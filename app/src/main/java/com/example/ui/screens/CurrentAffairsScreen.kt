@@ -60,7 +60,8 @@ fun CurrentAffairsScreen(
     onNavigateToHome: () -> Unit,
     onNavigateToPractice: (subjectId: String, unitId: String, topicId: String, setName: String) -> Unit,
     onNavigateToSubscription: () -> Unit = {},
-    onNavigateToPdf: (pdfUrl: String, title: String) -> Unit = { _, _ -> }
+    onNavigateToPdf: (pdfUrl: String, title: String) -> Unit = { _, _ -> },
+    onNavigateToVoiceCa: (List<CurrentAffair>) -> Unit = {}
 ) {
     val context = LocalContext.current
     com.example.ui.components.LightStatusBarIcons()
@@ -208,6 +209,14 @@ fun CurrentAffairsScreen(
                 },
                 onOpenCaWebUrl = { urlDoc ->
                     push(CaDestination.WebUrlReader(urlDoc.id))
+                },
+                onListenCaDigest = {
+                    val articlesToSpeak = if (latestArticlesForHome.isNotEmpty()) {
+                        latestArticlesForHome
+                    } else {
+                        scopedArticlesForSelectedMonth
+                    }
+                    onNavigateToVoiceCa(articlesToSpeak)
                 }
             )
         }
@@ -251,7 +260,8 @@ fun CurrentAffairsScreen(
                     article = article,
                     onBack = { pop() },
                     onHome = onNavigateToHome,
-                    onOpenAttachmentPdf = { title, url -> onNavigateToPdf(url, title) }
+                    onOpenAttachmentPdf = { title, url -> onNavigateToPdf(url, title) },
+                    onListenArticle = { onNavigateToVoiceCa(listOf(article)) }
                 )
             } else {
                 pop()
@@ -417,7 +427,8 @@ private fun CurrentAffairsHomeContent(
     onOpenPracticeMcqs: (String) -> Unit,
     onOpenMonthlyPdf: () -> Unit,
     onOpenQuickStudy: (String) -> Unit,
-    onOpenCaWebUrl: (com.example.model.WebUrlContentModel) -> Unit = {}
+    onOpenCaWebUrl: (com.example.model.WebUrlContentModel) -> Unit = {},
+    onListenCaDigest: () -> Unit = {}
 ) {
     val selectedMonthLabel = selectedEdition?.let { "${it.month.trim()} ${it.year.trim()}" } ?: "All"
 
@@ -513,6 +524,34 @@ private fun CurrentAffairsHomeContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        Surface(
+                            onClick = onListenCaDigest,
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF3ECFF),
+                            border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("ca_listen_digest_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Headphones,
+                                    contentDescription = "Listen Current Affairs",
+                                    tint = Color(0xFF7C3AED),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Listen",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF5B21B6)
+                                )
+                            }
                         }
                     }
                     HorizontalDivider(color = CaPalette.SubtleGoldBorder.copy(alpha = 0.65f), thickness = 1.dp)

@@ -112,6 +112,24 @@ export default {
         return await handleDeleteObject(request, env);
       }
 
+      // 9. Voice Learning System (AI Voice Tutor, Cached R2 Audio, Usage Analytics)
+      if (method === "POST" && path === "/api/voice/tutor") {
+        return await handleVoiceTutor(request, env, ctx);
+      }
+      if ((method === "GET" || method === "HEAD") && path.startsWith("/api/voice/audio/")) {
+        const key = decodeAndValidateKey(path.slice("/api/voice/audio/".length));
+        if (!key) {
+          return jsonResponse({ error: "INVALID_KEY", message: "Invalid voice audio key." }, 400, request, env);
+        }
+        return await handleGetVoiceAudio(request, env, key);
+      }
+      if (method === "POST" && path === "/api/voice/audio") {
+        return await handleUploadVoiceAudio(request, env);
+      }
+      if (method === "POST" && path === "/api/voice/log") {
+        return await handleVoiceUsageLog(request, env);
+      }
+
       return jsonResponse({ error: "NOT_FOUND", message: "Route not found." }, 404, request, env);
     } catch (err) {
       const status = err?.status || 500;
@@ -1073,6 +1091,7 @@ function resolveStrictAppIdFromKey(key) {
       parts[0] === "pdf_documents" ||
       parts[0] === "json_packages" ||
       parts[0] === "content" ||
+      parts[0] === "voice" ||
       parts[0] === "trash") &&
     parts.length >= 2
   ) {
@@ -1130,7 +1149,12 @@ function isAllowedKeyForBucket(bucketName, key) {
       return isAllowedAssetPrefix(key, appId);
     case "content":
     case "learning-app-content":
-      return key.startsWith(`json_packages/${appId}/`) || key.startsWith(`content/${appId}/`) || key.startsWith(`trash/${appId}/`);
+      return (
+        key.startsWith(`json_packages/${appId}/`) ||
+        key.startsWith(`content/${appId}/`) ||
+        key.startsWith(`voice/${appId}/`) ||
+        key.startsWith(`trash/${appId}/`)
+      );
     case "documents":
     case "learning-app-documents":
       return isAllowedDocumentPrefix(key, appId);
@@ -1279,3 +1303,332 @@ function httpError(status, code, message) {
   err.code = code;
   return err;
 }
+
+// ============================================================================
+// VOICE LEARNING ENGINE ENDPOINTS (AI VOICE TUTOR + R2 AUDIO CACHE + ANALYTICS)
+// ============================================================================
+
+const VOICE_LANGUAGE_LABELS = {
+  en: "English",
+  hi: "Hindi",
+  te: "Telugu",
+  ta: "Tamil",
+  kn: "Kannada",
+  ml: "Malayalam",
+  mr: "Marathi",
+  bn: "Bengali",
+  or: "Odia",
+  gu: "Gujarati",
+  pa: "Punjabi",
+  as: "Assamese",
+  mni: "Manipuri",
+};
+
+const MAX_VOICE_AUDIO_BYTES = 15 * 1024 * 1024;
+const voiceRateWindow = new Map();
+
+function enforceVoiceRateLimit(rateKey, maxPerMinute) {
+  const now = Date.now();
+  const entry = voiceRateWindow.get(rateKey);
+  if (!entry || now - entry.windowStartMs > 60_000) {
+    voiceRateWindow.set(rateKey, { windowStartMs: now, count: 1 });
+    return { allowed: true, remaining: Math.max(0, maxPerMinute - 1) };
+  }
+  if (entry.count >= maxPerMinute) {
+    return { allowed: false, remaining: 0 };
+  }
+  entry.count += 1;
+  return { allowed: true, remaining: Math.max(0, maxPerMinute - entry.count) };
+}
+
+async function handleVoiceTutor(request, env, ctx) {
+  const auth = await requireFirebaseAuth(request, env);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return jsonResponse({ error: "INVALID_BODY", message: "JSON body is required." }, 400, request, env);
+  }
+
+  const appId = String(body.appId || request.headers.get("X-App-Id") || "").trim();
+  if (!/^[A-Za-z0-9._-]{2,80}$/.test(appId)) {
+    return jsonResponse({ error: "INVALID_APP_ID", message: "Valid exam appId is required." }, 400, request, env);
+  }
+
+  const rawLang = String(body.languageCode || "en").trim().toLowerCase();
+  if (rawLang === "ur" || rawLang === "urdu") {
+    return jsonResponse(
+      { error: "LANGUAGE_NOT_PERMITTED", message: "Urdu is disabled under Learning Academy policy." },
+      400,
+      request,
+      env
+    );
+  }
+  const languageCode = VOICE_LANGUAGE_LABELS[rawLang] ? rawLang : "en";
+  const prompt = String(body.prompt || "").trim();
+  if (!prompt || prompt.length > 1200) {
+    return jsonResponse(
+      { error: "INVALID_PROMPT", message: "Spoken question must be between 1 and 1200 characters." },
+      400,
+      request,
+      env
+    );
+  }
+
+  const isAdmin = isAuthorizedAdmin(auth.claims, env);
+  const tokenTenant =
+    typeof auth.claims?.firebase?.tenant === "string" ? auth.claims.firebase.tenant.trim() : "";
+
+  let isProUser = isAdmin;
+  if (!isAdmin) {
+    const configuredTenant = (env.FIREBASE_TENANT_ID || env.ADMIN_TENANT_ID || "").trim();
+    if (configuredTenant && !tokenTenant) {
+      return jsonResponse(
+        { error: "TENANT_REQUIRED", message: "Tenant-scoped sign-in is required for AI Voice Tutor." },
+        403,
+        request,
+        env
+      );
+    }
+    const subStatus = await verifyActiveStudentSubscription(
+      auth.idToken,
+      auth.claims.sub,
+      appId,
+      tokenTenant,
+      env
+    );
+    isProUser = subStatus.allowed === true;
+  }
+
+  // Free students get limited sample AI tutoring (5 req/min cap, capped response), Pro & Admin get higher cap
+  const perMinuteLimit = isProUser ? 20 : 5;
+  const rate = enforceVoiceRateLimit(`${appId}:${auth.claims.sub}:tutor`, perMinuteLimit);
+  if (!rate.allowed) {
+    return jsonResponse(
+      { error: "RATE_LIMITED", message: "Too many AI Voice Tutor questions. Please wait a minute before asking again." },
+      429,
+      request,
+      env
+    );
+  }
+
+  const geminiKey = (env.GEMINI_API_KEY || "").trim();
+  if (!geminiKey) {
+    return jsonResponse(
+      {
+        error: "AI_SERVICE_UNCONFIGURED",
+        message: "AI Voice Tutor is not yet configured on the server (GEMINI_API_KEY secret missing).",
+      },
+      503,
+      request,
+      env
+    );
+  }
+
+  const languageName = VOICE_LANGUAGE_LABELS[languageCode] || "English";
+  const subjectName = String(body.subjectName || "").trim().slice(0, 140);
+  const unitName = String(body.unitName || "").trim().slice(0, 140);
+  const topicName = String(body.topicName || "").trim().slice(0, 140);
+  const questionContext = String(body.questionContext || "").trim().slice(0, 1500);
+
+  const systemInstruction = [
+    "You are an expert Indian Competitive Exam Voice Tutor for Learning Academy.",
+    `Respond strictly in natural, clear spoken ${languageName} suitable for Text-to-Speech listening.`,
+    "Keep explanations concise (4-6 clear sentences), accurate, exam-focused, and easy to understand by ear.",
+    "Never use markdown tables, raw URLs, bullet symbols (* or #), or emojis so TTS reads naturally.",
+    "Read-only rule: never claim to alter official MCQs, answers, or translations.",
+    subjectName ? `Current Subject: ${subjectName}.` : "",
+    unitName ? `Unit: ${unitName}.` : "",
+    topicName ? `Topic: ${topicName}.` : "",
+    questionContext ? `Active Question Context: ${questionContext}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const contents = [];
+  if (Array.isArray(body.history)) {
+    for (const item of body.history.slice(-6)) {
+      const role = item?.role === "model" || item?.role === "assistant" ? "model" : "user";
+      const text = String(item?.text || "").trim().slice(0, 600);
+      if (text) {
+        contents.push({ role, parts: [{ text }] });
+      }
+    }
+  }
+  contents.push({ role: "user", parts: [{ text: prompt }] });
+
+  const modelId = (env.GEMINI_VOICE_MODEL || "gemini-2.0-flash").trim();
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    modelId
+  )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+
+  const geminiRes = await fetch(geminiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents,
+      generationConfig: {
+        temperature: 0.4,
+        maxOutputTokens: 450,
+      },
+    }),
+    signal: AbortSignal.timeout(25_000),
+  });
+
+  if (!geminiRes.ok) {
+    const errText = await geminiRes.text().catch(() => "");
+    return jsonResponse(
+      {
+        error: "AI_UPSTREAM_ERROR",
+        message: `AI Voice Tutor is temporarily busy (${geminiRes.status}). Please retry.`,
+        detail: errText.slice(0, 200),
+      },
+      502,
+      request,
+      env
+    );
+  }
+
+  const geminiData = await geminiRes.json().catch(() => ({}));
+  const replyText = (
+    geminiData?.candidates?.[0]?.content?.parts
+      ?.map((p) => p?.text || "")
+      .join(" ") || ""
+  )
+    .replace(/[*#_`~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!replyText) {
+    return jsonResponse(
+      { error: "EMPTY_AI_REPLY", message: "AI Voice Tutor could not generate an answer. Please rephrase." },
+      502,
+      request,
+      env
+    );
+  }
+
+  return jsonResponse(
+    {
+      replyText,
+      languageCode,
+      remainingDailyQuota: rate.remaining,
+      modelUsed: modelId,
+      isProSession: isProUser,
+    },
+    200,
+    request,
+    env
+  );
+}
+
+async function handleGetVoiceAudio(request, env, key) {
+  const auth = await requireFirebaseAuth(request, env);
+  const appId = resolveStrictAppIdFromKey(key);
+  if (!appId || !key.startsWith(`voice/${appId}/`)) {
+    return jsonResponse({ error: "FORBIDDEN_PATH", message: "Voice audio path not permitted." }, 403, request, env);
+  }
+  const isAdmin = isAuthorizedAdmin(auth.claims, env);
+  const isFreeTrack = key.startsWith(`voice/${appId}/free/`);
+  if (!isAdmin && !isFreeTrack) {
+    const tokenTenant =
+      typeof auth.claims?.firebase?.tenant === "string" ? auth.claims.firebase.tenant.trim() : "";
+    const subStatus = await verifyActiveStudentSubscription(
+      auth.idToken,
+      auth.claims.sub,
+      appId,
+      tokenTenant,
+      env
+    );
+    if (!subStatus.allowed) {
+      return jsonResponse(
+        { error: "SUBSCRIPTION_REQUIRED", message: subStatus.message || "Active subscription required for cached voice audio." },
+        403,
+        request,
+        env
+      );
+    }
+  }
+  const obj =
+    request.method === "HEAD" ? await env.CONTENT_BUCKET.head(key) : await env.CONTENT_BUCKET.get(key);
+  if (!obj) {
+    return jsonResponse({ error: "NOT_FOUND", message: "Cached voice audio not found." }, 404, request, env);
+  }
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set("Content-Type", obj.httpMetadata?.contentType || "audio/mpeg");
+  headers.set("Cache-Control", "private, max-age=86400");
+  applySecurityHeaders(headers);
+  return new Response(request.method === "HEAD" ? null : obj.body, { status: 200, headers });
+}
+
+async function handleUploadVoiceAudio(request, env) {
+  const auth = await requireAdminAuth(request, env);
+  const url = new URL(request.url);
+  const rawKey = url.searchParams.get("key") || request.headers.get("X-Object-Key") || "";
+  const key = decodeAndValidateKey(rawKey);
+  if (!key) {
+    return jsonResponse({ error: "INVALID_KEY", message: "Valid voice audio key required." }, 400, request, env);
+  }
+  const appId = resolveAppIdFromRequestAndKey(request, key, env);
+  if (!key.startsWith(`voice/${appId}/`)) {
+    return jsonResponse(
+      { error: "INVALID_PATH", message: "Voice audio must be stored under voice/<appId>/." },
+      400,
+      request,
+      env
+    );
+  }
+  const contentType = (request.headers.get("Content-Type") || "audio/mpeg").split(";")[0].trim().toLowerCase();
+  if (!new Set(["audio/mpeg", "audio/mp3", "audio/wav", "audio/mp4", "audio/aac", "audio/ogg"]).has(contentType)) {
+    return jsonResponse({ error: "UNSUPPORTED_MEDIA_TYPE", message: "Only standard audio MIME types are allowed." }, 415, request, env);
+  }
+  const buffer = await request.arrayBuffer();
+  if (buffer.byteLength <= 0 || buffer.byteLength > MAX_VOICE_AUDIO_BYTES) {
+    return jsonResponse({ error: "INVALID_SIZE", message: "Voice audio must be <= 15 MB." }, 413, request, env);
+  }
+  await env.CONTENT_BUCKET.put(key, buffer, {
+    httpMetadata: {
+      contentType,
+      cacheControl: "private, max-age=2592000",
+    },
+    customMetadata: {
+      appId,
+      uploadedBy: auth.claims.sub,
+      uploadedAt: String(Date.now()),
+    },
+  });
+  return jsonResponse(
+    {
+      bucket: "learning-app-content",
+      key,
+      url: `${url.origin}/api/voice/audio/${key}`,
+      sizeBytes: buffer.byteLength,
+      contentType,
+    },
+    200,
+    request,
+    env
+  );
+}
+
+async function handleVoiceUsageLog(request, env) {
+  const auth = await requireFirebaseAuth(request, env);
+  const body = await request.json().catch(() => ({}));
+  const appId = String(body?.appId || request.headers.get("X-App-Id") || "").trim();
+  if (!/^[A-Za-z0-9._-]{2,80}$/.test(appId)) {
+    return jsonResponse({ error: "INVALID_APP_ID", message: "Valid appId is required." }, 400, request, env);
+  }
+  return jsonResponse(
+    {
+      logged: true,
+      appId,
+      uid: auth.claims.sub,
+      module: String(body?.module || "unknown").slice(0, 64),
+      recordedAtMs: Date.now(),
+    },
+    200,
+    request,
+    env
+  );
+}
+

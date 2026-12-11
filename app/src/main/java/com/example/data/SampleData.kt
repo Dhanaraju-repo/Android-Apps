@@ -2979,6 +2979,7 @@ object SampleData {
             subjectUpdateRevision.intValue += 1
         }
         persistPdfDocumentsToDisk()
+        com.example.util.ContentFileRegistryEngine.registryRevision.intValue += 1
     }
 
     fun togglePublishPdfDocument(pdfId: String) {
@@ -4316,6 +4317,22 @@ object SampleData {
             return true
         }
         return isUserPremium()
+    }
+
+    fun hasAccessToContent(
+        subjectId: String,
+        importBatchId: String? = null,
+        appId: String = currentActiveAppId.value
+    ): Boolean {
+        val override = com.example.util.SharedContentReferenceManager.resolveSubscriptionAccessForBatch(
+            appId = appId,
+            importBatchId = importBatchId
+        )
+        return when (override) {
+            com.example.model.ContentSubscriptionAccess.FREE -> true
+            com.example.model.ContentSubscriptionAccess.SUBSCRIPTION_REQUIRED -> isUserPremium()
+            com.example.model.ContentSubscriptionAccess.INHERIT_SUBJECT -> hasAccessToSubject(subjectId, appId)
+        }
     }
 
     // =========================================================================

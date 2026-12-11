@@ -110,7 +110,8 @@ data class UnifiedFileInspectionResult(
     val duplicateQuestionIdsInDb: List<String> = emptyList(),
     val duplicateHashCount: Int = 0,
     val validationReport: ImportValidationReport? = null,
-    val detectedPdfVersion: String? = null
+    val detectedPdfVersion: String? = null,
+    val canonicalContentHash: String = ""
 ) {
     val hasDuplicateIds: Boolean
         get() = duplicateQuestionIdsInFile.isNotEmpty() || duplicateQuestionIdsInDb.isNotEmpty()
@@ -488,6 +489,8 @@ object UnifiedFileDetector {
             val schemaErrors = validatorReport.errors.firstOrNull()
             val isSchemaClean = validatorReport.invalidQuestions == 0
 
+            val canonicalContentHash = SharedContentReferenceManager.computeCanonicalMcqPackageHash(previewQuestions)
+
             return UnifiedFileInspectionResult(
                 uriString = uriString,
                 fileName = normalizedName,
@@ -505,7 +508,8 @@ object UnifiedFileDetector {
                 duplicateQuestionIdsInFile = dupAnalysis.duplicateIdsInFile,
                 duplicateQuestionIdsInDb = dupAnalysis.duplicateIdsInDatabase,
                 duplicateHashCount = dupAnalysis.duplicateHashesInDatabase,
-                validationReport = validatorReport
+                validationReport = validatorReport,
+                canonicalContentHash = canonicalContentHash
             )
         }
 
@@ -928,6 +932,23 @@ object UnifiedUploadCoordinator {
                 targetTopicName = target.topicName,
                 message = "Imported ${processResult.getOrNull() ?: 0} MCQs successfully."
             )
+            val batchQuestions = SampleData.questionsState.filter {
+                it.importBatchId == packageId &&
+                    TenantAuthManager.normalizeInternalAppId(it.appId).equals(normalizedAppId, ignoreCase = true)
+            }
+            SharedContentReferenceManager.registerOriginalJsonUpload(
+                context = context,
+                target = target.copy(appId = normalizedAppId),
+                fileName = inspection.fileName,
+                storagePath = storagePath,
+                contentHash = inspection.canonicalContentHash,
+                sizeBytes = inspection.sizeBytes,
+                packageId = packageId,
+                questions = batchQuestions.ifEmpty { inspection.previewQuestions },
+                jsonPayload = inspection.textPayload,
+                actorName = adminName
+            )
+            ContentFileRegistryEngine.registryRevision.intValue += 1
             UploadHistoryStore.record(
                 context = context,
                 entry = UploadHistoryEntry(
@@ -949,6 +970,43 @@ object UnifiedUploadCoordinator {
         } else {
             Result.failure(processResult.exceptionOrNull() ?: Exception("MCQ import failed."))
         }
+    }
+
+    fun reuseMatchedJsonReference(
+        context: Context,
+        detection: com.example.model.ContentDuplicateDetectionResult,
+        target: UploadDestinationTarget,
+        adminName: String = "Admin"
+    ): Result<com.example.model.SharedContentAsset> {
+        val result = SharedContentReferenceManager.reuseSharedContentForTargetApp(
+            context = context,
+            sourceRecord = detection.crossAppSourceRecord,
+            sharedAsset = detection.matchedSharedAsset,
+            target = target,
+            actorName = adminName
+        )
+        if (result.isSuccess) {
+            val asset = result.getOrThrow()
+            UploadHistoryStore.record(
+                context = context,
+                entry = UploadHistoryEntry(
+                    id = "hist_shared_reuse_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}",
+                    fileName = asset.originalFileName,
+                    fileSizeBytes = asset.sizeBytes,
+                    contentType = "JSON",
+                    destinationBreadcrumb = target.breadcrumb(),
+                    appId = target.appId,
+                    subjectId = target.subjectId,
+                    unitId = target.effectiveUnitId,
+                    topicId = target.effectiveTopicId,
+                    level = target.level.value,
+                    status = "COMPLETED",
+                    summary = "Shared reference linked (${asset.appBindings.size} apps, 0 duplicate files)"
+                )
+            )
+            ContentFileRegistryEngine.registryRevision.intValue += 1
+        }
+        return result
     }
 
     fun startPdfUpload(
@@ -1100,18 +1158,28 @@ object UnifiedUploadCoordinator {
         return saveResult
     }
 
-    fun removeWebsiteUrl(
+    suspend fun removeWebsiteUrl(
         context: Context,
         urlModel: WebUrlContentModel,
         target: UploadDestinationTarget? = null
     ) {
-        UrlArticleContentEngine.clearCachedArticleAndTranslations(
-            context = context,
-            rawUrl = urlModel.normalizedUrl.ifBlank { urlModel.url },
-            contentHash = urlModel.sourceContentHash
-        )
-        SampleData.deleteWebUrlContent(urlModel.id)
-        ContentFileRegistryEngine.registryRevision.intValue += 1
+        val matchingRecord = ContentFileRegistryEngine.buildCategoryFileIndex(urlModel.appId)
+            .firstOrNull { it.linkedUrlId == urlModel.id }
+        if (matchingRecord != null) {
+            ContentFileRegistryEngine.performSynchronizedDelete(
+                context = context,
+                record = matchingRecord,
+                syncToCloud = true
+            )
+        } else {
+            UrlArticleContentEngine.clearCachedArticleAndTranslations(
+                context = context,
+                rawUrl = urlModel.normalizedUrl.ifBlank { urlModel.url },
+                contentHash = urlModel.sourceContentHash
+            )
+            SampleData.deleteWebUrlContent(urlModel.id)
+            ContentFileRegistryEngine.registryRevision.intValue += 1
+        }
         UploadHistoryStore.record(
             context = context,
             entry = UploadHistoryEntry(

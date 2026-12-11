@@ -116,6 +116,7 @@ fun LeftNavigationDrawerContent(
     onShareApp: () -> Unit,
     onOpenDailyReminder: () -> Unit = {},
     onNavigateToAiMentor: () -> Unit = {},
+    onNavigateToVoiceLearning: () -> Unit = onNavigateToAiMentor,
     onNavigateToSavedQuestions: () -> Unit = {},
     onNavigateToAppSelection: () -> Unit = {},
     onReportIssue: () -> Unit = {},
@@ -140,6 +141,9 @@ fun LeftNavigationDrawerContent(
         }
         if (raw.none { it.id == "performance_analytics" }) {
             defaultExamHubItems.find { it.id == "performance_analytics" }?.let { raw.add(it) }
+        }
+        if (raw.none { it.id == "voice_learning" }) {
+            defaultExamHubItems.find { it.id == "voice_learning" }?.let { raw.add(it) }
         }
         raw.sortedBy { it.order }
     }
@@ -302,6 +306,7 @@ fun LeftNavigationDrawerContent(
                     "performance_analytics" -> onNavigateToPerformance
                     "state_leaderboard" -> onNavigateToLeaderboard
                     "bookmarks" -> onNavigateToSavedQuestions
+                    "voice_learning", "ai_mentor" -> onNavigateToVoiceLearning
                     else -> onCloseDrawer
                 }
 
@@ -961,6 +966,8 @@ fun getIconByName(iconName: String, fallback: ImageVector = Icons.Default.Circle
         "settings", "gear" -> Icons.Default.Settings
         "verified_user" -> Icons.Default.VerifiedUser
         "admin_panel_settings", "admin" -> Icons.Default.AdminPanelSettings
+        "graphic_eq", "voice", "headphones" -> Icons.Default.GraphicEq
+        "bookmark", "saved" -> Icons.Default.Bookmark
         else -> fallback
     }
 }

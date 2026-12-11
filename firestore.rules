@@ -538,6 +538,9 @@ service cloud.firestore {
       match /current_affairs_audit/{logId} {
         allow read, write: if isAdminForApp(appId);
       }
+      match /content_audit_logs/{logId} {
+        allow read, write: if isAdminForApp(appId);
+      }
       match /configs/pdf_card_appearance {
         allow read: if true;
         allow create, update: if isAdminForApp(appId) && isValidPerAppPdfAppearanceWrite(appId, request.resource.data);

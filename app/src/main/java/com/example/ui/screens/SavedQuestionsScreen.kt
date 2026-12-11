@@ -41,6 +41,7 @@ import com.example.model.Question
 import com.example.ui.components.PracticeAppearancePanel
 import com.example.util.FontSettingsManager
 import com.example.util.PracticeAppearanceManager
+import androidx.compose.ui.platform.testTag
 
 /**
  * Dedicated Luxury Palette for Bookmarked Questions:
@@ -193,7 +194,8 @@ fun SavedQuestionsScreen(
     onNavigateToHome: () -> Unit = {},
     onRemoveBookmark: (String) -> Unit,
     onPracticeSaved: (List<Question>, String, Int) -> Unit,
-    onNavigateToExplore: () -> Unit
+    onNavigateToExplore: () -> Unit,
+    onNavigateToVoiceRevision: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
@@ -424,7 +426,7 @@ fun SavedQuestionsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${filteredQuestions.size} Questions Selected",
                                     fontWeight = FontWeight.Black,
@@ -438,26 +440,56 @@ fun SavedQuestionsScreen(
                                 )
                             }
 
-                            Button(
-                                onClick = {
-                                    onPracticeSaved(filteredQuestions, "Bookmarked Questions Practice", 0)
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Practice Selected", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.Black)
+                                OutlinedButton(
+                                    onClick = { onNavigateToVoiceRevision() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF7C3AED)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("saved_audio_revision_button")
+                                ) {
+                                    Icon(
+                                        Icons.Default.RecordVoiceOver,
+                                        contentDescription = "Audio Revision",
+                                        tint = Color(0xFF7C3AED),
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        "Audio",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                        color = Color(0xFF5B21B6)
+                                    )
+                                }
+
+                                Button(
+                                    onClick = {
+                                        onPracticeSaved(filteredQuestions, "Bookmarked Questions Practice", 0)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = Color.Black
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Practice", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.Black)
+                                }
                             }
                         }
                     }

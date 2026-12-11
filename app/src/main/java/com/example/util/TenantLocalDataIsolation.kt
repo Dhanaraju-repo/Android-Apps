@@ -60,6 +60,9 @@ object TenantLocalDataIsolation {
             database.xpTransactionDao().clearAll()
             database.userAchievementDao().clearAll()
             database.leaderboardHistoryDao().clearAll()
+            database.voiceLearningDao().clearAllProgress()
+            database.voiceLearningDao().clearAllNotes()
+            database.voiceLearningDao().clearAllSessions()
         }
     }
 

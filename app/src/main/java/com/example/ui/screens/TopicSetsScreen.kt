@@ -226,7 +226,8 @@ fun TopicSetsScreen(
     onSelectSubtopic: (PracticeSetModel, String) -> Unit = { pSet, _ -> onSelectSet(pSet, emptyList()) },
     testResults: List<com.example.model.TestResult> = emptyList(),
     onNavigateToPdfViewer: (pdfUrl: String, pdfTitle: String, subjectId: String, unitId: String, topicId: String, fallbackTopic: TopicModel?) -> Unit = { _, _, _, _, _, _ -> },
-    onNavigateToSubscription: () -> Unit = {}
+    onNavigateToSubscription: () -> Unit = {},
+    onNavigateToVoiceLesson: (subjectId: String, topicId: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val setsListState = rememberSaveable(subjectId, unitId, topicId, saver = androidx.compose.foundation.lazy.LazyListState.Saver) { androidx.compose.foundation.lazy.LazyListState() }
@@ -632,8 +633,9 @@ fun TopicSetsScreen(
                                                 }
                                             },
                                             onClick = {
-                                                if (!SampleData.hasAccessToSubject(subject.id)) {
-                                                    Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
+                                                val batchId = pSet.questions.firstOrNull()?.importBatchId
+                                                if (!SampleData.hasAccessToContent(subject.id, batchId)) {
+                                                    Toast.makeText(context, "🔒 ${subject.name} requires a Premium Subscription in this app!", Toast.LENGTH_SHORT).show()
                                                     onNavigateToSubscription()
                                                 } else {
                                                     onSelectSet(pSet, setsList)
@@ -763,8 +765,9 @@ fun TopicSetsScreen(
                                         }
                                     },
                                     onClick = {
-                                        if (!SampleData.hasAccessToSubject(subject.id)) {
-                                            Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
+                                        val batchId = subItem.practiceSet.questions.firstOrNull()?.importBatchId
+                                        if (!SampleData.hasAccessToContent(subject.id, batchId)) {
+                                            Toast.makeText(context, "🔒 ${subject.name} requires a Premium Subscription in this app!", Toast.LENGTH_SHORT).show()
                                             onNavigateToSubscription()
                                         } else {
                                             onSelectSubtopic(subItem.practiceSet, subItem.title)
@@ -1218,8 +1221,9 @@ fun SetSubtopicsScreen(
                                 cornerRadiusDp = personalSubtopicsDesign?.cardCornerRadiusDp ?: adminBorderConfig.cornerRadiusDp,
                                 appearance = personalSubtopicsDesign,
                                 onClick = {
-                                    if (!SampleData.hasAccessToSubject(subject.id)) {
-                                        Toast.makeText(context, "🔒 ${subject.name} is a Premium Subject. Upgrade to unlock full access!", Toast.LENGTH_SHORT).show()
+                                    val batchId = subItem.practiceSet.questions.firstOrNull()?.importBatchId
+                                    if (!SampleData.hasAccessToContent(subject.id, batchId)) {
+                                        Toast.makeText(context, "🔒 ${subject.name} requires a Premium Subscription in this app!", Toast.LENGTH_SHORT).show()
                                         onNavigateToSubscription()
                                     } else {
                                         onSelectSubtopic(subItem.practiceSet, subItem.title)

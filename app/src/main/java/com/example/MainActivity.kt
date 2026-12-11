@@ -310,6 +310,14 @@ sealed class AppScreen {
     ) : AppScreen() {
         override val routeKey: String = "web_url_reader_${urlDocId}_$isUniversalCa"
     }
+
+    data class VoiceLearning(
+        val moduleName: String = "AUDIO_LESSONS",
+        val subjectId: String? = null,
+        val topicId: String? = null
+    ) : AppScreen() {
+        override val routeKey: String = "voice_learning_${moduleName}_${subjectId ?: "all"}_${topicId ?: "all"}"
+    }
 }
 
 class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataListener {
@@ -344,6 +352,7 @@ class MainActivity : ComponentActivity(), com.razorpay.PaymentResultWithDataList
         com.example.util.UserPersonalSettingsManager.initialize(this)
         com.example.util.BillingPaymentManager.loadMerchantConfig(this)
         com.example.util.SubscriptionAdManager.initialize(this)
+        com.example.voice.VoiceLearningManager.ensureInitialized(this)
         enableEdgeToEdge()
         setContent {
             val appConfigRepository = remember { com.example.repository.AppConfigRepository.getInstance() }
@@ -957,6 +966,22 @@ fun AppNavigationHost() {
                                     )
                                 )
                             },
+                            onNavigateToAiMentor = {
+                                navigateTo(
+                                    AppScreen.VoiceLearning(
+                                        moduleName = com.example.voice.model.VoiceModuleType.AI_VOICE_TUTOR.name
+                                    )
+                                )
+                            },
+                            onNavigateToVoiceLearning = { module, subjId, topId ->
+                                navigateTo(
+                                    AppScreen.VoiceLearning(
+                                        moduleName = module.name,
+                                        subjectId = subjId,
+                                        topicId = topId
+                                    )
+                                )
+                            },
 
                         )
                 }
@@ -1143,6 +1168,15 @@ fun AppNavigationHost() {
                         testResults = allTestResults,
                         onNavigateToSubscription = {
                             navigateTo(AppScreen.Subscription)
+                        },
+                        onNavigateToVoiceLesson = { subjId, topId ->
+                            navigateTo(
+                                AppScreen.VoiceLearning(
+                                    moduleName = com.example.voice.model.VoiceModuleType.AUDIO_LESSONS.name,
+                                    subjectId = subjId,
+                                    topicId = topId
+                                )
+                            )
                         }
                     )
                 }
@@ -1229,6 +1263,25 @@ fun AppNavigationHost() {
                         preserveQuestionOrder = screen.preserveQuestionOrder,
                         initialBookmarkedIds = bookmarkedQuestions.map { it.id }.toSet(),
                         onToggleBookmark = { q -> appRepository.toggleBookmark(q) },
+                        onAskAiVoiceTutor = { q ->
+                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
+                            val lang = com.example.voice.VoiceLearningManager.playbackState.value.activeLanguageCode
+                            com.example.voice.VoiceLearningManager.updateTutorContext(
+                                subjectId = q.subjectId,
+                                subjectName = q.subjectId,
+                                unitName = q.unitId,
+                                topicName = q.subtopic.ifBlank { q.topicId },
+                                questionId = q.id,
+                                questionContext = com.example.voice.VoiceLearningManager.buildQuestionSpeechText(q, lang, includeAnswer = false)
+                            )
+                            navigateTo(
+                                AppScreen.VoiceLearning(
+                                    moduleName = com.example.voice.model.VoiceModuleType.AI_VOICE_TUTOR.name,
+                                    subjectId = q.subjectId,
+                                    topicId = q.topicId
+                                )
+                            )
+                        },
                         onBack = { goBack() },
                         onSubmitTest = { correctCount, wrongCount, scoreVal, userAnsMap, elapsedSec ->
                             val practiceTitle = screen.subtopicTitle.ifBlank { screen.setName }
@@ -1512,7 +1565,16 @@ fun AppNavigationHost() {
                                 )
                             }
                         },
-                        onNavigateToExplore = { navigateToHome() }
+                        onNavigateToExplore = { navigateToHome() },
+                        onNavigateToVoiceRevision = {
+                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
+                            com.example.voice.VoiceLearningManager.refreshSmartRevisionQueue()
+                            navigateTo(
+                                AppScreen.VoiceLearning(
+                                    moduleName = com.example.voice.model.VoiceModuleType.SMART_AUDIO_REVISION.name
+                                )
+                            )
+                        }
                     )
                 }
 
@@ -1545,6 +1607,17 @@ fun AppNavigationHost() {
                                 AppScreen.PdfViewer(
                                     pdfUrl = pdfUrl,
                                     pdfTitle = title
+                                )
+                            )
+                        },
+                        onNavigateToVoiceCa = { articles ->
+                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
+                            if (articles.isNotEmpty()) {
+                                com.example.voice.VoiceLearningManager.startCurrentAffairsPlayback(articles, 0)
+                            }
+                            navigateTo(
+                                AppScreen.VoiceLearning(
+                                    moduleName = com.example.voice.model.VoiceModuleType.AUDIO_CURRENT_AFFAIRS.name
                                 )
                             )
                         }
@@ -1959,6 +2032,21 @@ fun AppNavigationHost() {
                         levelLabel = screen.levelLabel,
                         onBack = { goBack() },
                         onHome = { navigateToHome() }
+                    )
+                }
+
+                is AppScreen.VoiceLearning -> {
+                    val resolvedModule = remember(screen.moduleName) {
+                        com.example.voice.model.VoiceModuleType.entries.firstOrNull {
+                            it.name.equals(screen.moduleName, ignoreCase = true)
+                        } ?: com.example.voice.model.VoiceModuleType.AUDIO_LESSONS
+                    }
+                    com.example.ui.screens.voice.VoiceLearningScreen(
+                        initialModule = resolvedModule,
+                        initialSubjectId = screen.subjectId,
+                        initialTopicId = screen.topicId,
+                        onBack = { goBack() },
+                        onNavigateToSubscription = { navigateTo(AppScreen.Subscription) }
                     )
                 }
             }

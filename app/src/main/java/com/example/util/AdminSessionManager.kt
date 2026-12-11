@@ -69,8 +69,8 @@ object AdminSessionManager {
     /** Default sliding/absolute lifetime for an authenticated Admin Portal session (12 hours). */
     const val DEFAULT_SESSION_TTL_MS: Long = 12L * 60L * 60L * 1000L
 
-    /** Tabs restricted strictly to the authorized Single Admin (App Management, Tenant Generator, Auth Settings, CDN Configuration, Centralized Config & Keys). */
-    val ADMIN_ONLY_TABS: Set<Int> = setOf(15, 16, 17, 21, 23)
+    /** Tabs restricted strictly to the authorized Single Admin (App Management, Tenant Generator, Auth Settings, CDN Configuration, Centralized Config & Keys, Voice Learning). */
+    val ADMIN_ONLY_TABS: Set<Int> = setOf(15, 16, 17, 21, 23, 24)
 
     val ALLOWED_ADMIN_EMAILS = listOf(
         "sobhadhanaraju2@gmail.com"

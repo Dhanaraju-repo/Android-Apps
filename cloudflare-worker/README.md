@@ -24,9 +24,15 @@ Connects your Firebase project with your 3 Cloudflare R2 buckets:
    - `ADMIN_EMAILS` = `sobhadhanaraju1@gmail.com,sobhadhanaraju0@gmail.com`
 3. Click **Edit code**, paste `cloudflare-worker/src/index.js`, and click **Deploy**.
 
+## Secrets (Cloudflare Dashboard — Never Commit to Code)
+
+Add encrypted **Secret** under **Settings → Variables and Secrets → Add → Secret**:
+- `GEMINI_API_KEY` = Your Google Gemini API key (used exclusively server-side by `/api/voice/tutor`)
+
 ## Or Deploy via Wrangler CLI
 
 ```bash
 cd cloudflare-worker
+npx wrangler secret put GEMINI_API_KEY
 npx wrangler deploy
 ```

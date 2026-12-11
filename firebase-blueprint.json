@@ -229,12 +229,56 @@
         "updated_by": { "type": "string" }
       },
       "required": ["cdn_base_url", "config_version", "enabled", "updated_at"]
+    },
+    "VoiceLearningConfig": {
+      "title": "Per-App Voice Learning Configuration",
+      "description": "Admin-managed Voice Learning policy, two-language pair (no Urdu), speed, R2 cache, and quota settings per app.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "voiceEnabled": { "type": "boolean" },
+        "primaryLanguageCode": { "type": "string" },
+        "secondaryLanguageCode": { "type": "string" },
+        "defaultSpeechSpeed": { "type": "number" },
+        "aiTutorEnabled": { "type": "boolean" },
+        "r2AudioCacheEnabled": { "type": "boolean" },
+        "cacheRetentionDays": { "type": "number" },
+        "dailyAiTutorQueriesFree": { "type": "number" },
+        "dailyAiTutorQueriesPro": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["appId", "voiceEnabled", "primaryLanguageCode"]
+    },
+    "VoiceProgressRecord": {
+      "title": "Voice Learning Playback Progress",
+      "description": "Tenant-isolated student resume position and session stats inside /apps/{appId}/users/{uid}/voice_learning.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "userId": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "contentType": { "type": "string" },
+        "contentId": { "type": "string" },
+        "lastItemIndex": { "type": "number" },
+        "listeningSeconds": { "type": "number" },
+        "languageCode": { "type": "string" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["appId", "userId", "contentType", "contentId"]
     }
   },
   "firestore": {
     "/global_config/storage": {
       "schema": "GlobalStorageCdnConfig",
       "description": "Centralized public asset CDN Base URL document readable by all Android apps and writable only by the authorized Admin."
+    },
+    "/apps/{appId}/configs/voice_learning": {
+      "schema": "VoiceLearningConfig",
+      "description": "Per-app Voice Learning settings readable by clients and writable only by authorized Admins."
+    },
+    "/apps/{appId}/users/{userId}/voice_learning/{recordId}": {
+      "schema": "VoiceProgressRecord",
+      "description": "User-isolated voice lesson resume positions and listening analytics."
     },
     "/content/{contentId}": {
       "schema": "GlobalContentItem",

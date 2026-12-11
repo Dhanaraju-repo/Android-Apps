@@ -1,0 +1,1492 @@
+package com.example.voice
+
+import android.content.Context
+import com.example.data.SampleData
+import com.example.model.CurrentAffair
+import com.example.model.MonthlyCurrentAffairsModel
+import com.example.model.Question
+import com.example.model.Subject
+import com.example.model.TranslationWorkflowStatus
+import com.example.model.UnitModel
+import com.example.model.TopicModel
+import com.example.util.OfflineSyncManager
+import com.example.util.TenantAuthManager
+import com.example.voice.model.PronunciationExercise
+import com.example.voice.model.PronunciationResult
+import com.example.voice.model.VoiceAppAdminConfig
+import com.example.voice.model.VoiceCommandIntent
+import com.example.voice.model.VoiceCommandType
+import com.example.voice.model.VoiceConstants
+import com.example.voice.model.VoiceErrorLogEntry
+import com.example.voice.model.VoiceLanguageCapability
+import com.example.voice.model.VoiceModuleType
+import com.example.voice.model.VoicePersonalNote
+import com.example.voice.model.VoicePlaybackState
+import com.example.voice.model.VoicePlaybackStatus
+import com.example.voice.model.VoicePlaylistItem
+import com.example.voice.model.VoiceRecognitionStatus
+import com.example.voice.model.VoiceRecognitionUiState
+import com.example.voice.model.VoiceRevisionItem
+import com.example.voice.model.VoiceTutorMessage
+import com.example.voice.model.VoiceTutorRequest
+import com.example.voice.model.VoiceUsageMetrics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+
+/**
+ * Shared, reusable Learning Academy Voice Engine coordinator.
+ * Single source of truth used across all exam apps (APPSC, DSC, Panchayat, RRB, SSC, Police).
+ */
+object VoiceLearningManager {
+
+    private var initialized = false
+    private lateinit var appContext: Context
+    private lateinit var ttsManager: TextToSpeechManager
+    private lateinit var speechRecognizer: SpeechRecognitionManager
+    private lateinit var progressRepository: VoiceProgressRepository
+    private lateinit var tutorRepository: VoiceTutorRepository
+    private lateinit var adminConfigRepository: VoiceAdminConfigRepository
+    private lateinit var noteRecorder: VoiceNoteAudioRecorder
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _playbackState = MutableStateFlow(VoicePlaybackState())
+    val playbackState: StateFlow<VoicePlaybackState> = _playbackState.asStateFlow()
+
+    private val _recognitionState = MutableStateFlow(VoiceRecognitionUiState())
+    val recognitionState: StateFlow<VoiceRecognitionUiState> = _recognitionState.asStateFlow()
+
+    private val _languageCapabilities = MutableStateFlow<List<VoiceLanguageCapability>>(emptyList())
+    val languageCapabilities: StateFlow<List<VoiceLanguageCapability>> = _languageCapabilities.asStateFlow()
+
+    private val _adminConfig = MutableStateFlow(
+        VoiceAppAdminConfig(appId = "andhra-pradesh-appsc-group-2")
+    )
+    val adminConfig: StateFlow<VoiceAppAdminConfig> = _adminConfig.asStateFlow()
+
+    // Voice MCQ Practice state (with explicit confirmation + duplicate submission guard)
+    data class VoiceMcqUiState(
+        val questions: List<Question> = emptyList(),
+        val currentIndex: Int = 0,
+        val pendingSpokenOption: String? = null,
+        val pendingRecognizedTranscript: String = "",
+        val submittedAnswers: Map<String, String> = emptyMap(),
+        val ambiguityPrompt: String? = null,
+        val lastCommandFeedback: String? = null,
+        val showExplanation: Boolean = false
+    ) {
+        val currentQuestion: Question? get() = questions.getOrNull(currentIndex)
+        val isCurrentSubmitted: Boolean
+            get() = currentQuestion?.id?.let { submittedAnswers.containsKey(it) } == true
+    }
+
+    private val _voiceMcqState = MutableStateFlow(VoiceMcqUiState())
+    val voiceMcqState: StateFlow<VoiceMcqUiState> = _voiceMcqState.asStateFlow()
+
+    // AI Voice Tutor conversation state
+    private val _tutorMessages = MutableStateFlow<List<VoiceTutorMessage>>(emptyList())
+    val tutorMessages: StateFlow<List<VoiceTutorMessage>> = _tutorMessages.asStateFlow()
+
+    private val _isTutorLoading = MutableStateFlow(false)
+    val isTutorLoading: StateFlow<Boolean> = _isTutorLoading.asStateFlow()
+
+    private val _tutorContextLabel = MutableStateFlow("General Exam Preparation")
+    val tutorContextLabel: StateFlow<String> = _tutorContextLabel.asStateFlow()
+    private var tutorSubjectId: String = ""
+    private var tutorSubjectName: String = ""
+    private var tutorUnitName: String = ""
+    private var tutorTopicName: String = ""
+    private var tutorQuestionId: String = ""
+    private var tutorQuestionContext: String = ""
+
+    // Smart Audio Revision
+    private val _revisionItems = MutableStateFlow<List<VoiceRevisionItem>>(emptyList())
+    val revisionItems: StateFlow<List<VoiceRevisionItem>> = _revisionItems.asStateFlow()
+
+    // Pronunciation Practice
+    private val _pronunciationExercises = MutableStateFlow<List<PronunciationExercise>>(emptyList())
+    val pronunciationExercises: StateFlow<List<PronunciationExercise>> = _pronunciationExercises.asStateFlow()
+    private val _pronunciationIndex = MutableStateFlow(0)
+    val pronunciationIndex: StateFlow<Int> = _pronunciationIndex.asStateFlow()
+    private val _lastPronunciationResult = MutableStateFlow<PronunciationResult?>(null)
+    val lastPronunciationResult: StateFlow<PronunciationResult?> = _lastPronunciationResult.asStateFlow()
+
+    // Personal Voice Notes & Error Logs
+    private val _personalNotes = MutableStateFlow<List<VoicePersonalNote>>(emptyList())
+    val personalNotes: StateFlow<List<VoicePersonalNote>> = _personalNotes.asStateFlow()
+    private val _isRecordingNote = MutableStateFlow(false)
+    val isRecordingNote: StateFlow<Boolean> = _isRecordingNote.asStateFlow()
+    private val _playingNoteId = MutableStateFlow<String?>(null)
+    val playingNoteId: StateFlow<String?> = _playingNoteId.asStateFlow()
+
+    private val _errorLogs = MutableStateFlow<List<VoiceErrorLogEntry>>(emptyList())
+    val errorLogs: StateFlow<List<VoiceErrorLogEntry>> = _errorLogs.asStateFlow()
+
+    private val _resumeSummary = MutableStateFlow<String?>(null)
+    val resumeSummary: StateFlow<String?> = _resumeSummary.asStateFlow()
+
+    private var activeSessionId: String = UUID.randomUUID().toString()
+    private var sessionStartMs: Long = System.currentTimeMillis()
+    private var sessionCorrectVoiceAnswers: Int = 0
+    private var sessionAiQueries: Int = 0
+    private var progressTickJob: Job? = null
+    private var notesCollectJob: Job? = null
+    private var errorsCollectJob: Job? = null
+
+    fun ensureInitialized(context: Context) {
+        if (initialized) {
+            refreshForActiveAppAndUser()
+            return
+        }
+        synchronized(this) {
+            if (initialized) return
+            appContext = context.applicationContext
+            ttsManager = TextToSpeechManager(appContext)
+            speechRecognizer = SpeechRecognitionManager(appContext)
+            progressRepository = VoiceProgressRepository(appContext)
+            tutorRepository = VoiceTutorRepository(appContext)
+            adminConfigRepository = VoiceAdminConfigRepository(appContext)
+            noteRecorder = VoiceNoteAudioRecorder(appContext)
+
+            ttsManager.setListener(object : TextToSpeechManager.Listener {
+                override fun onChunkStarted(chunkIndex: Int, totalChunks: Int, chunkText: String) {
+                    val state = _playbackState.value
+                    _playbackState.value = state.copy(
+                        status = VoicePlaybackStatus.PLAYING,
+                        currentChunkIndex = chunkIndex,
+                        totalChunksInItem = totalChunks.coerceAtLeast(1),
+                        activeSpokenPreview = chunkText,
+                        usingCachedAudio = ttsManager.usingCachedAudio.value,
+                        errorMessage = null
+                    )
+                    updateNotificationService()
+                }
+
+                override fun onAllChunksCompleted() {
+                    handleCurrentItemCompleted()
+                }
+
+                override fun onError(errorCode: String, message: String) {
+                    _playbackState.update {
+                        it.copy(status = VoicePlaybackStatus.ERROR, errorMessage = message)
+                    }
+                    recordError(
+                        module = _playbackState.value.activeModule.id,
+                        errorType = errorCode,
+                        errorMessage = message
+                    )
+                }
+            })
+
+            scope.launch {
+                speechRecognizer.uiState.collect { st ->
+                    _recognitionState.value = st
+                }
+            }
+            scope.launch {
+                noteRecorder.isRecording.collect { _isRecordingNote.value = it }
+            }
+            scope.launch {
+                noteRecorder.playingNoteId.collect { _playingNoteId.value = it }
+            }
+            initialized = true
+        }
+        refreshForActiveAppAndUser()
+    }
+
+    fun currentAppId(): String = TenantAuthManager.normalizeInternalAppId(SampleData.currentActiveAppId.value)
+
+    fun currentUserIdentity(): Pair<String, String> {
+        val appId = currentAppId()
+        val identity = TenantAuthManager.currentAccountIdentity(appId, appContext)
+        val uid = identity?.uid ?: SampleData.userProfileState.value.firebaseUid.ifBlank { "guest" }
+        val tenantId = identity?.firebaseAuthTenantId ?: TenantAuthManager.resolveBindingForAppId(appId).firebaseAuthTenantId
+        return uid to tenantId
+    }
+
+    fun isOnline(): Boolean = if (initialized) progressRepository.isDeviceOnline() else true
+
+    fun refreshForActiveAppAndUser() {
+        if (!initialized) return
+        val appId = currentAppId()
+        val (uid, _) = currentUserIdentity()
+        val cfg = adminConfigRepository.getConfigForApp(appId)
+        _adminConfig.value = cfg
+        _playbackState.update {
+            it.copy(
+                activeLanguageCode = VoiceLanguageManager.sanitizeRequestedLanguage(appId, it.activeLanguageCode),
+                speechSpeed = if (it.status == VoicePlaybackStatus.IDLE) cfg.defaultSpeechSpeed else it.speechSpeed,
+                isOfflineMode = !isOnline()
+            )
+        }
+        _languageCapabilities.value = VoiceLanguageManager.inspectCapabilities(
+            context = appContext,
+            appId = appId,
+            tts = ttsManager.getRawTtsInstance()
+        )
+        notesCollectJob?.cancel()
+        notesCollectJob = scope.launch {
+            progressRepository.observeNotesForCurrentUser(appId, uid).collect { notes ->
+                _personalNotes.value = notes
+            }
+        }
+        errorsCollectJob?.cancel()
+        errorsCollectJob = scope.launch {
+            progressRepository.observeErrorLogs(appId).collect { logs ->
+                _errorLogs.value = logs
+            }
+        }
+        scope.launch {
+            val remoteCfg = adminConfigRepository.fetchConfigFromFirestore(appId)
+            _adminConfig.value = remoteCfg
+            val latest = progressRepository.getLatestResumeProgress(appId, uid)
+            _resumeSummary.value = latest?.takeIf { !it.isCompleted && it.title.isNotBlank() }?.let {
+                "${it.title} • Item ${it.lastItemIndex + 1}/${it.totalItems.coerceAtLeast(1)}"
+            }
+            refreshSmartRevisionQueue()
+            loadPronunciationExercises(appId)
+            progressRepository.syncPendingVoiceData(appId, uid)
+        }
+    }
+
+    fun setPlaybackLanguage(requestedCode: String) {
+        val appId = currentAppId()
+        val safe = VoiceLanguageManager.sanitizeRequestedLanguage(appId, requestedCode)
+        val prevState = _playbackState.value
+        _playbackState.update { it.copy(activeLanguageCode = safe) }
+        ttsManager.setLanguage(safe)
+        if (prevState.status == VoicePlaybackStatus.PLAYING && prevState.currentItem != null) {
+            speakItemAt(prevState.currentIndex, chunkIndex = 0)
+        }
+    }
+
+    fun setSpeechSpeed(speed: Float) {
+        val safeSpeed = VoiceConstants.SUPPORTED_SPEEDS.minByOrNull { kotlin.math.abs(it - speed) } ?: 1.0f
+        _playbackState.update { it.copy(speechSpeed = safeSpeed) }
+        ttsManager.setSpeed(safeSpeed)
+        updateNotificationService()
+    }
+
+    fun toggleAutoAdvance() {
+        _playbackState.update { it.copy(autoAdvance = !it.autoAdvance) }
+    }
+
+    // =========================================================================
+    // AUDIO LESSONS / PDF NOTES / TOPIC MCQs PLAYBACK
+    // =========================================================================
+
+    fun buildLessonQueueForSubject(
+        subject: Subject,
+        unit: UnitModel? = null,
+        topic: TopicModel? = null
+    ): List<VoicePlaylistItem> {
+        val appId = currentAppId()
+        val secondaryLang = VoiceLanguageManager.getSecondaryLanguageForApp(appId).code
+        val isFreeSubject = SampleData.isSubjectCompletelyFree(subject.id, appId)
+        val isOfflineReady = progressRepository.isContentOfflineAvailable(
+            appId = appId,
+            subjectId = subject.id,
+            unitId = unit?.id.orEmpty(),
+            topicId = topic?.id.orEmpty()
+        )
+        val items = mutableListOf<VoicePlaylistItem>()
+
+        // 1. Topic / Unit Study Notes
+        if (topic != null && !topic.notesContent.isNullOrBlank()) {
+            items.add(
+                VoicePlaylistItem(
+                    id = "note_${topic.id}",
+                    contentType = "STUDY_NOTE",
+                    appId = appId,
+                    subjectId = subject.id,
+                    unitId = unit?.id.orEmpty(),
+                    topicId = topic.id,
+                    title = "${topic.name} — Study Notes",
+                    subtitle = "${subject.name} • ${unit?.name ?: "Overview"}",
+                    englishText = topic.notesContent,
+                    isFreeTierEligible = isFreeSubject,
+                    isOfflineAvailable = isOfflineReady
+                )
+            )
+        }
+
+        // 2. Subject/Unit/Topic PDF learning materials summaries (extracted readable metadata & associated study notes)
+        val pdfs = SampleData.pdfDocumentsState.filter { pdf ->
+            pdf.isPublished &&
+                (pdf.appId == appId || pdf.appId == "ALL") &&
+                pdf.subjectId == subject.id &&
+                (unit == null || pdf.unitId.isBlank() || pdf.unitId == unit.id) &&
+                (topic == null || pdf.topicId.isBlank() || pdf.topicId == topic.id)
+        }
+        pdfs.forEach { pdf ->
+            items.add(
+                VoicePlaylistItem(
+                    id = "pdf_${pdf.id}",
+                    contentType = "PDF_TEXT",
+                    appId = appId,
+                    subjectId = subject.id,
+                    unitId = pdf.unitId,
+                    topicId = pdf.topicId,
+                    title = pdf.title.ifBlank { pdf.fileName },
+                    subtitle = "PDF Study Guide • ${pdf.formattedFileSize}",
+                    englishText = buildString {
+                        append("PDF Study Module: ${pdf.title.ifBlank { pdf.fileName }}. ")
+                        append("Subject: ${subject.name}. ")
+                        if (!topic?.description.isNullOrBlank()) append(topic?.description)
+                    },
+                    isFreeTierEligible = isFreeSubject,
+                    isOfflineAvailable = OfflineSyncManager.isSubjectDownloaded(subject.id)
+                )
+            )
+        }
+
+        // 3. Matching MCQs + options + explanations
+        val mcqs = SampleData.questionsState.filter { q ->
+            (q.appId == appId || q.appId == "ALL") &&
+                q.subjectId == subject.id &&
+                (unit == null || q.unitId == unit.id) &&
+                (topic == null || q.topicId == topic.id)
+        }
+        mcqs.forEachIndexed { idx, q ->
+            items.add(
+                questionToPlaylistItem(
+                    question = q,
+                    index = idx,
+                    appId = appId,
+                    secondaryLang = secondaryLang,
+                    subjectName = subject.name,
+                    isFreeSubject = isFreeSubject,
+                    isOfflineReady = isOfflineReady
+                )
+            )
+        }
+
+        return items
+    }
+
+    fun startAudioLesson(
+        subject: Subject,
+        unit: UnitModel? = null,
+        topic: TopicModel? = null
+    ): Boolean {
+        val appId = currentAppId()
+        if (!SampleData.hasAccessToSubject(subject.id, appId)) {
+            recordError(VoiceModuleType.AUDIO_LESSONS.id, "SUBSCRIPTION_BLOCKED", "Pro subscription required for ${subject.name}")
+            _playbackState.update {
+                it.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    errorMessage = "Pro subscription required for ${subject.name}. First subject is completely free."
+                )
+            }
+            return false
+        }
+        val queue = buildLessonQueueForSubject(subject, unit, topic)
+        if (queue.isEmpty()) {
+            _playbackState.update {
+                it.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    errorMessage = "No spoken study content available yet for ${topic?.name ?: subject.name}."
+                )
+            }
+            return false
+        }
+        val contentId = topic?.id ?: unit?.id ?: subject.id
+        scope.launch {
+            val (uid, _) = currentUserIdentity()
+            val saved = progressRepository.getProgressForContent(appId, uid, "LESSON", contentId)
+            val resumeIdx = saved?.takeIf { !it.isCompleted }?.lastItemIndex?.coerceIn(0, queue.lastIndex) ?: 0
+            val resumeChunk = saved?.takeIf { !it.isCompleted }?.lastChunkIndex?.coerceAtLeast(0) ?: 0
+            startQueuePlayback(
+                module = VoiceModuleType.AUDIO_LESSONS,
+                queue = queue,
+                startIndex = resumeIdx,
+                startChunk = resumeChunk,
+                contentId = contentId
+            )
+        }
+        return true
+    }
+
+    // =========================================================================
+    // AUDIO CURRENT AFFAIRS
+    // =========================================================================
+
+    fun startCurrentAffairsPlayback(
+        articles: List<CurrentAffair>,
+        startIndex: Int = 0
+    ): Boolean {
+        val appId = currentAppId()
+        val secondaryLang = VoiceLanguageManager.getSecondaryLanguageForApp(appId).code
+        val eligible = articles.filter {
+            it.status.equals("PUBLISHED", ignoreCase = true) &&
+                (it.appId == appId || appId in it.mappedAppIds || it.isSharedMultiApp)
+        }
+        if (eligible.isEmpty()) {
+            _playbackState.update {
+                it.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    errorMessage = "No published Current Affairs articles available to play."
+                )
+            }
+            return false
+        }
+        val queue = eligible.map { article ->
+            val enText = buildString {
+                append(article.resolveLocalizedTitle("en", enforceApproval = true))
+                append(". ")
+                val sum = article.resolveLocalizedSummary("en", enforceApproval = true)
+                if (sum.isNotBlank()) append("$sum. ")
+                val body = article.resolveLocalizedContent("en", enforceApproval = true)
+                if (body.isNotBlank()) append(body)
+                val pts = article.resolveLocalizedKeyPoints("en", enforceApproval = true)
+                if (pts.isNotEmpty()) append(" Key takeaways: ${pts.joinToString(". ")}.")
+            }
+            val secApproved = article.isTranslationApproved(secondaryLang) &&
+                article.isTranslationVisibleToStudent(appId)
+            val secText = if (secApproved) {
+                buildString {
+                    append(article.resolveLocalizedTitle(secondaryLang, enforceApproval = true))
+                    append(". ")
+                    val sum = article.resolveLocalizedSummary(secondaryLang, enforceApproval = true)
+                    if (sum.isNotBlank()) append("$sum. ")
+                    val body = article.resolveLocalizedContent(secondaryLang, enforceApproval = true)
+                    if (body.isNotBlank()) append(body)
+                }
+            } else ""
+
+            VoicePlaylistItem(
+                id = "ca_${article.id}",
+                contentType = "CURRENT_AFFAIRS",
+                appId = appId,
+                subjectId = "subj-current-affairs",
+                title = article.title,
+                subtitle = "${article.category} • ${article.publishedDate.ifBlank { article.month }}",
+                englishText = enText,
+                secondaryLanguageCode = secondaryLang,
+                secondaryLanguageText = secText,
+                secondaryLanguageApproved = secApproved,
+                isFreeTierEligible = true,
+                isOfflineAvailable = true,
+                sourceArticleId = article.id
+            )
+        }
+        startQueuePlayback(
+            module = VoiceModuleType.AUDIO_CURRENT_AFFAIRS,
+            queue = queue,
+            startIndex = startIndex.coerceIn(0, queue.lastIndex),
+            startChunk = 0,
+            contentId = "ca_digest_${eligible.first().id}"
+        )
+        return true
+    }
+
+    fun startMonthlyDigestPlayback(monthly: MonthlyCurrentAffairsModel): Boolean {
+        val articles = monthly.articles
+        if (articles.isNotEmpty()) {
+            return startCurrentAffairsPlayback(articles, 0)
+        }
+        val appId = currentAppId()
+        val digestText = buildString {
+            append("${monthly.title}. ")
+            if (monthly.quickStudySummary.isNotBlank()) append("${monthly.quickStudySummary}. ")
+            if (monthly.importantFacts.isNotEmpty()) {
+                append("Important facts: ${monthly.importantFacts.joinToString(". ")}. ")
+            }
+            if (monthly.quickStudyNotes.isNotEmpty()) {
+                append("Quick notes: ${monthly.quickStudyNotes.joinToString(". ")}.")
+            }
+        }
+        if (digestText.isBlank()) return false
+        val item = VoicePlaylistItem(
+            id = "monthly_${monthly.id}",
+            contentType = "CURRENT_AFFAIRS",
+            appId = appId,
+            title = monthly.title,
+            subtitle = "Monthly Digest • ${monthly.month} ${monthly.year}",
+            englishText = digestText,
+            isFreeTierEligible = true,
+            isOfflineAvailable = true
+        )
+        startQueuePlayback(
+            module = VoiceModuleType.AUDIO_CURRENT_AFFAIRS,
+            queue = listOf(item),
+            startIndex = 0,
+            startChunk = 0,
+            contentId = monthly.id
+        )
+        return true
+    }
+
+    // =========================================================================
+    // SMART AUDIO REVISION (Bookmarks + Incorrect Questions)
+    // =========================================================================
+
+    fun refreshSmartRevisionQueue() {
+        if (!initialized) return
+        scope.launch {
+            _revisionItems.value = progressRepository.buildSmartRevisionQueue(currentAppId())
+        }
+    }
+
+    fun startSmartRevisionPlayback(startIndex: Int = 0): Boolean {
+        val items = _revisionItems.value
+        val appId = currentAppId()
+        val secondaryLang = VoiceLanguageManager.getSecondaryLanguageForApp(appId).code
+        if (items.isEmpty()) {
+            _playbackState.update {
+                it.copy(
+                    status = VoicePlaybackStatus.ERROR,
+                    errorMessage = "No bookmarked or missed questions yet. Practice or bookmark questions to build your revision playlist."
+                )
+            }
+            return false
+        }
+        val queue = items.mapIndexed { idx, rev ->
+            questionToPlaylistItem(
+                question = rev.question,
+                index = idx,
+                appId = appId,
+                secondaryLang = secondaryLang,
+                subjectName = "${rev.sourceReason} • Revision",
+                isFreeSubject = true,
+                isOfflineReady = true
+            )
+        }
+        startQueuePlayback(
+            module = VoiceModuleType.SMART_AUDIO_REVISION,
+            queue = queue,
+            startIndex = startIndex.coerceIn(0, queue.lastIndex),
+            startChunk = 0,
+            contentId = "smart_revision"
+        )
+        return true
+    }
+
+    // =========================================================================
+    // VOICE MCQ PRACTICE (Speak Answer + Confirmation + Explanation)
+    // =========================================================================
+
+    fun loadVoiceMcqPractice(questions: List<Question>, startIndex: Int = 0) {
+        val appId = currentAppId()
+        val accessible = questions.filter { SampleData.hasAccessToSubject(it.subjectId, appId) }
+        _voiceMcqState.value = VoiceMcqUiState(
+            questions = accessible,
+            currentIndex = startIndex.coerceIn(0, (accessible.size - 1).coerceAtLeast(0))
+        )
+        accessible.getOrNull(startIndex)?.let { q ->
+            updateTutorContext(
+                subjectId = q.subjectId,
+                subjectName = q.subjectId,
+                unitName = q.unitId,
+                topicName = q.subtopic.ifBlank { q.topicId },
+                questionId = q.id,
+                questionContext = buildQuestionSpeechText(q, _playbackState.value.activeLanguageCode, includeAnswer = false)
+            )
+        }
+    }
+
+    fun readCurrentMcqQuestionAloud() {
+        val q = _voiceMcqState.value.currentQuestion ?: return
+        val lang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(q, currentAppId(), _playbackState.value.activeLanguageCode)
+        val speech = buildQuestionSpeechText(q, lang, includeAnswer = false)
+        speakSingleEphemeral(
+            module = VoiceModuleType.VOICE_MCQ_PRACTICE,
+            title = "Voice MCQ ${_voiceMcqState.value.currentIndex + 1}/${_voiceMcqState.value.questions.size}",
+            subtitle = q.subtopic.ifBlank { q.subjectId },
+            text = speech,
+            languageCode = lang
+        )
+    }
+
+    fun readCurrentMcqOptionsOnly() {
+        val q = _voiceMcqState.value.currentQuestion ?: return
+        val lang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(q, currentAppId(), _playbackState.value.activeLanguageCode)
+        val loc = if (lang != "en") q.getLocalizedContent(lang) else null
+        val opts = loc?.options?.takeIf { it.isNotEmpty() } ?: q.options
+        val text = listOf("A", "B", "C", "D")
+            .mapNotNull { k -> opts[k]?.let { "Option $k: $it." } }
+            .joinToString(" ")
+        speakSingleEphemeral(
+            module = VoiceModuleType.VOICE_MCQ_PRACTICE,
+            title = "MCQ Options",
+            subtitle = "Speak A, B, C, or D",
+            text = text,
+            languageCode = lang
+        )
+    }
+
+    fun listenForMcqVoiceAnswer() {
+        val mcq = _voiceMcqState.value.currentQuestion ?: return
+        pausePlayback() // Strict separation: never speak over mic capture
+        val appId = currentAppId()
+        val lang = _playbackState.value.activeLanguageCode
+        speechRecognizer.startListening(
+            languageCode = lang,
+            preferOffline = !isOnline(),
+            onFinalTranscript = { transcript, _ ->
+                processMcqSpokenTranscript(transcript, mcq)
+            },
+            onError = { code, message ->
+                recordError(VoiceModuleType.VOICE_MCQ_PRACTICE.id, code, message)
+                _voiceMcqState.update { it.copy(ambiguityPrompt = message) }
+            }
+        )
+    }
+
+    fun processMcqSpokenTranscript(transcript: String, question: Question? = _voiceMcqState.value.currentQuestion) {
+        val q = question ?: return
+        // First check if user spoke a navigation/control command (next, repeat, explain, pause...)
+        val cmd = VoiceCommandProcessor.parseCommand(transcript)
+        if (cmd.type != VoiceCommandType.UNKNOWN &&
+            cmd.type !in setOf(
+                VoiceCommandType.SELECT_OPTION_A,
+                VoiceCommandType.SELECT_OPTION_B,
+                VoiceCommandType.SELECT_OPTION_C,
+                VoiceCommandType.SELECT_OPTION_D
+            )
+        ) {
+            executeVoiceCommand(cmd)
+            return
+        }
+
+        // Prevent duplicate submissions
+        if (_voiceMcqState.value.submittedAnswers.containsKey(q.id)) {
+            _voiceMcqState.update {
+                it.copy(lastCommandFeedback = "Answer already confirmed for this question. Say 'Next' to continue.")
+            }
+            return
+        }
+
+        val parse = VoiceCommandProcessor.parseMcqAnswer(transcript, q.options)
+        if (parse.isAmbiguous || parse.matchedOptionLetter == null) {
+            val hint = if (parse.candidateLetters.isNotEmpty()) {
+                "Ambiguous between options ${parse.candidateLetters.joinToString(" & ")}. Please say 'Option A/B/C/D' clearly."
+            } else {
+                "Heard \"$transcript\" — didn't match an option clearly. Say 'Option A', 'B', 'C', or 'D'."
+            }
+            _voiceMcqState.update {
+                it.copy(
+                    pendingSpokenOption = null,
+                    pendingRecognizedTranscript = transcript,
+                    ambiguityPrompt = hint
+                )
+            }
+        } else {
+            _voiceMcqState.update {
+                it.copy(
+                    pendingSpokenOption = parse.matchedOptionLetter,
+                    pendingRecognizedTranscript = transcript,
+                    ambiguityPrompt = null,
+                    lastCommandFeedback = "Recognized Option ${parse.matchedOptionLetter}. Tap Confirm or say 'Confirm'."
+                )
+            }
+        }
+    }
+
+    fun selectMcqOptionManually(optionLetter: String) {
+        val q = _voiceMcqState.value.currentQuestion ?: return
+        if (_voiceMcqState.value.submittedAnswers.containsKey(q.id)) return
+        _voiceMcqState.update {
+            it.copy(
+                pendingSpokenOption = optionLetter.uppercase(),
+                pendingRecognizedTranscript = "Selected Option ${optionLetter.uppercase()}",
+                ambiguityPrompt = null
+            )
+        }
+    }
+
+    fun confirmPendingMcqAnswer() {
+        val state = _voiceMcqState.value
+        val q = state.currentQuestion ?: return
+        val chosen = state.pendingSpokenOption ?: return
+        // Duplicate submission prevention
+        if (state.submittedAnswers.containsKey(q.id)) return
+
+        val updatedMap = state.submittedAnswers + (q.id to chosen)
+        val isCorrect = chosen.equals(q.correctOption, ignoreCase = true)
+        if (isCorrect) sessionCorrectVoiceAnswers += 1
+
+        _voiceMcqState.update {
+            it.copy(
+                submittedAnswers = updatedMap,
+                pendingSpokenOption = null,
+                ambiguityPrompt = null,
+                showExplanation = true,
+                lastCommandFeedback = if (isCorrect) "Correct! Option $chosen." else "Incorrect. Correct answer is Option ${q.correctOption}."
+            )
+        }
+
+        // Read result + explanation aloud
+        val lang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(q, currentAppId(), _playbackState.value.activeLanguageCode)
+        val loc = if (lang != "en") q.getLocalizedContent(lang) else null
+        val correctText = (loc?.options?.get(q.correctOption) ?: q.options[q.correctOption]).orEmpty()
+        val exp = (loc?.explanation?.takeIf { it.isNotBlank() } ?: q.explanation.orEmpty())
+        val feedbackSpeech = buildString {
+            if (isCorrect) {
+                append("Correct! Option $chosen, $correctText. ")
+            } else {
+                append("Incorrect. You selected Option $chosen. The correct answer is Option ${q.correctOption}, $correctText. ")
+            }
+            if (exp.isNotBlank()) append("Explanation: $exp")
+        }
+        speakSingleEphemeral(
+            module = VoiceModuleType.VOICE_MCQ_PRACTICE,
+            title = if (isCorrect) "Correct Answer" else "Answer Review",
+            subtitle = "Correct Option ${q.correctOption}",
+            text = feedbackSpeech,
+            languageCode = lang
+        )
+        persistSessionAsync()
+    }
+
+    fun cancelPendingMcqSelection() {
+        _voiceMcqState.update {
+            it.copy(pendingSpokenOption = null, pendingRecognizedTranscript = "", ambiguityPrompt = null)
+        }
+    }
+
+    fun nextMcqQuestion() {
+        val state = _voiceMcqState.value
+        if (state.currentIndex + 1 < state.questions.size) {
+            val nextIdx = state.currentIndex + 1
+            _voiceMcqState.update {
+                it.copy(
+                    currentIndex = nextIdx,
+                    pendingSpokenOption = null,
+                    pendingRecognizedTranscript = "",
+                    ambiguityPrompt = null,
+                    showExplanation = false
+                )
+            }
+            readCurrentMcqQuestionAloud()
+        }
+    }
+
+    fun previousMcqQuestion() {
+        val state = _voiceMcqState.value
+        if (state.currentIndex > 0) {
+            _voiceMcqState.update {
+                it.copy(
+                    currentIndex = state.currentIndex - 1,
+                    pendingSpokenOption = null,
+                    pendingRecognizedTranscript = "",
+                    ambiguityPrompt = null,
+                    showExplanation = false
+                )
+            }
+            readCurrentMcqQuestionAloud()
+        }
+    }
+
+    // =========================================================================
+    // AI VOICE TUTOR (Mic Q&A + Text Fallback + Interrupt & Follow-up)
+    // =========================================================================
+
+    fun updateTutorContext(
+        subjectId: String = "",
+        subjectName: String = "",
+        unitName: String = "",
+        topicName: String = "",
+        questionId: String = "",
+        questionContext: String = ""
+    ) {
+        tutorSubjectId = subjectId
+        tutorSubjectName = subjectName
+        tutorUnitName = unitName
+        tutorTopicName = topicName
+        tutorQuestionId = questionId
+        tutorQuestionContext = questionContext
+        val labelParts = listOf(subjectName, unitName, topicName).filter { it.isNotBlank() }
+        _tutorContextLabel.value = labelParts.joinToString(" • ").ifBlank { "General Exam Preparation" }
+    }
+
+    fun listenAndAskAiTutor() {
+        // Interrupt current TTS response when student taps mic to ask follow-up
+        stopPlayback()
+        val lang = _playbackState.value.activeLanguageCode
+        speechRecognizer.startListening(
+            languageCode = lang,
+            preferOffline = !isOnline(),
+            onFinalTranscript = { transcript, _ ->
+                sendAiTutorPrompt(transcript, speakReply = true)
+            },
+            onError = { code, message ->
+                recordError(VoiceModuleType.AI_VOICE_TUTOR.id, code, message)
+            }
+        )
+    }
+
+    fun sendAiTutorPrompt(promptText: String, speakReply: Boolean = true) {
+        val cleanPrompt = promptText.trim()
+        if (cleanPrompt.isBlank()) return
+        if (!adminConfig.value.aiTutorEnabled) {
+            _tutorMessages.update {
+                it + VoiceTutorMessage(
+                    role = "assistant",
+                    text = "AI Voice Tutor is currently disabled by your Academy Administrator.",
+                    isError = true
+                )
+            }
+            return
+        }
+        val appId = currentAppId()
+        val lang = VoiceLanguageManager.sanitizeRequestedLanguage(appId, _playbackState.value.activeLanguageCode)
+
+        val userMsg = VoiceTutorMessage(
+            role = "user",
+            text = cleanPrompt,
+            languageCode = lang,
+            contextLabel = _tutorContextLabel.value
+        )
+        _tutorMessages.update { it + userMsg }
+
+        if (!isOnline()) {
+            val offlineMsg = VoiceTutorMessage(
+                role = "assistant",
+                text = "You are offline. AI Voice Tutor requires an internet connection, while Audio Lessons and Smart Revision work offline.",
+                languageCode = lang,
+                isError = true
+            )
+            _tutorMessages.update { it + offlineMsg }
+            if (speakReply) {
+                speakSingleEphemeral(VoiceModuleType.AI_VOICE_TUTOR, "AI Tutor Offline", "Reconnect for AI answers", offlineMsg.text, "en")
+            }
+            return
+        }
+
+        _isTutorLoading.value = true
+        sessionAiQueries += 1
+        scope.launch {
+            val req = VoiceTutorRequest(
+                appId = appId,
+                prompt = cleanPrompt,
+                languageCode = lang,
+                subjectId = tutorSubjectId,
+                subjectName = tutorSubjectName,
+                unitName = tutorUnitName,
+                topicName = tutorTopicName,
+                questionId = tutorQuestionId,
+                questionContext = tutorQuestionContext,
+                conversationHistory = _tutorMessages.value
+            )
+            val result = tutorRepository.askVoiceTutor(req)
+            _isTutorLoading.value = false
+            result.onSuccess { resp ->
+                val assistantMsg = VoiceTutorMessage(
+                    role = "assistant",
+                    text = resp.replyText,
+                    languageCode = resp.languageCode,
+                    contextLabel = _tutorContextLabel.value
+                )
+                _tutorMessages.update { it + assistantMsg }
+                if (speakReply) {
+                    speakSingleEphemeral(
+                        module = VoiceModuleType.AI_VOICE_TUTOR,
+                        title = "AI Voice Tutor",
+                        subtitle = _tutorContextLabel.value,
+                        text = resp.replyText,
+                        languageCode = resp.languageCode,
+                        cachedAudioUrl = resp.cachedAudioUrl
+                    )
+                }
+                persistSessionAsync()
+            }.onFailure { err ->
+                val msg = err.message ?: "Unable to reach AI Voice Tutor right now."
+                recordError(VoiceModuleType.AI_VOICE_TUTOR.id, "AI_TUTOR_NETWORK", msg)
+                _tutorMessages.update {
+                    it + VoiceTutorMessage(
+                        role = "assistant",
+                        text = msg,
+                        languageCode = lang,
+                        isError = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearTutorConversation() {
+        _tutorMessages.value = emptyList()
+    }
+
+    // =========================================================================
+    // GLOBAL VOICE COMMAND EXECUTION
+    // =========================================================================
+
+    fun executeVoiceCommand(intent: VoiceCommandIntent) {
+        when (intent.type) {
+            VoiceCommandType.NEXT_QUESTION -> {
+                if (_playbackState.value.activeModule == VoiceModuleType.VOICE_MCQ_PRACTICE) {
+                    nextMcqQuestion()
+                } else {
+                    nextItem()
+                }
+            }
+            VoiceCommandType.PREVIOUS_QUESTION -> {
+                if (_playbackState.value.activeModule == VoiceModuleType.VOICE_MCQ_PRACTICE) {
+                    previousMcqQuestion()
+                } else {
+                    previousItem()
+                }
+            }
+            VoiceCommandType.REPEAT_QUESTION -> {
+                if (_playbackState.value.activeModule == VoiceModuleType.VOICE_MCQ_PRACTICE) {
+                    readCurrentMcqQuestionAloud()
+                } else {
+                    ttsManager.repeatCurrentChunk()
+                }
+            }
+            VoiceCommandType.READ_OPTIONS -> readCurrentMcqOptionsOnly()
+            VoiceCommandType.SELECT_OPTION_A -> selectMcqOptionManually("A")
+            VoiceCommandType.SELECT_OPTION_B -> selectMcqOptionManually("B")
+            VoiceCommandType.SELECT_OPTION_C -> selectMcqOptionManually("C")
+            VoiceCommandType.SELECT_OPTION_D -> selectMcqOptionManually("D")
+            VoiceCommandType.CONFIRM_ANSWER -> confirmPendingMcqAnswer()
+            VoiceCommandType.CANCEL_SELECTION -> cancelPendingMcqSelection()
+            VoiceCommandType.EXPLAIN_ANSWER, VoiceCommandType.REPEAT_EXPLANATION -> {
+                val q = _voiceMcqState.value.currentQuestion
+                if (q != null && !q.explanation.isNullOrBlank()) {
+                    val lang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(q, currentAppId(), _playbackState.value.activeLanguageCode)
+                    val exp = q.getLocalizedContent(lang)?.explanation?.takeIf { it.isNotBlank() } ?: q.explanation.orEmpty()
+                    speakSingleEphemeral(VoiceModuleType.VOICE_MCQ_PRACTICE, "Explanation", q.subtopic, exp, lang)
+                }
+            }
+            VoiceCommandType.PAUSE_AUDIO -> pausePlayback()
+            VoiceCommandType.RESUME_AUDIO -> resumePlayback()
+            VoiceCommandType.STOP_AUDIO -> stopPlayback()
+            VoiceCommandType.SWITCH_LANGUAGE_PRIMARY -> setPlaybackLanguage("en")
+            VoiceCommandType.SWITCH_LANGUAGE_SECONDARY -> {
+                setPlaybackLanguage(VoiceLanguageManager.getSecondaryLanguageForApp(currentAppId()).code)
+            }
+            VoiceCommandType.INCREASE_SPEED -> {
+                val speeds = VoiceConstants.SUPPORTED_SPEEDS
+                val idx = speeds.indexOfFirst { it >= _playbackState.value.speechSpeed }
+                val next = speeds.getOrElse((idx + 1).coerceAtMost(speeds.lastIndex)) { 1.25f }
+                setSpeechSpeed(next)
+            }
+            VoiceCommandType.DECREASE_SPEED -> {
+                val speeds = VoiceConstants.SUPPORTED_SPEEDS
+                val idx = speeds.indexOfFirst { it >= _playbackState.value.speechSpeed }
+                val prev = speeds.getOrElse((idx - 1).coerceAtLeast(0)) { 1.0f }
+                setSpeechSpeed(prev)
+            }
+            VoiceCommandType.START_SMART_REVISION -> startSmartRevisionPlayback()
+            VoiceCommandType.EXIT_VOICE_MODE -> stopPlayback()
+            else -> Unit
+        }
+    }
+
+    // =========================================================================
+    // PRONUNCIATION PRACTICE & PERSONAL VOICE NOTES
+    // =========================================================================
+
+    fun loadPronunciationExercises(appId: String = currentAppId()) {
+        val binding = TenantAuthManager.resolveBindingForAppId(appId)
+        val baseTerms = listOf(
+            PronunciationExercise("p1", "Constitutionalism", "kon-sti-tyoo-shuh-nuh-liz-um", "Governance limited by constitutional law and fundamental rights.", "Indian Polity"),
+            PronunciationExercise("p2", "Fiscal Consolidation", "fis-kul kun-sol-i-dey-shun", "Policies aimed at reducing government fiscal deficits and debt accumulation.", "Indian Economy"),
+            PronunciationExercise("p3", "Bicameral Legislature", "bye-kam-er-ul lej-is-ley-chur", "Parliament or state legislature divided into two separate houses.", "Indian Polity"),
+            PronunciationExercise("p4", "Sustainable Development", "suh-stey-nuh-bul di-vel-up-munt", "Meeting present needs without compromising future generations.", "Geography & Env"),
+            PronunciationExercise("p5", "Microfinancing", "my-kroh-fy-nan-sing", "Small-scale financial services provided to low-income individuals.", "${binding.appName} Economy"),
+            PronunciationExercise("p6", "Administrative Tribunal", "ad-min-i-strey-tiv try-byoo-nul", "Quasi-judicial body resolving service and administrative disputes.", "Governance")
+        )
+        _pronunciationExercises.value = baseTerms
+    }
+
+    fun speakCurrentPronunciationTerm() {
+        val ex = _pronunciationExercises.value.getOrNull(_pronunciationIndex.value) ?: return
+        speakSingleEphemeral(
+            module = VoiceModuleType.PRONUNCIATION_PRACTICE,
+            title = ex.term,
+            subtitle = ex.phoneticHint,
+            text = "${ex.term}. ${ex.definition}",
+            languageCode = "en"
+        )
+    }
+
+    fun listenForPronunciationAttempt() {
+        val ex = _pronunciationExercises.value.getOrNull(_pronunciationIndex.value) ?: return
+        pausePlayback()
+        speechRecognizer.startListening(
+            languageCode = "en",
+            preferOffline = !isOnline(),
+            onFinalTranscript = { spoken, _ ->
+                _lastPronunciationResult.value = VoiceCommandProcessor.evaluatePronunciation(ex.term, spoken)
+            },
+            onError = { code, message ->
+                recordError(VoiceModuleType.PRONUNCIATION_PRACTICE.id, code, message)
+            }
+        )
+    }
+
+    fun nextPronunciationExercise() {
+        val list = _pronunciationExercises.value
+        if (list.isEmpty()) return
+        _pronunciationIndex.value = (_pronunciationIndex.value + 1) % list.size
+        _lastPronunciationResult.value = null
+    }
+
+    fun startRecordingPersonalNote(): Boolean {
+        val appId = currentAppId()
+        val (uid, _) = currentUserIdentity()
+        val dir = progressRepository.getVoiceNotesDirectory(appId, uid)
+        val outFile = File(dir, "note_${System.currentTimeMillis()}.m4a")
+        return noteRecorder.startRecording(outFile).isSuccess
+    }
+
+    fun stopAndSavePersonalNote(
+        title: String,
+        subjectId: String = "",
+        topicId: String = "",
+        questionId: String = "",
+        transcript: String = ""
+    ) {
+        val (file, durationMs) = noteRecorder.stopRecording()
+        if (file == null) return
+        val appId = currentAppId()
+        val (uid, tenantId) = currentUserIdentity()
+        val note = VoicePersonalNote(
+            id = UUID.randomUUID().toString(),
+            appId = appId,
+            userId = uid,
+            tenantId = tenantId,
+            subjectId = subjectId,
+            topicId = topicId,
+            questionId = questionId,
+            title = title.trim().ifBlank { "Study Voice Note" },
+            transcript = transcript,
+            localAudioFilePath = file.absolutePath,
+            durationMs = durationMs,
+            languageCode = _playbackState.value.activeLanguageCode
+        )
+        scope.launch {
+            progressRepository.savePersonalVoiceNote(note)
+        }
+    }
+
+    fun playPersonalNote(note: VoicePersonalNote) {
+        pausePlayback()
+        noteRecorder.playNote(note.id, note.localAudioFilePath)
+    }
+
+    fun stopPlayingPersonalNote() {
+        noteRecorder.stopPlayback()
+    }
+
+    fun deletePersonalNote(note: VoicePersonalNote) {
+        if (_playingNoteId.value == note.id) {
+            noteRecorder.stopPlayback()
+        }
+        scope.launch {
+            progressRepository.deletePersonalVoiceNote(note)
+        }
+    }
+
+    // =========================================================================
+    // CORE PLAYBACK QUEUE CONTROLS & SERVICE LIFECYCLE
+    // =========================================================================
+
+    private fun startQueuePlayback(
+        module: VoiceModuleType,
+        queue: List<VoicePlaylistItem>,
+        startIndex: Int,
+        startChunk: Int,
+        contentId: String
+    ) {
+        _playbackState.update {
+            it.copy(
+                activeModule = module,
+                queue = queue,
+                currentIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
+                currentChunkIndex = startChunk,
+                status = VoicePlaybackStatus.PREPARING,
+                isBackgroundServiceActive = true,
+                isOfflineMode = !isOnline(),
+                errorMessage = null
+            )
+        }
+        speakItemAt(startIndex, startChunk, contentId)
+        startProgressTicker(contentId)
+    }
+
+    private fun speakSingleEphemeral(
+        module: VoiceModuleType,
+        title: String,
+        subtitle: String,
+        text: String,
+        languageCode: String,
+        cachedAudioUrl: String? = null
+    ) {
+        val appId = currentAppId()
+        val item = VoicePlaylistItem(
+            id = "ephemeral_${UUID.randomUUID()}",
+            contentType = module.id,
+            appId = appId,
+            title = title,
+            subtitle = subtitle,
+            englishText = text,
+            secondaryLanguageCode = languageCode,
+            secondaryLanguageText = if (languageCode != "en") text else "",
+            secondaryLanguageApproved = languageCode != "en",
+            cachedAudioUrl = cachedAudioUrl
+        )
+        _playbackState.update {
+            it.copy(
+                activeModule = module,
+                queue = listOf(item),
+                currentIndex = 0,
+                currentChunkIndex = 0,
+                activeTitle = title,
+                activeSubtitle = subtitle,
+                activeLanguageCode = languageCode,
+                status = VoicePlaybackStatus.PREPARING,
+                isBackgroundServiceActive = true,
+                errorMessage = null
+            )
+        }
+        ttsManager.speakText(
+            text = text,
+            languageCode = languageCode,
+            startChunkIndex = 0,
+            cachedAudioUrl = cachedAudioUrl
+        )
+        updateNotificationService()
+    }
+
+    fun speakItemAt(index: Int, chunkIndex: Int = 0, contentIdOverride: String? = null) {
+        val state = _playbackState.value
+        val item = state.queue.getOrNull(index) ?: return
+        val requestedLang = state.activeLanguageCode
+        val canSpeakSecondary = requestedLang != "en" &&
+            requestedLang == item.secondaryLanguageCode &&
+            item.secondaryLanguageApproved &&
+            item.secondaryLanguageText.isNotBlank()
+        val effectiveLang = if (canSpeakSecondary) requestedLang else "en"
+        val spokenText = if (canSpeakSecondary) item.secondaryLanguageText else item.englishText
+
+        _playbackState.update {
+            it.copy(
+                currentIndex = index,
+                currentChunkIndex = chunkIndex,
+                activeTitle = item.title,
+                activeSubtitle = item.subtitle,
+                status = VoicePlaybackStatus.PLAYING,
+                errorMessage = null
+            )
+        }
+        ttsManager.speakText(
+            text = spokenText,
+            languageCode = effectiveLang,
+            startChunkIndex = chunkIndex,
+            cachedAudioUrl = item.cachedAudioUrl
+        )
+        updateNotificationService()
+        persistCurrentProgress(contentIdOverride ?: item.id, isCompleted = false)
+    }
+
+    private fun handleCurrentItemCompleted() {
+        val state = _playbackState.value
+        val current = state.currentItem
+        if (current != null) {
+            persistCurrentProgress(current.id, isCompleted = state.currentIndex >= state.queue.lastIndex)
+        }
+        val nextIndex = state.currentIndex + 1
+        if (state.autoAdvance && nextIndex < state.queue.size) {
+            speakItemAt(nextIndex, chunkIndex = 0)
+        } else {
+            _playbackState.update {
+                it.copy(status = VoicePlaybackStatus.COMPLETED)
+            }
+            updateNotificationService()
+        }
+    }
+
+    fun pausePlayback() {
+        ttsManager.pause()
+        _playbackState.update {
+            if (it.status == VoicePlaybackStatus.PLAYING || it.status == VoicePlaybackStatus.PREPARING) {
+                it.copy(status = VoicePlaybackStatus.PAUSED)
+            } else it
+        }
+        updateNotificationService()
+        _playbackState.value.currentItem?.let { persistCurrentProgress(it.id, isCompleted = false) }
+    }
+
+    fun resumePlayback() {
+        val state = _playbackState.value
+        if (state.status == VoicePlaybackStatus.PAUSED) {
+            _playbackState.update { it.copy(status = VoicePlaybackStatus.PLAYING) }
+            ttsManager.resume()
+            updateNotificationService()
+        } else if (state.queue.isNotEmpty()) {
+            speakItemAt(state.currentIndex, state.currentChunkIndex)
+        }
+    }
+
+    fun nextItem() {
+        val state = _playbackState.value
+        if (state.currentIndex + 1 < state.queue.size) {
+            speakItemAt(state.currentIndex + 1, 0)
+        }
+    }
+
+    fun previousItem() {
+        val state = _playbackState.value
+        val prevIdx = (state.currentIndex - 1).coerceAtLeast(0)
+        speakItemAt(prevIdx, 0)
+    }
+
+    fun repeatCurrentItem() {
+        val state = _playbackState.value
+        if (state.queue.isNotEmpty()) {
+            speakItemAt(state.currentIndex, 0)
+        }
+    }
+
+    fun stopPlayback() {
+        progressTickJob?.cancel()
+        if (initialized) {
+            ttsManager.stop()
+            speechRecognizer.resetToIdle()
+            noteRecorder.stopPlayback()
+            VoiceMediaPlaybackService.stopPlaybackService(appContext)
+        }
+        _playbackState.update {
+            it.copy(
+                status = VoicePlaybackStatus.IDLE,
+                isBackgroundServiceActive = false,
+                activeSpokenPreview = ""
+            )
+        }
+    }
+
+    /**
+     * Stops all background media playback, recognition, and clears transient session state on logout.
+     */
+    fun onUserLoggedOut() {
+        stopPlayback()
+        _tutorMessages.value = emptyList()
+        _voiceMcqState.value = VoiceMcqUiState()
+        _revisionItems.value = emptyList()
+        _personalNotes.value = emptyList()
+        _resumeSummary.value = null
+        activeSessionId = UUID.randomUUID().toString()
+        sessionStartMs = System.currentTimeMillis()
+        sessionCorrectVoiceAnswers = 0
+        sessionAiQueries = 0
+    }
+
+    fun triggerGlobalVoiceCommandListening() {
+        pausePlayback()
+        val lang = _playbackState.value.activeLanguageCode
+        speechRecognizer.startListening(
+            languageCode = lang,
+            preferOffline = !isOnline(),
+            onFinalTranscript = { transcript, _ ->
+                val intent = VoiceCommandProcessor.parseCommand(transcript)
+                executeVoiceCommand(intent)
+            },
+            onError = { code, message ->
+                recordError("global_voice_command", code, message)
+            }
+        )
+    }
+
+    private fun updateNotificationService() {
+        if (!initialized) return
+        val state = _playbackState.value
+        if (state.status == VoicePlaybackStatus.IDLE || state.queue.isEmpty()) {
+            VoiceMediaPlaybackService.stopPlaybackService(appContext)
+            return
+        }
+        VoiceMediaPlaybackService.startOrUpdate(
+            context = appContext,
+            title = state.activeTitle.ifBlank { state.activeModule.title },
+            subtitle = state.activeSubtitle.ifBlank { "Speed ${VoiceConstants.formatSpeedLabel(state.speechSpeed)}" },
+            isPlaying = state.status == VoicePlaybackStatus.PLAYING,
+            speed = state.speechSpeed
+        )
+    }
+
+    private fun startProgressTicker(contentId: String) {
+        progressTickJob?.cancel()
+        progressTickJob = scope.launch {
+            while (true) {
+                delay(15_000L)
+                val st = _playbackState.value
+                if (st.status == VoicePlaybackStatus.PLAYING) {
+                    persistCurrentProgress(contentId, isCompleted = false, secondsDelta = 15)
+                }
+            }
+        }
+    }
+
+    private fun persistCurrentProgress(contentId: String, isCompleted: Boolean, secondsDelta: Int = 0) {
+        if (!initialized) return
+        val st = _playbackState.value
+        val item = st.currentItem ?: return
+        val appId = currentAppId()
+        val (uid, tenantId) = currentUserIdentity()
+        scope.launch {
+            progressRepository.savePlaybackProgress(
+                appId = appId,
+                userId = uid,
+                tenantId = tenantId,
+                contentType = item.contentType,
+                contentId = contentId,
+                subjectId = item.subjectId,
+                unitId = item.unitId,
+                topicId = item.topicId,
+                title = item.title,
+                itemIndex = st.currentIndex,
+                chunkIndex = ttsManager.currentChunkIndex(),
+                totalItems = st.queue.size,
+                speechSpeed = st.speechSpeed,
+                languageCode = st.activeLanguageCode,
+                listeningSecondsDelta = secondsDelta,
+                isCompleted = isCompleted
+            )
+        }
+    }
+
+    private fun persistSessionAsync() {
+        if (!initialized) return
+        val appId = currentAppId()
+        val (uid, tenantId) = currentUserIdentity()
+        val elapsedSec = ((System.currentTimeMillis() - sessionStartMs) / 1000L).toInt().coerceAtLeast(1)
+        val st = _playbackState.value
+        scope.launch {
+            progressRepository.recordSessionStats(
+                sessionId = activeSessionId,
+                appId = appId,
+                userId = uid,
+                tenantId = tenantId,
+                moduleId = st.activeModule.id,
+                languageCode = st.activeLanguageCode,
+                itemsCompleted = st.currentIndex + 1,
+                correctVoiceAnswers = sessionCorrectVoiceAnswers,
+                aiQueriesAsked = sessionAiQueries,
+                durationSeconds = elapsedSec
+            )
+        }
+    }
+
+    private fun recordError(module: String, errorType: String, errorMessage: String) {
+        if (!initialized) return
+        val appId = currentAppId()
+        val (uid, _) = currentUserIdentity()
+        scope.launch {
+            progressRepository.logVoiceError(
+                VoiceErrorLogEntry(
+                    appId = appId,
+                    userId = uid,
+                    module = module,
+                    errorType = errorType,
+                    errorMessage = errorMessage,
+                    languageCode = _playbackState.value.activeLanguageCode,
+                    isOffline = !isOnline()
+                )
+            )
+        }
+    }
+
+    suspend fun saveAdminVoiceConfig(config: VoiceAppAdminConfig): Result<VoiceAppAdminConfig> {
+        val res = adminConfigRepository.saveAdminConfig(config)
+        res.onSuccess { saved ->
+            if (saved.appId == currentAppId()) {
+                _adminConfig.value = saved
+            }
+        }
+        return res
+    }
+
+    fun getAdminVoiceConfigForApp(appId: String): VoiceAppAdminConfig {
+        return if (initialized) adminConfigRepository.getConfigForApp(appId)
+        else VoiceAppAdminConfig(appId = appId)
+    }
+
+    suspend fun getLocalUsageMetrics(appId: String): VoiceUsageMetrics {
+        if (!initialized) return VoiceUsageMetrics(appId = appId)
+        val (uid, _) = currentUserIdentity()
+        return progressRepository.getLocalUsageMetrics(appId, uid)
+    }
+
+    private fun questionToPlaylistItem(
+        question: Question,
+        index: Int,
+        appId: String,
+        secondaryLang: String,
+        subjectName: String,
+        isFreeSubject: Boolean,
+        isOfflineReady: Boolean
+    ): VoicePlaylistItem {
+        val enSpeech = buildQuestionSpeechText(question, "en", includeAnswer = true)
+        val secLoc = question.getLocalizedContent(secondaryLang)
+        val secApproved = secLoc != null &&
+            secLoc.question.isNotBlank() &&
+            secLoc.resolvedStatus() == TranslationWorkflowStatus.APPROVED
+        val secSpeech = if (secApproved) {
+            buildQuestionSpeechText(question, secondaryLang, includeAnswer = true)
+        } else ""
+
+        return VoicePlaylistItem(
+            id = "mcq_${question.id}",
+            contentType = "MCQ",
+            appId = appId,
+            subjectId = question.subjectId,
+            unitId = question.unitId,
+            topicId = question.topicId,
+            title = "Question ${index + 1} • ${question.subtopic.ifBlank { subjectName }}",
+            subtitle = "$subjectName • ${question.difficulty}",
+            englishText = enSpeech,
+            secondaryLanguageCode = secondaryLang,
+            secondaryLanguageText = secSpeech,
+            secondaryLanguageApproved = secApproved,
+            explanationEnglish = question.explanation.orEmpty(),
+            explanationSecondary = secLoc?.explanation.orEmpty(),
+            isFreeTierEligible = isFreeSubject,
+            isOfflineAvailable = isOfflineReady,
+            sourceQuestionId = question.id
+        )
+    }
+
+    fun buildQuestionSpeechText(
+        question: Question,
+        languageCode: String,
+        includeAnswer: Boolean
+    ): String {
+        val loc = if (languageCode != "en") question.getLocalizedContent(languageCode) else null
+        val qText = loc?.question?.takeIf { it.isNotBlank() } ?: question.questionText
+        val opts = loc?.options?.takeIf { it.isNotEmpty() } ?: question.options
+        val exp = loc?.explanation?.takeIf { it.isNotBlank() } ?: question.explanation.orEmpty()
+
+        return buildString {
+            append(qText.trim())
+            if (!qText.trim().endsWith("?") && !qText.trim().endsWith(".")) append(".")
+            listOf("A", "B", "C", "D").forEach { key ->
+                val valText = opts[key]?.trim()
+                if (!valText.isNullOrBlank()) {
+                    append(" Option $key: $valText.")
+                }
+            }
+            if (includeAnswer) {
+                val ansText = opts[question.correctOption]?.trim().orEmpty()
+                append(" Correct answer: Option ${question.correctOption}")
+                if (ansText.isNotBlank()) append(", $ansText.") else append(".")
+                if (exp.isNotBlank()) {
+                    append(" Explanation: $exp")
+                }
+            }
+        }
+    }
+}
