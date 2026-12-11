@@ -14,7 +14,7 @@ class MediumStandardizerTest {
         assertEquals("Tamil", MediumStandardizer.standardizeLanguageName("Tamil Medium"))
         assertEquals("Malayalam", MediumStandardizer.standardizeLanguageName("Malayalam Medium"))
         assertEquals("Marathi", MediumStandardizer.standardizeLanguageName("Marathi Medium"))
-        assertEquals("Urdu", MediumStandardizer.standardizeLanguageName("Urdu Medium"))
+        assertEquals("Gujarati", MediumStandardizer.standardizeLanguageName("Gujarati Medium"))
         assertEquals("English", MediumStandardizer.standardizeLanguageName("English"))
         assertEquals("Telugu", MediumStandardizer.standardizeLanguageName("Telugu"))
     }
@@ -23,7 +23,7 @@ class MediumStandardizerTest {
     fun `test app name standardization removes Medium from parenthesis`() {
         assertEquals("APPSC Group-2 (Telugu)", MediumStandardizer.standardizeAppName("APPSC Group-2 (Telugu Medium)"))
         assertEquals("SBI PO (Hindi)", MediumStandardizer.standardizeAppName("SBI PO (Hindi Medium)"))
-        assertEquals("CTET (Urdu)", MediumStandardizer.standardizeAppName("CTET (Urdu Medium)"))
+        assertEquals("CTET (Bengali)", MediumStandardizer.standardizeAppName("CTET (Bengali Medium)"))
         assertEquals("AP DSC (English)", MediumStandardizer.standardizeAppName("AP DSC (English Medium)"))
         assertEquals("Railway RRB (Tamil)", MediumStandardizer.standardizeAppName("Railway RRB (Tamil Medium)"))
     }
@@ -41,7 +41,8 @@ class MediumStandardizerTest {
     }
 
     @Test
-    fun `test supported languages list contains only pure language names`() {
+    fun `test supported languages list contains only pure non-Urdu language names`() {
+        assertFalse(MediumStandardizer.STANDARDIZED_LANGUAGES.contains("Urdu"))
         MediumStandardizer.STANDARDIZED_LANGUAGES.forEach { lang ->
             assertFalse("Language name should not contain 'Medium': $lang", lang.contains("Medium", ignoreCase = true))
         }

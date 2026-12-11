@@ -385,19 +385,19 @@ fun AdminPdfUploadTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F4FB))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // =====================================================================
-        // 1. HEADER HERO BANNER
+        // 1. HEADER HERO BANNER (Soft Pastel Peach-Mint)
         // =====================================================================
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                border = BorderStroke(1.dp, Color(0xFF334155)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5)),
+                border = BorderStroke(1.2.dp, Color(0xFFFECBA1)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -417,7 +417,7 @@ fun AdminPdfUploadTab(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFD97706)),
+                                    .background(Color(0xFFC2410C)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -431,13 +431,13 @@ fun AdminPdfUploadTab(
                             Column {
                                 Text(
                                     text = "PDF Document Management",
-                                    color = Color.White,
+                                    color = Color(0xFF0F172A),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
                                 )
                                 Text(
                                     text = "Unit-Wise & Topic-Wise Online Study Material",
-                                    color = Color(0xFF94A3B8),
+                                    color = Color(0xFF9A3412),
                                     fontSize = 11.5.sp
                                 )
                             }
@@ -445,8 +445,8 @@ fun AdminPdfUploadTab(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF1E293B),
-                            border = BorderStroke(1.dp, Color(0xFF334155))
+                            color = Color(0xFFE7F9F1),
+                            border = BorderStroke(1.dp, Color(0xFFA7E3CA))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -456,14 +456,16 @@ fun AdminPdfUploadTab(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
+                                        .background(Color(0xFF047857))
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Firebase Storage Sync",
-                                    color = Color(0xFFE2E8F0),
+                                    color = Color(0xFF065F46),
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -471,7 +473,7 @@ fun AdminPdfUploadTab(
 
                     Text(
                         text = "Upload online PDF documents directly to an entire Unit or an individual Topic. Documents are streamed to Firebase Storage and rendered online in the User App.",
-                        color = Color(0xFFCBD5E1),
+                        color = Color(0xFF334155),
                         fontSize = 11.5.sp,
                         lineHeight = 15.sp
                     )
@@ -487,8 +489,8 @@ fun AdminPdfUploadTab(
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -764,8 +766,8 @@ fun AdminPdfUploadTab(
             item {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+                border = BorderStroke(1.dp, Color(0xFFA7E3CA)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {

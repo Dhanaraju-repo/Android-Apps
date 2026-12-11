@@ -74,17 +74,20 @@ object MultilingualExamManager {
 
     fun normalizeExamLanguages(exam: UnifiedExamConfig): UnifiedExamConfig {
         val extras = exam.supportedLanguages
-            .map { normalizeTranslationLanguageCode(it) }
+            .mapNotNull { LanguagePolicyEngine.normalizeSupportedCodeOrNull(it) }
             .filter { it.isNotBlank() && it != "en" }
             .distinct()
-        val secondary = extras.firstOrNull()
-            ?: exam.defaultLanguage.trim().lowercase(Locale.ROOT).takeIf { it.isNotBlank() && it != "en" }
-        val third = extras.drop(1).firstOrNull()
-        val normalizedLanguages = buildList {
-            add("en")
-            if (secondary != null) add(secondary)
-            if (third != null) add(third)
-        }.distinct()
+        val secondary = if (exam.examType == ExamType.CENTRAL) {
+            "hi"
+        } else {
+            extras.firstOrNull()
+                ?: LanguagePolicyEngine.resolveSecondaryLanguageCode(exam.examId, exam = exam)
+                    .takeIf { it.isNotBlank() && it != "en" }
+                ?: LanguagePolicyEngine.normalizeSupportedCodeOrNull(exam.defaultLanguage)
+                    ?.takeIf { it != "en" }
+                ?: "hi"
+        }
+        val normalizedLanguages = listOf("en", secondary).distinct()
         return exam.copy(
             supportedLanguages = normalizedLanguages,
             defaultLanguage = "en"
@@ -116,7 +119,10 @@ object MultilingualExamManager {
             ?: prefs.getString(KEY_LAST_SELECTED_LANG, null)
             ?: "en"
 
-        _selectedLanguageCode.value = if (savedLang in examConfig.supportedLanguages || savedLang == "ur") {
+        _selectedLanguageCode.value = if (
+            !LanguagePolicyEngine.isRemovedLegacyLanguage(savedLang) &&
+            savedLang in examConfig.supportedLanguages
+        ) {
             savedLang
         } else {
             "en"
@@ -180,8 +186,8 @@ object MultilingualExamManager {
     }
 
     /**
-     * Returns up to 3 configured reader languages for MCQs and Articles:
-     * English (primary/default) + active exam/app mother tongue + configurable 3rd language (default Urdu "ur").
+     * Returns up to 2 configured reader languages for MCQs and Articles:
+     * English (primary/default) + active exam/app official mother language (or Hindi for Central Govt apps).
      * When [respectStudentVisibility] is true (student flows), hides any language restricted
      * by Admin Translation Visibility controls (Individual App / Selected Apps / All Apps).
      */
@@ -191,22 +197,15 @@ object MultilingualExamManager {
     ): List<SupportedLanguage> {
         val resolvedExamId = resolveUnifiedExamIdForApp(examIdOrAppId)
         val exam = getExamById(examIdOrAppId) ?: getExamById(resolvedExamId)
-        val configuredExtras = exam?.supportedLanguages
-            ?.map { normalizeTranslationLanguageCode(it) }
-            ?.filter { it.isNotBlank() && it != "en" }
-            ?.distinct()
-            .orEmpty()
-        val secondary = configuredExtras.firstOrNull()
-            ?: normalizeTranslationLanguageCode(getSecondaryLanguageForExam(examIdOrAppId))
-                .takeIf { it.isNotBlank() && it != "en" }
-        val third = configuredExtras.drop(1).firstOrNull()
-            ?.takeIf { it != secondary && it != "en" }
-            ?: "ur".takeIf { secondary != "ur" }
+        val policyCodes = LanguagePolicyEngine.resolveTwoLanguageCodes(examIdOrAppId, exam = exam)
+        val secondary = policyCodes.firstOrNull { it != "en" }
+            ?: exam?.supportedLanguages
+                ?.mapNotNull { LanguagePolicyEngine.normalizeSupportedCodeOrNull(it) }
+                ?.firstOrNull { it != "en" }
         val codes = buildList {
             add("en")
-            if (secondary != null) add(secondary)
-            if (third != null) add(third)
-        }.distinct().take(3).filter { code ->
+            if (!secondary.isNullOrBlank()) add(secondary)
+        }.distinct().take(2).filter { code ->
             !respectStudentVisibility || isLanguageVisibleForStudent(examIdOrAppId, code)
         }
         return codes.map { SupportedLanguageCatalog.findByCode(it) }
@@ -228,8 +227,10 @@ object MultilingualExamManager {
         val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val perExamLang = prefs?.getString("$KEY_SELECTED_LANG_PREFIX${target.examId}", null)
         val candidate = when {
-            perExamLang != null && (perExamLang in target.supportedLanguages || perExamLang in readerCodes || perExamLang == "ur") -> perExamLang
-            _selectedLanguageCode.value in target.supportedLanguages || _selectedLanguageCode.value in readerCodes || _selectedLanguageCode.value == "ur" -> _selectedLanguageCode.value
+            perExamLang != null && !LanguagePolicyEngine.isRemovedLegacyLanguage(perExamLang) &&
+                (perExamLang in target.supportedLanguages || perExamLang in readerCodes) -> perExamLang
+            !LanguagePolicyEngine.isRemovedLegacyLanguage(_selectedLanguageCode.value) &&
+                (_selectedLanguageCode.value in target.supportedLanguages || _selectedLanguageCode.value in readerCodes) -> _selectedLanguageCode.value
             else -> target.defaultLanguage.takeIf { it in target.supportedLanguages }
                 ?: target.supportedLanguages.firstOrNull()
                 ?: "en"
@@ -245,9 +246,12 @@ object MultilingualExamManager {
      * Instant in-memory + persisted language switch (0ms, no reload, no restart).
      */
     fun setSelectedLanguage(context: Context?, languageCode: String, examId: String = _activeExamId.value) {
+        if (LanguagePolicyEngine.isRemovedLegacyLanguage(languageCode)) return
         val normalized = normalizeTranslationLanguageCode(languageCode)
         val exam = getExamById(examId) ?: getActiveExam()
-        val allowed = (exam.supportedLanguages + getReaderLanguagesForExam(exam.examId, respectStudentVisibility = false).map { it.code } + "ur").toSet()
+        val allowed = (exam.supportedLanguages + getReaderLanguagesForExam(exam.examId, respectStudentVisibility = false).map { it.code })
+            .filterNot { LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toSet()
         if (normalized !in allowed) return
         _selectedLanguageCode.value = normalized
         context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()
@@ -603,19 +607,8 @@ object MultilingualExamManager {
      * English ("en") is always the primary language for all apps.
      */
     fun getSecondaryLanguageForExam(examIdOrAppId: String): String {
-        val matchedApp = com.example.data.SampleData.appsListState.firstOrNull { app ->
-            app.id.equals(examIdOrAppId, ignoreCase = true) ||
-                app.legacyAppIds.any { it.equals(examIdOrAppId, ignoreCase = true) }
-        }
-        val appSecondary = matchedApp?.supportedLanguages
-            ?.map { it.trim().lowercase(Locale.ROOT) }
-            ?.firstOrNull { it.isNotBlank() && it != "en" }
-        if (!appSecondary.isNullOrBlank()) return appSecondary
-
-        val examConfig = getExamById(resolveUnifiedExamIdForApp(examIdOrAppId)) ?: getActiveExam()
-        return examConfig.supportedLanguages.firstOrNull { it.lowercase(Locale.ROOT) != "en" }
-            ?: examConfig.defaultLanguage.takeIf { it != "en" }
-            ?: "te"
+        val examConfig = getExamById(resolveUnifiedExamIdForApp(examIdOrAppId))
+        return LanguagePolicyEngine.resolveSecondaryLanguageCode(examIdOrAppId, exam = examConfig)
     }
 
     /**
@@ -802,7 +795,7 @@ object MultilingualExamManager {
     /**
      * Batch verifies translations for multiple questions under a language and persists
      * every valid verified question to Room + Firestore. Invalid or corrupted translations
-     * (e.g. Hindi or untranslated English saved as Urdu) are blocked and flagged as FAILED.
+     * (e.g. untranslated English or empty target fields) are blocked and flagged as FAILED.
      */
     fun batchVerifyTranslations(questionIds: List<String>, languageCode: String): Int {
         var count = 0
@@ -926,10 +919,8 @@ object MultilingualExamManager {
                 existing == null || existing.question.isBlank() -> true
                 existingStatus == TranslationWorkflowStatus.FAILED ||
                     existingStatus == TranslationWorkflowStatus.REJECTED -> true
-                !existing.isVerified && includeUntranslatedEnglish && (
-                    existing.question.trim().equals(enText.trim(), ignoreCase = true) ||
-                        (targetLang == "ur" && !EducationalTranslationEngine.validateTranslationOutput("ur", existing.question, enText).isValid)
-                    ) -> true
+                !existing.isVerified && includeUntranslatedEnglish &&
+                    existing.question.trim().equals(enText.trim(), ignoreCase = true) -> true
                 else -> false
             }
         }

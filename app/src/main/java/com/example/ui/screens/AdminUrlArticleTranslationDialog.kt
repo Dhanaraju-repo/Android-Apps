@@ -71,11 +71,7 @@ fun AdminUrlArticleTranslationDialog(
     val languages = remember(targetAppId) {
         MultilingualExamManager.getReaderLanguagesForExam(targetAppId, respectStudentVisibility = false)
             .ifEmpty {
-                listOf(
-                    SupportedLanguageCatalog.findByCode("en"),
-                    SupportedLanguageCatalog.findByCode("te"),
-                    SupportedLanguageCatalog.findByCode("ur")
-                )
+                com.example.util.LanguagePolicyEngine.resolveLanguagesForExam(targetAppId)
             }
     }
 
@@ -142,7 +138,7 @@ fun AdminUrlArticleTranslationDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = Color.White,
+            color = Color(0xFFF6F9FC),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 780.dp)
@@ -153,35 +149,35 @@ fun AdminUrlArticleTranslationDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF0F172A))
+                        .background(Color(0xFFEDE9FE))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "URL Article 3-Language Review",
+                            text = "URL Article 2-Language Review",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = Color(0xFF1E1B4B)
                         )
                         Text(
                             text = sourceUrl,
                             fontSize = 11.sp,
-                            color = Color(0xFF93C5FD),
+                            color = Color(0xFF4338CA),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(onClick = onDismiss, enabled = !isFetching) {
-                        Icon(Icons.Default.Close, contentDescription = "Close review dialog", tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = "Close review dialog", tint = Color(0xFF312E81))
                     }
                 }
 
                 // Fetch & Translate Action + Status Bar
                 Surface(
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = Color(0xFFEEF2FF),
+                    border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,7 +245,14 @@ fun AdminUrlArticleTranslationDialog(
                                 } else {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Fetch & Translate (3 Langs)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Fetch & Translate (2 Langs)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -266,7 +269,9 @@ fun AdminUrlArticleTranslationDialog(
                                         Text(
                                             text = "${lang.nativeLabel} • ${st.label}",
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -288,22 +293,24 @@ fun AdminUrlArticleTranslationDialog(
                                 Surface(
                                     onClick = { dialogMode = idx },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (sel) Color(0xFF0F172A) else Color.White,
-                                    border = BorderStroke(1.dp, if (sel) Color(0xFF0F172A) else Color(0xFFCBD5E1)),
+                                    color = if (sel) Color(0xFF4F46E5) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, if (sel) Color(0xFF4338CA) else Color(0xFFC7D2FE)),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 40.dp)
                                         .testTag("url_dialog_mode_$idx")
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = label,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (sel) Color.White else Color(0xFF334155),
+                                            color = if (sel) Color.White else Color(0xFF312E81),
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
@@ -334,16 +341,15 @@ fun AdminUrlArticleTranslationDialog(
                     when (dialogMode) {
                         0 -> {
                             // Preview Formatted Original / Translated Article
-                            val isRtl = activeLangMeta.isRtl || activeLangCode == "ur"
                             val (pTitle, pSummary, pContent) = readFieldsForLang(target, activeLangCode)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                color = Color(0xFFFAFDFF),
+                                border = BorderStroke(1.dp, Color(0xFFDBEAFE)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 CompositionLocalProvider(
-                                    LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                    LocalLayoutDirection provides LayoutDirection.Ltr
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
@@ -355,6 +361,15 @@ fun AdminUrlArticleTranslationDialog(
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (activeStatus == TranslationWorkflowStatus.APPROVED) Color(0xFF059669) else Color(0xFFD97706)
                                         )
+                                        if (sourceUrl.isNotBlank()) {
+                                            Text(
+                                                text = "Original URL: $sourceUrl",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF4338CA),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         heroImages.firstOrNull()?.let { imgUrl ->
                                             AppFhdImage(
                                                 imageUrl = imgUrl,
@@ -390,7 +405,7 @@ fun AdminUrlArticleTranslationDialog(
                                             )
                                         } else {
                                             Text(
-                                                text = "Article body not fetched yet. Tap 'Fetch & Translate (3 Langs)' above to load original formatted content.",
+                                                text = "Article body not fetched yet. Tap 'Fetch & Translate (2 Langs)' above to load original formatted content.",
                                                 fontSize = 12.sp,
                                                 color = Color(0xFF64748B)
                                             )
@@ -402,7 +417,6 @@ fun AdminUrlArticleTranslationDialog(
 
                         1 -> {
                             // Edit, Verify Accuracy, Approve/Publish, Reject
-                            val isRtl = activeLangMeta.isRtl || activeLangCode == "ur"
                             Text(
                                 text = "Editing: ${activeLangMeta.englishName} (${activeLangMeta.nativeLabel}) • Current: ${activeStatus.label}",
                                 fontSize = 12.5.sp,
@@ -410,7 +424,7 @@ fun AdminUrlArticleTranslationDialog(
                                 color = Color(0xFF0F172A)
                             )
                             CompositionLocalProvider(
-                                LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                LocalLayoutDirection provides LayoutDirection.Ltr
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
@@ -430,7 +444,7 @@ fun AdminUrlArticleTranslationDialog(
                                     OutlinedTextField(
                                         value = editContent,
                                         onValueChange = { editContent = it },
-                                        label = { Text("${activeLangMeta.englishName} Formatted Body (## Heading, > Quote, - Bullet)") },
+                                        label = { Text("${activeLangMeta.englishName} Formatted Body (## Heading, > Quote, • Bullet, [Link](url))") },
                                         minLines = 6,
                                         maxLines = 14,
                                         modifier = Modifier.fillMaxWidth().testTag("url_dialog_edit_body")

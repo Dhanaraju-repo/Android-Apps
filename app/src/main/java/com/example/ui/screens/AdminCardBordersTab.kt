@@ -75,33 +75,34 @@ fun AdminCardBordersTab() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(Color(0xFFF7F4FB))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5)),
+                border = BorderStroke(1.2.dp, Color(0xFFFECBA1)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.BorderAll, contentDescription = null, tint = Color(0xFFF97316), modifier = Modifier.size(28.dp))
+                        Icon(Icons.Default.BorderAll, contentDescription = null, tint = Color(0xFFC2410C), modifier = Modifier.size(26.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "Home Screen Card Borders & Styling",
-                                color = Color.White,
+                                color = Color(0xFF0F172A),
                                 fontWeight = FontWeight.Black,
-                                fontSize = 18.sp
+                                fontSize = 17.sp
                             )
                             Text(
-                                text = "Customize card border thickness, orange top accent color, and corner radius across apps.",
-                                color = Color(0xFF94A3B8),
+                                text = "Customize card border thickness, top accent color, and corner radius across apps.",
+                                color = Color(0xFF9A3412),
                                 fontSize = 12.sp
                             )
                         }
@@ -114,8 +115,8 @@ fun AdminCardBordersTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+                border = BorderStroke(1.dp, Color(0xFF93C5FD)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -158,22 +159,22 @@ fun AdminCardBordersTab() {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .shadow(6.dp, RoundedCornerShape(cornerRadiusDp.dp), ambientColor = Color(0x330F172A), spotColor = Color(0x3D000000))
+                            .shadow(4.dp, RoundedCornerShape(cornerRadiusDp.dp), ambientColor = Color(0x220F172A), spotColor = Color(0x22000000))
                             .border(BorderStroke(previewBorderWidth, previewBorderBrush), RoundedCornerShape(cornerRadiusDp.dp))
                             .clip(RoundedCornerShape(cornerRadiusDp.dp))
-                            .background(Color(0xFF0F172A))
+                            .background(Color(0xFFEDE9FE))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(100.dp)
-                                    .background(Color(0xFF1E293B)),
+                                    .height(92.dp)
+                                    .background(Color(0xFFFDF8FF)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "Subjects / Current Affairs Card Preview",
-                                    color = Color.White,
+                                    color = Color(0xFF0F172A),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )
@@ -224,8 +225,8 @@ fun AdminCardBordersTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -316,8 +317,8 @@ fun AdminCardBordersTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+                border = BorderStroke(1.dp, Color(0xFFA7E3CA)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

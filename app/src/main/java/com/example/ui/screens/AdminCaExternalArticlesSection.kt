@@ -24,11 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -38,12 +36,11 @@ import com.example.model.CurrentAffair
 import com.example.model.SupportedLanguageCatalog
 import com.example.model.TranslationWorkflowStatus
 import com.example.ui.components.AppFhdImage
-import com.example.ui.theme.UrduNastaliqFontFamily
-import com.example.ui.theme.applyLanguageTypography
 import com.example.util.CurrentAffairsDepartmentEngine
 import com.example.util.EducationalTranslationEngine
 import com.example.util.ExternalArticleUtils
 import com.example.util.FirebaseSyncManager
+import com.example.util.LanguagePolicyEngine
 import com.example.util.MultilingualExamManager
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -103,22 +100,19 @@ fun AdminCaExternalArticlesSection() {
     // Search & Filter State
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
-    var urduTranslationFilter by remember { mutableStateOf("ALL") } // ALL, PENDING, APPROVED, REJECTED, FAILED
+    var translationStatusFilter by remember { mutableStateOf("ALL") } // ALL, PENDING, APPROVED, REJECTED, FAILED
     var categoryFilter by remember { mutableStateOf("ALL") }
     var languageFilter by remember { mutableStateOf("ALL") }
     var monthFilter by remember { mutableStateOf("ALL") }
-    var isBulkProcessingUrdu by remember { mutableStateOf(false) }
-    var bulkUrduStatusMessage by remember { mutableStateOf<String?>(null) }
+    var isBulkProcessingTranslation by remember { mutableStateOf(false) }
+    var bulkTranslationStatusMessage by remember { mutableStateOf<String?>(null) }
     var pendingDeleteTarget by remember { mutableStateOf<CurrentAffair?>(null) }
     var reviewingArticle by remember { mutableStateOf<CurrentAffair?>(null) }
     var fullReviewArticle by remember { mutableStateOf<CurrentAffair?>(null) }
 
-    val readerLanguages = remember(activeAppId) {
-        MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = false)
-    }
-    val motherLang = remember(readerLanguages) {
-        readerLanguages.firstOrNull { it.code != "en" && it.code != "ur" }
-            ?: SupportedLanguageCatalog.findByCode("te")
+    val motherLang = remember(activeAppId) {
+        val code = LanguagePolicyEngine.resolveSecondaryLanguageCode(activeAppId)
+        SupportedLanguageCatalog.findByCode(code)
     }
 
     val duplicateReport = remember(externalUrl, activeAppId, externalArticles, editingId) {
@@ -204,10 +198,11 @@ fun AdminCaExternalArticlesSection() {
         externalArticles,
         searchQuery,
         statusFilter,
-        urduTranslationFilter,
+        translationStatusFilter,
         categoryFilter,
         languageFilter,
-        monthFilter
+        monthFilter,
+        motherLang.code
     ) {
         val q = searchQuery.trim()
         externalArticles.filter { art ->
@@ -216,12 +211,12 @@ fun AdminCaExternalArticlesSection() {
                 "DRAFT" -> !art.isArchived && art.status.equals("DRAFT", ignoreCase = true)
                 else -> true
             }
-            val urduStatus = art.resolvedTranslationStatus("ur")
-            val urduOk = when (urduTranslationFilter) {
-                "APPROVED" -> urduStatus == TranslationWorkflowStatus.APPROVED && art.hasLocalizedText("ur")
-                "PENDING" -> urduStatus == TranslationWorkflowStatus.PENDING
-                "REJECTED" -> urduStatus == TranslationWorkflowStatus.REJECTED
-                "FAILED" -> urduStatus == TranslationWorkflowStatus.FAILED
+            val secStatus = art.resolvedTranslationStatus(motherLang.code)
+            val transOk = when (translationStatusFilter) {
+                "APPROVED" -> secStatus == TranslationWorkflowStatus.APPROVED && art.hasLocalizedText(motherLang.code)
+                "PENDING" -> secStatus == TranslationWorkflowStatus.PENDING
+                "REJECTED" -> secStatus == TranslationWorkflowStatus.REJECTED
+                "FAILED" -> secStatus == TranslationWorkflowStatus.FAILED
                 else -> true
             }
             val catOk = categoryFilter == "ALL" || art.category.equals(categoryFilter, ignoreCase = true)
@@ -234,7 +229,7 @@ fun AdminCaExternalArticlesSection() {
                 art.category.contains(q, ignoreCase = true) ||
                 art.summary.contains(q, ignoreCase = true) ||
                 art.language.contains(q, ignoreCase = true)
-            statusOk && urduOk && catOk && langOk && monthOk && searchOk
+            statusOk && transOk && catOk && langOk && monthOk && searchOk
         }.sortedWith(
             compareByDescending<CurrentAffair> { it.updatedAt }
                 .thenByDescending { it.publishedDate }
@@ -781,11 +776,11 @@ fun AdminCaExternalArticlesSection() {
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0F172A)
                     )
-                    if (searchQuery.isNotBlank() || statusFilter != "ALL" || urduTranslationFilter != "ALL" || categoryFilter != "ALL" || languageFilter != "ALL" || monthFilter != "ALL") {
+                    if (searchQuery.isNotBlank() || statusFilter != "ALL" || translationStatusFilter != "ALL" || categoryFilter != "ALL" || languageFilter != "ALL" || monthFilter != "ALL") {
                         TextButton(onClick = {
                             searchQuery = ""
                             statusFilter = "ALL"
-                            urduTranslationFilter = "ALL"
+                            translationStatusFilter = "ALL"
                             categoryFilter = "ALL"
                             languageFilter = "ALL"
                             monthFilter = "ALL"
@@ -827,19 +822,19 @@ fun AdminCaExternalArticlesSection() {
                     }
                 }
 
-                // Urdu Translation Workflow Status Filter + Bulk Actions
+                // Target Language Translation Workflow Status Filter + Bulk Actions
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Urdu:", fontSize = 11.sp, color = Color(0xFF6B21A8), fontWeight = FontWeight.Bold)
+                    Text("${motherLang.englishName}:", fontSize = 11.sp, color = Color(0xFF6B21A8), fontWeight = FontWeight.Bold)
                     listOf("ALL" to "All", "PENDING" to "Pending", "APPROVED" to "Approved", "REJECTED" to "Rejected", "FAILED" to "Failed").forEach { (key, label) ->
                         FilterChip(
-                            selected = urduTranslationFilter == key,
-                            onClick = { urduTranslationFilter = key },
+                            selected = translationStatusFilter == key,
+                            onClick = { translationStatusFilter = key },
                             label = { Text(label, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("admin_ext_urdu_filter_$key")
+                            modifier = Modifier.testTag("admin_ext_trans_filter_$key")
                         )
                     }
                 }
@@ -851,43 +846,56 @@ fun AdminCaExternalArticlesSection() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalButton(
-                            enabled = !isBulkProcessingUrdu,
+                            enabled = !isBulkProcessingTranslation,
                             onClick = {
-                                isBulkProcessingUrdu = true
-                                bulkUrduStatusMessage = null
+                                isBulkProcessingTranslation = true
+                                bulkTranslationStatusMessage = null
                                 scope.launch {
                                     var ok = 0
                                     var failed = 0
+                                    val targetCode = motherLang.code
                                     val targets = filteredExternalArticles.filter { art ->
-                                        val st = art.resolvedTranslationStatus("ur")
-                                        st != TranslationWorkflowStatus.APPROVED || !art.hasLocalizedText("ur")
+                                        val st = art.resolvedTranslationStatus(targetCode)
+                                        st != TranslationWorkflowStatus.APPROVED || !art.hasLocalizedText(targetCode)
                                     }
                                     targets.forEach { art ->
                                         val out = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
                                             title = art.title,
                                             summary = art.summary,
                                             content = "",
-                                            targetLanguageCode = "ur"
+                                            targetLanguageCode = targetCode
                                         )
-                                        val nextTitles = (art.localizedTitles ?: emptyMap()).toMutableMap()
-                                        val nextSummaries = (art.localizedSummaries ?: emptyMap()).toMutableMap()
-                                        val nextStatuses = (art.translationStatuses ?: emptyMap()).toMutableMap()
-                                        val nextErrors = (art.translationErrors ?: emptyMap()).toMutableMap()
-                                        val nextNotes = (art.translationRejectionNotes ?: emptyMap()).toMutableMap()
-                                        val nextApprovals = (art.approvedLanguages ?: mapOf("en" to true)).toMutableMap()
+                                        val nextTitles = (art.localizedTitles ?: emptyMap())
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
+                                        val nextSummaries = (art.localizedSummaries ?: emptyMap())
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
+                                        val nextStatuses = (art.translationStatuses ?: emptyMap())
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
+                                        val nextErrors = (art.translationErrors ?: emptyMap())
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
+                                        val nextNotes = (art.translationRejectionNotes ?: emptyMap())
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
+                                        val nextApprovals = (art.approvedLanguages ?: mapOf("en" to true))
+                                            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+                                            .toMutableMap()
                                         nextTitles["en"] = art.title
                                         if (out.isSuccess) {
-                                            nextTitles["ur"] = out.title
-                                            if (out.summary.isNotBlank()) nextSummaries["ur"] = out.summary
-                                            nextStatuses["ur"] = TranslationWorkflowStatus.PENDING.code
-                                            nextErrors.remove("ur")
-                                            nextNotes.remove("ur")
-                                            nextApprovals["ur"] = false
+                                            nextTitles[targetCode] = out.title
+                                            if (out.summary.isNotBlank()) nextSummaries[targetCode] = out.summary
+                                            nextStatuses[targetCode] = TranslationWorkflowStatus.PENDING.code
+                                            nextErrors.remove(targetCode)
+                                            nextNotes.remove(targetCode)
+                                            nextApprovals[targetCode] = false
                                             ok++
                                         } else {
-                                            nextStatuses["ur"] = TranslationWorkflowStatus.FAILED.code
-                                            nextErrors["ur"] = out.errorMessage.ifBlank { "Urdu translation failed." }
-                                            nextApprovals["ur"] = false
+                                            nextStatuses[targetCode] = TranslationWorkflowStatus.FAILED.code
+                                            nextErrors[targetCode] = out.errorMessage.ifBlank { "${motherLang.englishName} translation failed." }
+                                            nextApprovals[targetCode] = false
                                             failed++
                                         }
                                         val updated = art.copy(
@@ -901,53 +909,54 @@ fun AdminCaExternalArticlesSection() {
                                         )
                                         CurrentAffairsDepartmentEngine.saveExternalArticleConfirmed(
                                             article = updated,
-                                            auditAction = "BULK_TRANSLATE_EXTERNAL_URDU"
+                                            auditAction = "BULK_TRANSLATE_EXTERNAL_SECONDARY"
                                         )
                                     }
-                                    isBulkProcessingUrdu = false
-                                    bulkUrduStatusMessage = "Translated $ok URL article(s) to Urdu" + if (failed > 0) " ($failed failed — check individual items)" else ""
+                                    isBulkProcessingTranslation = false
+                                    bulkTranslationStatusMessage = "Translated $ok URL article(s) to ${motherLang.englishName}" + if (failed > 0) " ($failed failed)" else ""
                                 }
                             },
-                            modifier = Modifier.height(34.dp).testTag("admin_ext_bulk_translate_urdu_btn")
+                            modifier = Modifier.height(36.dp).testTag("admin_ext_bulk_translate_btn")
                         ) {
                             Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isBulkProcessingUrdu) "Translating..." else "Auto-Translate Urdu", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isBulkProcessingTranslation) "Translating..." else "Auto-Translate ${motherLang.englishName}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Button(
-                            enabled = !isBulkProcessingUrdu,
+                            enabled = !isBulkProcessingTranslation,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                             onClick = {
-                                isBulkProcessingUrdu = true
-                                bulkUrduStatusMessage = null
+                                isBulkProcessingTranslation = true
+                                bulkTranslationStatusMessage = null
                                 scope.launch {
                                     var approved = 0
                                     var blocked = 0
+                                    val targetCode = motherLang.code
                                     filteredExternalArticles.forEach { art ->
-                                        val urTitle = art.localizedTitles?.get("ur").orEmpty().trim()
-                                        val urSummary = art.localizedSummaries?.get("ur").orEmpty().trim()
-                                        if (urTitle.isNotBlank()) {
-                                            val titleCheck = EducationalTranslationEngine.validateTranslationOutput("ur", urTitle, art.title)
-                                            val sumCheck = if (urSummary.isNotBlank()) {
-                                                EducationalTranslationEngine.validateTranslationOutput("ur", urSummary, art.summary)
+                                        val secTitle = art.localizedTitles?.get(targetCode).orEmpty().trim()
+                                        val secSummary = art.localizedSummaries?.get(targetCode).orEmpty().trim()
+                                        if (secTitle.isNotBlank()) {
+                                            val titleCheck = EducationalTranslationEngine.validateTranslationOutput(targetCode, secTitle, art.title)
+                                            val sumCheck = if (secSummary.isNotBlank()) {
+                                                EducationalTranslationEngine.validateTranslationOutput(targetCode, secSummary, art.summary)
                                             } else null
                                             val nextStatuses = (art.translationStatuses ?: emptyMap()).toMutableMap()
                                             val nextErrors = (art.translationErrors ?: emptyMap()).toMutableMap()
                                             val nextNotes = (art.translationRejectionNotes ?: emptyMap()).toMutableMap()
                                             val nextApprovals = (art.approvedLanguages ?: mapOf("en" to true)).toMutableMap()
                                             if (titleCheck.isValid && (sumCheck == null || sumCheck.isValid)) {
-                                                nextApprovals["ur"] = true
-                                                nextStatuses["ur"] = TranslationWorkflowStatus.APPROVED.code
-                                                nextErrors.remove("ur")
-                                                nextNotes.remove("ur")
+                                                nextApprovals[targetCode] = true
+                                                nextStatuses[targetCode] = TranslationWorkflowStatus.APPROVED.code
+                                                nextErrors.remove(targetCode)
+                                                nextNotes.remove(targetCode)
                                                 approved++
                                             } else {
-                                                nextApprovals["ur"] = false
-                                                nextStatuses["ur"] = TranslationWorkflowStatus.FAILED.code
-                                                nextErrors["ur"] = titleCheck.takeIf { !it.isValid }?.errorMessage
+                                                nextApprovals[targetCode] = false
+                                                nextStatuses[targetCode] = TranslationWorkflowStatus.FAILED.code
+                                                nextErrors[targetCode] = titleCheck.takeIf { !it.isValid }?.errorMessage
                                                     ?: sumCheck?.errorMessage
-                                                    ?: "Invalid Urdu translation."
+                                                    ?: "Invalid ${motherLang.englishName} translation."
                                                 blocked++
                                             }
                                             CurrentAffairsDepartmentEngine.saveExternalArticleConfirmed(
@@ -958,22 +967,22 @@ fun AdminCaExternalArticlesSection() {
                                                     translationRejectionNotes = nextNotes,
                                                     updatedAt = System.currentTimeMillis()
                                                 ),
-                                                auditAction = "BULK_APPROVE_EXTERNAL_URDU"
+                                                auditAction = "BULK_APPROVE_EXTERNAL_SECONDARY"
                                             )
                                         }
                                     }
-                                    isBulkProcessingUrdu = false
-                                    bulkUrduStatusMessage = "Approved $approved valid Urdu translation(s)" + if (blocked > 0) ", blocked $blocked invalid" else ""
+                                    isBulkProcessingTranslation = false
+                                    bulkTranslationStatusMessage = "Approved $approved ${motherLang.englishName} translation(s)" + if (blocked > 0) ", blocked $blocked invalid" else ""
                                 }
                             },
-                            modifier = Modifier.height(34.dp).testTag("admin_ext_bulk_approve_urdu_btn")
+                            modifier = Modifier.height(36.dp).testTag("admin_ext_bulk_approve_btn")
                         ) {
                             Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk Approve Valid Urdu", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Bulk Approve ${motherLang.englishName}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    bulkUrduStatusMessage?.let { msg ->
+                    bulkTranslationStatusMessage?.let { msg ->
                         Text(msg, fontSize = 11.5.sp, color = Color(0xFF1E40AF), fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -1168,9 +1177,8 @@ fun AdminCaExternalArticlesSection() {
                                 }
 
                                 val motherStatus = art.resolvedTranslationStatus(motherLang.code)
-                                val urduStatus = art.resolvedTranslationStatus("ur")
-                                val urduErrorMsg = art.resolvedTranslationError("ur")
-                                val urduRejectionMsg = art.resolvedRejectionNote("ur")
+                                val motherErrorMsg = art.resolvedTranslationError(motherLang.code)
+                                val motherRejectionMsg = art.resolvedRejectionNote(motherLang.code)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1185,26 +1193,17 @@ fun AdminCaExternalArticlesSection() {
                                             TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
                                         }
                                     )
-                                    AdminCaStatusPill(
-                                        text = "UR: ${urduStatus.label}",
-                                        color = when (urduStatus) {
-                                            TranslationWorkflowStatus.APPROVED -> Color(0xFF7C3AED)
-                                            TranslationWorkflowStatus.REJECTED -> Color(0xFFDC2626)
-                                            TranslationWorkflowStatus.FAILED -> Color(0xFFB91C1C)
-                                            TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
-                                        }
-                                    )
                                 }
-                                if (urduStatus == TranslationWorkflowStatus.FAILED && urduErrorMsg.isNotBlank()) {
+                                if (motherStatus == TranslationWorkflowStatus.FAILED && motherErrorMsg.isNotBlank()) {
                                     Text(
-                                        text = "Urdu Error: $urduErrorMsg",
+                                        text = "${motherLang.englishName} Error: $motherErrorMsg",
                                         fontSize = 11.sp,
                                         color = Color(0xFFB91C1C),
                                         fontWeight = FontWeight.Medium
                                     )
-                                } else if (urduStatus == TranslationWorkflowStatus.REJECTED && urduRejectionMsg.isNotBlank()) {
+                                } else if (motherStatus == TranslationWorkflowStatus.REJECTED && motherRejectionMsg.isNotBlank()) {
                                     Text(
-                                        text = "Urdu Rejected: $urduRejectionMsg",
+                                        text = "${motherLang.englishName} Rejected: $motherRejectionMsg",
                                         fontSize = 11.sp,
                                         color = Color(0xFFDC2626),
                                         fontWeight = FontWeight.Medium
@@ -1261,7 +1260,7 @@ fun AdminCaExternalArticlesSection() {
                                     ) {
                                         Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("3-Lang Full", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        Text("2-Lang Full", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
 
                                     TextButton(onClick = {
@@ -1366,7 +1365,7 @@ fun AdminCaExternalArticlesSection() {
         )
     }
 
-    // Review & Approve Translations Modal (Mother Tongue + Urdu RTL)
+    // Review & Approve Translations Modal (Unified Two-Language Policy)
     reviewingArticle?.let { targetArticle ->
         ExternalArticleTranslationReviewDialog(
             article = targetArticle,
@@ -1409,21 +1408,8 @@ private fun ExternalArticleTranslationReviewDialog(
     var motherError by remember(article.id) {
         mutableStateOf(article.resolvedTranslationError(motherLang.code))
     }
-
-    var urduTitle by remember(article.id) {
-        mutableStateOf(article.localizedTitles?.get("ur").orEmpty())
-    }
-    var urduSummary by remember(article.id) {
-        mutableStateOf(article.localizedSummaries?.get("ur").orEmpty())
-    }
-    var urduStatus by remember(article.id) {
-        mutableStateOf(article.resolvedTranslationStatus("ur"))
-    }
-    var urduError by remember(article.id) {
-        mutableStateOf(article.resolvedTranslationError("ur"))
-    }
-    var urduRejectionNote by remember(article.id) {
-        mutableStateOf(article.resolvedRejectionNote("ur"))
+    var motherRejectionNote by remember(article.id) {
+        mutableStateOf(article.resolvedRejectionNote(motherLang.code))
     }
 
     var isTranslating by remember { mutableStateOf(false) }
@@ -1431,36 +1417,43 @@ private fun ExternalArticleTranslationReviewDialog(
     var reviewError by remember { mutableStateOf<String?>(null) }
 
     fun persistExternalTranslationUpdate(auditAction: String) {
-        val nextTitles = (article.localizedTitles ?: emptyMap()).toMutableMap().apply {
-            put("en", article.title)
-            if (motherTitle.isNotBlank()) put(motherLang.code, motherTitle.trim()) else remove(motherLang.code)
-            if (urduTitle.isNotBlank()) put("ur", urduTitle.trim()) else remove("ur")
-        }
-        val nextSummaries = (article.localizedSummaries ?: emptyMap()).toMutableMap().apply {
-            if (article.summary.isNotBlank()) put("en", article.summary)
-            if (motherSummary.isNotBlank()) put(motherLang.code, motherSummary.trim()) else remove(motherLang.code)
-            if (urduSummary.isNotBlank()) put("ur", urduSummary.trim()) else remove("ur")
-        }
-        val nextApprovals = (article.approvedLanguages ?: mapOf("en" to true)).toMutableMap().apply {
-            put("en", true)
-            put(motherLang.code, motherStatus == TranslationWorkflowStatus.APPROVED && motherTitle.isNotBlank())
-            put("ur", urduStatus == TranslationWorkflowStatus.APPROVED && urduTitle.isNotBlank())
-        }
-        val nextStatuses = (article.translationStatuses ?: emptyMap()).toMutableMap().apply {
-            put(motherLang.code, motherStatus.code)
-            put("ur", urduStatus.code)
-        }
-        val nextErrors = (article.translationErrors ?: emptyMap()).toMutableMap().apply {
-            if (motherError.isNotBlank()) put(motherLang.code, motherError) else remove(motherLang.code)
-            if (urduError.isNotBlank()) put("ur", urduError) else remove("ur")
-        }
-        val nextRejections = (article.translationRejectionNotes ?: emptyMap()).toMutableMap().apply {
-            if (urduRejectionNote.isNotBlank() && urduStatus == TranslationWorkflowStatus.REJECTED) {
-                put("ur", urduRejectionNote.trim())
-            } else {
-                remove("ur")
+        val nextTitles = (article.localizedTitles ?: emptyMap())
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                put("en", article.title)
+                if (motherTitle.isNotBlank()) put(motherLang.code, motherTitle.trim()) else remove(motherLang.code)
             }
-        }
+        val nextSummaries = (article.localizedSummaries ?: emptyMap())
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                if (article.summary.isNotBlank()) put("en", article.summary)
+                if (motherSummary.isNotBlank()) put(motherLang.code, motherSummary.trim()) else remove(motherLang.code)
+            }
+        val nextApprovals = (article.approvedLanguages ?: mapOf("en" to true))
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                put("en", true)
+                put(motherLang.code, motherStatus == TranslationWorkflowStatus.APPROVED && motherTitle.isNotBlank())
+            }
+        val nextStatuses = (article.translationStatuses ?: emptyMap())
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                put(motherLang.code, motherStatus.code)
+            }
+        val nextErrors = (article.translationErrors ?: emptyMap())
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                if (motherError.isNotBlank()) put(motherLang.code, motherError) else remove(motherLang.code)
+            }
+        val nextRejections = (article.translationRejectionNotes ?: emptyMap())
+            .filterKeys { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
+            .toMutableMap().apply {
+                if (motherRejectionNote.isNotBlank() && motherStatus == TranslationWorkflowStatus.REJECTED) {
+                    put(motherLang.code, motherRejectionNote.trim())
+                } else {
+                    remove(motherLang.code)
+                }
+            }
         val updated = article.copy(
             content = article.content,
             navigationTarget = "EXTERNAL_READER",
@@ -1495,7 +1488,7 @@ private fun ExternalArticleTranslationReviewDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color.White,
+            color = Color(0xFFF6F9FC),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 680.dp)
@@ -1505,7 +1498,7 @@ private fun ExternalArticleTranslationReviewDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF0F172A))
+                        .background(Color(0xFFEDE9FE))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1515,16 +1508,16 @@ private fun ExternalArticleTranslationReviewDialog(
                             text = "Review & Verify Translations",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = Color(0xFF1E1B4B)
                         )
                         Text(
-                            text = "Preview RTL Urdu typography, verify native Urdu script, reject with notes, or retry failed jobs.",
+                            text = "Unified Two-Language Review: English (Default) + ${motherLang.englishName} (${motherLang.nativeLabel}).",
                             fontSize = 11.sp,
-                            color = Color(0xFF94A3B8)
+                            color = Color(0xFF4338CA)
                         )
                     }
-                    IconButton(onClick = onDismiss, enabled = !isSavingReview) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    IconButton(onClick = onDismiss, enabled = !isSavingReview, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color(0xFF1E1B4B))
                     }
                 }
 
@@ -1535,7 +1528,6 @@ private fun ExternalArticleTranslationReviewDialog(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // English Published Reference
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFFEEF2FF),
@@ -1556,89 +1548,53 @@ private fun ExternalArticleTranslationReviewDialog(
                         }
                     }
 
-                    // Translate / Retry Action Bar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            enabled = !isTranslating && !isSavingReview,
-                            onClick = {
-                                isTranslating = true
-                                reviewError = null
-                                scope.launch {
-                                    val urOut = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
-                                        title = article.title,
-                                        summary = article.summary,
-                                        content = "",
-                                        targetLanguageCode = "ur"
-                                    )
-                                    if (urOut.isSuccess) {
-                                        urduTitle = urOut.title
-                                        urduSummary = urOut.summary
-                                        urduStatus = TranslationWorkflowStatus.PENDING
-                                        urduError = ""
-                                    } else {
-                                        urduStatus = TranslationWorkflowStatus.FAILED
-                                        urduError = urOut.errorMessage
-                                        reviewError = urOut.errorMessage
-                                    }
-                                    isTranslating = false
-                                }
-                            },
-                            modifier = Modifier.weight(1f).testTag("admin_ext_auto_translate_urdu_btn")
-                        ) {
-                            if (isTranslating) {
-                                com.example.ui.components.PremiumRainbowLoader(
-                                    size = com.example.ui.components.RainbowLoaderSize.SMALL,
-                                    customDiameter = 16.dp,
-                                    showHaloBackdrop = false,
-                                    contentDesc = "Translating article"
+                    OutlinedButton(
+                        enabled = !isTranslating && !isSavingReview,
+                        onClick = {
+                            isTranslating = true
+                            reviewError = null
+                            scope.launch {
+                                val motherOut = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
+                                    title = article.title,
+                                    summary = article.summary,
+                                    content = "",
+                                    targetLanguageCode = motherLang.code
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Translating...", fontSize = 11.5.sp)
-                            } else {
-                                Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Translate / Retry Urdu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        OutlinedButton(
-                            enabled = !isTranslating && !isSavingReview,
-                            onClick = {
-                                isTranslating = true
-                                reviewError = null
-                                scope.launch {
-                                    val motherOut = EducationalTranslationEngine.translateArticleIntoLanguageAsync(
-                                        title = article.title,
-                                        summary = article.summary,
-                                        content = "",
-                                        targetLanguageCode = motherLang.code
-                                    )
-                                    if (motherOut.isSuccess) {
-                                        motherTitle = motherOut.title
-                                        motherSummary = motherOut.summary
-                                        motherStatus = TranslationWorkflowStatus.PENDING
-                                        motherError = ""
-                                    } else {
-                                        motherStatus = TranslationWorkflowStatus.FAILED
-                                        motherError = motherOut.errorMessage
-                                    }
-                                    isTranslating = false
+                                if (motherOut.isSuccess) {
+                                    motherTitle = motherOut.title
+                                    motherSummary = motherOut.summary
+                                    motherStatus = TranslationWorkflowStatus.PENDING
+                                    motherError = ""
+                                } else {
+                                    motherStatus = TranslationWorkflowStatus.FAILED
+                                    motherError = motherOut.errorMessage
+                                    reviewError = motherOut.errorMessage
                                 }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Translate ${motherLang.englishName}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                isTranslating = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_ext_auto_translate_btn")
+                    ) {
+                        if (isTranslating) {
+                            com.example.ui.components.PremiumRainbowLoader(
+                                size = com.example.ui.components.RainbowLoaderSize.SMALL,
+                                customDiameter = 16.dp,
+                                showHaloBackdrop = false,
+                                contentDesc = "Translating article"
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Translating...", fontSize = 12.sp)
+                        } else {
+                            Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Translate / Retry ${motherLang.englishName}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    // Mother Tongue Section
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF0FDF4),
-                        border = BorderStroke(1.dp, Color(0xFFBBF7D0)),
+                        color = Color(0xFFEAF7F1),
+                        border = BorderStroke(1.dp, Color(0xFFB7E4CF)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1691,164 +1647,12 @@ private fun ExternalArticleTranslationReviewDialog(
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                        }
-                    }
-
-                    // Urdu Section (RTL + Nastaliq Preview + Approve / Reject)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFAF5FF),
-                        border = BorderStroke(1.dp, Color(0xFFE9D5FF)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "Urdu (اردو • RTL)",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF6B21A8)
-                                    )
-                                    Text(
-                                        text = "Status: ${urduStatus.label}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = when (urduStatus) {
-                                            TranslationWorkflowStatus.APPROVED -> Color(0xFF059669)
-                                            TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFDC2626)
-                                            TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
-                                        }
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Approve", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6B21A8))
-                                    Switch(
-                                        checked = urduStatus == TranslationWorkflowStatus.APPROVED,
-                                        onCheckedChange = { checked ->
-                                            if (checked) {
-                                                val titleCheck = EducationalTranslationEngine.validateTranslationOutput("ur", urduTitle, article.title)
-                                                val sumCheck = if (urduSummary.isNotBlank()) {
-                                                    EducationalTranslationEngine.validateTranslationOutput("ur", urduSummary, article.summary)
-                                                } else null
-                                                if (!titleCheck.isValid) {
-                                                    urduStatus = TranslationWorkflowStatus.FAILED
-                                                    urduError = titleCheck.errorMessage
-                                                    reviewError = titleCheck.errorMessage
-                                                } else if (sumCheck != null && !sumCheck.isValid) {
-                                                    urduStatus = TranslationWorkflowStatus.FAILED
-                                                    urduError = sumCheck.errorMessage
-                                                    reviewError = sumCheck.errorMessage
-                                                } else {
-                                                    urduStatus = TranslationWorkflowStatus.APPROVED
-                                                    urduError = ""
-                                                    urduRejectionNote = ""
-                                                    reviewError = null
-                                                }
-                                            } else {
-                                                urduStatus = TranslationWorkflowStatus.PENDING
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("admin_ext_approve_urdu_switch")
-                                    )
-                                }
-                            }
-
-                            if (urduError.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFFEF2F2),
-                                    border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
-                                    modifier = Modifier.fillMaxWidth().testTag("admin_ext_urdu_error_banner")
-                                ) {
-                                    Text(
-                                        text = urduError,
-                                        fontSize = 11.5.sp,
-                                        color = Color(0xFF991B1B),
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(8.dp)
-                                    )
-                                }
-                            }
-
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = urduTitle,
-                                        onValueChange = {
-                                            urduTitle = it
-                                            if (urduStatus == TranslationWorkflowStatus.FAILED) urduStatus = TranslationWorkflowStatus.PENDING
-                                            reviewError = null
-                                        },
-                                        label = { Text("Urdu Title (اردو عنوان)") },
-                                        textStyle = applyLanguageTypography(MaterialTheme.typography.bodyLarge, "ur", preferCompactUi = false),
-                                        modifier = Modifier.fillMaxWidth().testTag("admin_ext_urdu_title_input")
-                                    )
-                                    OutlinedTextField(
-                                        value = urduSummary,
-                                        onValueChange = {
-                                            urduSummary = it
-                                            if (urduStatus == TranslationWorkflowStatus.FAILED) urduStatus = TranslationWorkflowStatus.PENDING
-                                            reviewError = null
-                                        },
-                                        label = { Text("Urdu Summary (اردو خلاصہ)") },
-                                        textStyle = applyLanguageTypography(MaterialTheme.typography.bodyMedium, "ur", preferCompactUi = false),
-                                        minLines = 2,
-                                        maxLines = 4,
-                                        modifier = Modifier.fillMaxWidth().testTag("admin_ext_urdu_summary_input")
-                                    )
-                                }
-                            }
-
-                            // Live RTL Nastaliq Preview Card
-                            if (urduTitle.isNotBlank() || urduSummary.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
-                                    modifier = Modifier.fillMaxWidth().testTag("admin_ext_urdu_rtl_preview")
-                                ) {
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "لائیو اردو پیش نظارہ",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = UrduNastaliqFontFamily,
-                                                color = Color(0xFF7C3AED)
-                                            )
-                                            if (urduTitle.isNotBlank()) {
-                                                Text(
-                                                    text = urduTitle,
-                                                    style = applyLanguageTypography(MaterialTheme.typography.titleMedium, "ur")
-                                                )
-                                            }
-                                            if (urduSummary.isNotBlank()) {
-                                                Text(
-                                                    text = urduSummary,
-                                                    style = applyLanguageTypography(MaterialTheme.typography.bodyMedium, "ur"),
-                                                    color = Color(0xFF334155)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Reject / Rejection Reason Controls
                             OutlinedTextField(
-                                value = urduRejectionNote,
-                                onValueChange = { urduRejectionNote = it },
-                                label = { Text("Rejection / Review Note (optional)") },
+                                value = motherRejectionNote,
+                                onValueChange = { motherRejectionNote = it },
+                                label = { Text("Rejection Note (optional)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("admin_ext_urdu_reject_note_input")
+                                modifier = Modifier.fillMaxWidth()
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1858,49 +1662,48 @@ private fun ExternalArticleTranslationReviewDialog(
                                     enabled = !isSavingReview,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
                                     onClick = {
-                                        urduStatus = TranslationWorkflowStatus.REJECTED
-                                        urduError = ""
-                                        if (urduRejectionNote.isBlank()) {
-                                            urduRejectionNote = "Needs Urdu script or terminology correction"
+                                        motherStatus = TranslationWorkflowStatus.REJECTED
+                                        motherError = ""
+                                        if (motherRejectionNote.isBlank()) {
+                                            motherRejectionNote = "Needs ${motherLang.englishName} correction"
                                         }
-                                        persistExternalTranslationUpdate("REJECT_EXTERNAL_ARTICLE_URDU")
+                                        persistExternalTranslationUpdate("REJECT_EXTERNAL_ARTICLE_TRANSLATION")
                                     },
-                                    modifier = Modifier.weight(1f).testTag("admin_ext_reject_urdu_btn")
+                                    modifier = Modifier.weight(1f).testTag("admin_ext_reject_secondary_btn")
                                 ) {
                                     Icon(Icons.Default.ThumbDown, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Reject Urdu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Reject", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
-
                                 Button(
                                     enabled = !isSavingReview,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                                     onClick = {
-                                        val titleCheck = EducationalTranslationEngine.validateTranslationOutput("ur", urduTitle, article.title)
-                                        val sumCheck = if (urduSummary.isNotBlank()) {
-                                            EducationalTranslationEngine.validateTranslationOutput("ur", urduSummary, article.summary)
+                                        val titleCheck = EducationalTranslationEngine.validateTranslationOutput(motherLang.code, motherTitle, article.title)
+                                        val sumCheck = if (motherSummary.isNotBlank()) {
+                                            EducationalTranslationEngine.validateTranslationOutput(motherLang.code, motherSummary, article.summary)
                                         } else null
                                         if (!titleCheck.isValid) {
-                                            urduStatus = TranslationWorkflowStatus.FAILED
-                                            urduError = titleCheck.errorMessage
+                                            motherStatus = TranslationWorkflowStatus.FAILED
+                                            motherError = titleCheck.errorMessage
                                             reviewError = titleCheck.errorMessage
                                         } else if (sumCheck != null && !sumCheck.isValid) {
-                                            urduStatus = TranslationWorkflowStatus.FAILED
-                                            urduError = sumCheck.errorMessage
+                                            motherStatus = TranslationWorkflowStatus.FAILED
+                                            motherError = sumCheck.errorMessage
                                             reviewError = sumCheck.errorMessage
                                         } else {
-                                            urduStatus = TranslationWorkflowStatus.APPROVED
-                                            urduError = ""
-                                            urduRejectionNote = ""
+                                            motherStatus = TranslationWorkflowStatus.APPROVED
+                                            motherError = ""
+                                            motherRejectionNote = ""
                                             reviewError = null
-                                            persistExternalTranslationUpdate("APPROVE_EXTERNAL_ARTICLE_URDU")
+                                            persistExternalTranslationUpdate("APPROVE_EXTERNAL_ARTICLE_TRANSLATION")
                                         }
                                     },
-                                    modifier = Modifier.weight(1f).testTag("admin_ext_approve_urdu_btn")
+                                    modifier = Modifier.weight(1f).testTag("admin_ext_approve_secondary_btn")
                                 ) {
                                     Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Approve Urdu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Approve", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1914,7 +1717,7 @@ private fun ExternalArticleTranslationReviewDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFFF8FAFC))
+                        .background(Color(0xFFEDE9FE))
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1928,11 +1731,11 @@ private fun ExternalArticleTranslationReviewDialog(
                     Button(
                         enabled = !isSavingReview,
                         onClick = {
-                            if (urduStatus == TranslationWorkflowStatus.APPROVED) {
-                                val titleCheck = EducationalTranslationEngine.validateTranslationOutput("ur", urduTitle, article.title)
+                            if (motherStatus == TranslationWorkflowStatus.APPROVED) {
+                                val titleCheck = EducationalTranslationEngine.validateTranslationOutput(motherLang.code, motherTitle, article.title)
                                 if (!titleCheck.isValid) {
-                                    urduStatus = TranslationWorkflowStatus.FAILED
-                                    urduError = titleCheck.errorMessage
+                                    motherStatus = TranslationWorkflowStatus.FAILED
+                                    motherError = titleCheck.errorMessage
                                     reviewError = titleCheck.errorMessage
                                     return@Button
                                 }

@@ -59,7 +59,6 @@ fun AdminTenantGeneratorTab() {
     val mediumCode = when (cleanMedium.lowercase()) {
         "telugu" -> "te"
         "hindi" -> "hi"
-        "urdu" -> "ur"
         "tamil" -> "ta"
         "kannada" -> "kn"
         "malayalam" -> "ml"
@@ -73,6 +72,15 @@ fun AdminTenantGeneratorTab() {
     val fullAppName = com.example.util.MediumStandardizer.standardizeAppName(examName, cleanMedium, mediumCode)
     val shortName = fullAppName
     val uniqueAppId = "$cleanCategory-$cleanExam-$mediumCode"
+    val policyLanguages = com.example.util.LanguagePolicyEngine.resolveLanguageCodes(
+        appId = uniqueAppId,
+        category = category,
+        examName = examName,
+        explicitSecondaryCode = mediumCode.takeIf { it != "en" }
+    )
+    val policyLabel = policyLanguages.joinToString(" + ") { code ->
+        com.example.model.SupportedLanguageCatalog.findByCode(code).englishName
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -485,6 +493,7 @@ fun AdminTenantGeneratorTab() {
                             Text("• Tenant ID: $tenantId  |  Slug: $uniqueAppId", fontSize = 11.5.sp, color = Color(0xFF4C1D95))
                             Text("• Package ID: $finalPackage", fontSize = 11.sp, color = Color(0xFF4C1D95))
                             Text("• Medium: $cleanMedium ($mediumCode)", fontSize = 11.5.sp, color = Color(0xFF4C1D95))
+                            Text("• Policy Languages: $policyLabel", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF4C1D95))
                         }
                     }
 

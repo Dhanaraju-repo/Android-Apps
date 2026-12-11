@@ -93,7 +93,11 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
         filteredUsers.subList(start, end)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF7F4FB))
+    ) {
         // App Selector Context Bar (Strict Data Isolation)
         Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             AppSpecificContextBar(
@@ -110,9 +114,9 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            UserStatCard("Total", "${appUsers.size}", Color(0xFF3B82F6), Modifier.weight(1f))
-            UserStatCard("Active", "${appUsers.count { it.status == UserAccountStatus.ACTIVE }}", Color(0xFF10B981), Modifier.weight(1f))
-            UserStatCard("Premium", "${appUsers.count { it.isPremium }}", Color(0xFFF59E0B), Modifier.weight(1f))
+            UserStatCard("Total", "${appUsers.size}", Color(0xFF0369A1), Modifier.weight(1f))
+            UserStatCard("Active", "${appUsers.count { it.status == UserAccountStatus.ACTIVE }}", Color(0xFF047857), Modifier.weight(1f))
+            UserStatCard("Premium", "${appUsers.count { it.isPremium }}", Color(0xFFC2410C), Modifier.weight(1f))
         }
 
         // Search Bar by Registered Gmail ID, Name or Firebase UID
@@ -120,7 +124,7 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search by Candidate Gmail ID, Name or UID...", fontSize = 13.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(20.dp)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF5B21B6), modifier = Modifier.size(20.dp)) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
@@ -131,10 +135,10 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
             singleLine = true,
             shape = RoundedCornerShape(10.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = Color(0xFF2563EB),
-                unfocusedBorderColor = Color(0xFFE2E8F0)
+                focusedContainerColor = Color(0xFFFDF8FF),
+                unfocusedContainerColor = Color(0xFFF6F2FF),
+                focusedBorderColor = Color(0xFF5B21B6),
+                unfocusedBorderColor = Color(0xFFC4B5FD)
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,19 +148,19 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
         ScrollableTabRow(
             selectedTabIndex = selectedTabIndex,
             edgePadding = 16.dp,
-            containerColor = Color.White,
-            contentColor = Color(0xFF2563EB),
+            containerColor = Color(0xFFEDE9FE),
+            contentColor = Color(0xFF5B21B6),
             indicator = { tabPositions ->
                 if (selectedTabIndex < tabPositions.size) {
                     TabRowDefaults.PrimaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = Color(0xFF2563EB),
+                        color = Color(0xFF5B21B6),
                         height = 3.dp,
                         shape = RectangleShape
                     )
                 }
             },
-            divider = { HorizontalDivider(color = Color(0xFFE2E8F0)) }
+            divider = { HorizontalDivider(color = Color(0xFFC4B5FD)) }
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
@@ -166,7 +170,9 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
                         Text(
                             text = title,
                             fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTabIndex == index) Color(0xFF2563EB) else Color(0xFF64748B)
+                            color = if (selectedTabIndex == index) Color(0xFF5B21B6) else Color(0xFF475569),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 )
@@ -243,14 +249,14 @@ fun AdminUsersListScreen(onUserSelect: (AdminUserModel) -> Unit) {
 @Composable
 fun UserStatCard(title: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Surface(
-        color = Color.White,
+        color = color.copy(alpha = 0.12f),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, fontSize = 17.sp, fontWeight = FontWeight.Black, color = color)
-            Text(title, fontSize = 10.5.sp, color = Color(0xFF64748B))
+        Column(modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontSize = 17.sp, fontWeight = FontWeight.Black, color = color, maxLines = 1, softWrap = false)
+            Text(title, fontSize = 10.5.sp, color = Color(0xFF334155), maxLines = 1, softWrap = false)
         }
     }
 }
@@ -258,9 +264,9 @@ fun UserStatCard(title: String, value: String, color: Color, modifier: Modifier 
 @Composable
 fun UserListItemCard(user: AdminUserModel, onClick: () -> Unit) {
     Surface(
-        color = Color.White,
+        color = Color(0xFFFDF8FF),
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
         modifier = Modifier.fillMaxWidth().clickable { onClick() }
     ) {
         Row(

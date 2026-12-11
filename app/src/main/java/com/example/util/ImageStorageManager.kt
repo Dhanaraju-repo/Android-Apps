@@ -388,6 +388,13 @@ object ImageStorageManager {
         }
     }
 
+    /**
+     * Evicts stale image cache entries for [oldUrl] when a carousel or banner image is replaced or deleted.
+     */
+    fun invalidateImageCache(context: Context?, oldUrl: String?) {
+        evictFromCoil(context, oldUrl)
+    }
+
     fun getStorageStats(context: Context): StorageStats {
         val coilCacheDir = File(context.cacheDir, "image_cache")
         val legacyCacheDir = File(context.cacheDir, LEGACY_MEDIA_SUBDIR)

@@ -46,7 +46,6 @@ object ExternalArticleUtils {
         "English",
         "Telugu",
         "Hindi",
-        "Urdu",
         "Kannada",
         "Tamil",
         "Marathi",

@@ -280,11 +280,11 @@ fun AdminPdfCardDesignStudio(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Tenant & App Isolation Banner
+        // 1. Tenant & App Isolation Banner (Soft Pastel Sky)
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-            border = BorderStroke(1.dp, Color(0xFF334155)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+            border = BorderStroke(1.2.dp, Color(0xFF93C5FD)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -295,26 +295,26 @@ fun AdminPdfCardDesignStudio(
                     Icon(
                         imageVector = Icons.Default.Palette,
                         contentDescription = null,
-                        tint = Color(0xFFFFD700),
+                        tint = Color(0xFF0369A1),
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Isolated PDF Card Design Studio",
-                        color = Color.White,
+                        color = Color(0xFF0F172A),
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.5.sp
                     )
                 }
                 Text(
                     text = "Target App: $selectedAppName ($normalizedAppId)",
-                    color = Color(0xFF93C5FD),
+                    color = Color(0xFF0369A1),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Tenant ID: $resolvedTenantId • Subject Card Parity (${SubjectCardDesignTokens.IMAGE_HEIGHT_DP}dp artwork + ${SubjectCardDesignTokens.FOOTER_HEIGHT_DP}dp footer)",
-                    color = Color(0xFFCBD5E1),
+                    color = Color(0xFF334155),
                     fontSize = 10.5.sp
                 )
             }
@@ -363,8 +363,8 @@ fun AdminPdfCardDesignStudio(
         // 2. Live Exact-Dimension Card Preview
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+            border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -406,8 +406,8 @@ fun AdminPdfCardDesignStudio(
         // 3. Local Artwork Upload (Firebase Storage via SAF OpenDocument)
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+            border = BorderStroke(1.dp, Color(0xFFA7E3CA)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -511,8 +511,8 @@ fun AdminPdfCardDesignStudio(
         // 4. Colors, Typography, Borders, Badges & Edge Styling Controls
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5)),
+            border = BorderStroke(1.dp, Color(0xFFFECBA1)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

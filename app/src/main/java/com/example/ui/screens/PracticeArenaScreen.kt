@@ -1678,8 +1678,6 @@ fun QuestionDetailPanel(
                                     "ఈ ప్రశ్నకు తెలుగు అనువాదం అడ్మిన్ పరిశీలనలో ఉంది. అడ్మిన్ వెరిఫై చేసిన తర్వాత మాత్రమే కనపడుతుంది (ప్రస్తుతం ధృవీకరించిన ఇంగ్లీషులో ప్రదర్శిస్తున్నాము)."
                                 } else if (effectiveSelectedLangCode == "hi") {
                                     "इस प्रश्न का हिंदी अनुवाद एडमिन समीक्षा में है। एडमिन सत्यापन के बाद ही उपलब्ध होगा (वर्तमान में अंग्रेजी में प्रदर्शित)।"
-                                } else if (effectiveSelectedLangCode == "ur") {
-                                    "اس سوال کا اردو ترجمہ ایڈمن کی تصدیق کے بعد دستیاب ہوگا (فی الحال انگریزی میں دکھایا جا رہا ہے)۔"
                                 } else {
                                     "Verified $requestedLangName translation pending Admin verification — displaying verified English content."
                                 },
@@ -1692,13 +1690,9 @@ fun QuestionDetailPanel(
                     }
                 }
 
-                val mcqLayoutDirection = if (resolvedMcq.resolvedLanguageCode == "ur") {
-                    androidx.compose.ui.unit.LayoutDirection.Rtl
-                } else {
-                    androidx.compose.ui.unit.LayoutDirection.Ltr
-                }
+                val mcqLayoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr
 
-                // Question Header Card + Options + Explanation (respects RTL when Urdu is active)
+                // Question Header Card + Options + Explanation
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides mcqLayoutDirection) {
 
                 // Question Header Card

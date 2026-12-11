@@ -589,11 +589,9 @@ fun MockTestResultScreen(
                                         requireVerified = true
                                     )
                                 }
-                                val isRtlMock = com.example.model.isRtlLanguage(resolvedMockMcq.resolvedLanguageCode)
-
                                 CompositionLocalProvider(
                                     androidx.compose.ui.platform.LocalLayoutDirection provides
-                                        if (isRtlMock) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                                        androidx.compose.ui.unit.LayoutDirection.Ltr
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         Spacer(modifier = Modifier.height(8.dp))

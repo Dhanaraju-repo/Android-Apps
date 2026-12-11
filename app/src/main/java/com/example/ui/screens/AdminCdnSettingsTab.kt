@@ -95,17 +95,17 @@ fun AdminCdnSettingsTab(
             state = listState,
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xFFF9F6F0))
-                .padding(16.dp)
+                .background(Color(0xFFF7F4FB))
+                .padding(14.dp)
                 .testTag("admin_cdn_settings_lazy_column"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE2D8C3))
+                    border = BorderStroke(1.dp, Color(0xFFA7E3CA))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -280,10 +280,10 @@ fun AdminCdnConfigurationSection(
     ) {
         // 1. Active Status & Metadata Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFFE2D8C3))
+            border = BorderStroke(1.dp, Color(0xFFC4B5FD))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -449,10 +449,10 @@ fun AdminCdnConfigurationSection(
 
         // 2. Editable CDN Base URL & Controls Card
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFFE2D8C3))
+            border = BorderStroke(1.dp, Color(0xFF93C5FD))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),

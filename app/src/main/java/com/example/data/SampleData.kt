@@ -2059,6 +2059,7 @@ object SampleData {
     }
 
     fun upsertCurrentAffairLocalOnly(ca: CurrentAffair) {
+        if (com.example.util.ContentFileRegistryEngine.isTombstoned(ca.id, appContext)) return
         val idx = currentAffairsState.indexOfFirst { it.id == ca.id }
         if (idx != -1) {
             val existing = currentAffairsState[idx]
@@ -2997,7 +2998,9 @@ object SampleData {
     fun syncPdfDocumentsFromRemote(remoteDocs: List<PdfDocumentModel>) {
         if (remoteDocs.isEmpty()) return
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-            remoteDocs.forEach { remote ->
+            remoteDocs.filterNot {
+                com.example.util.ContentFileRegistryEngine.isTombstoned(it.id, appContext)
+            }.forEach { remote ->
                 val idx = pdfDocumentsState.indexOfFirst { it.id == remote.id }
                 if (idx != -1) {
                     val existing = pdfDocumentsState[idx]
@@ -3079,7 +3082,8 @@ object SampleData {
                 item.appId.trim().equals(cleanAppId, ignoreCase = true)
             val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
-            matchApp && matchSubject && item.isSubjectLevel && matchPublished
+            val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
+            matchApp && matchSubject && item.isSubjectLevel && matchPublished && notDeleted
         }
     }
 
@@ -3101,7 +3105,8 @@ object SampleData {
             val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
             val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
-            matchApp && matchSubject && matchUnit && item.isUnitLevel && matchPublished
+            val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
+            matchApp && matchSubject && matchUnit && item.isUnitLevel && matchPublished && notDeleted
         }
     }
 
@@ -3126,7 +3131,8 @@ object SampleData {
             val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
             val matchTopic = item.topicId.trim().equals(cleanTopicId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
-            matchApp && matchSubject && matchUnit && matchTopic && item.isTopicLevel && matchPublished
+            val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
+            matchApp && matchSubject && matchUnit && matchTopic && item.isTopicLevel && matchPublished && notDeleted
         }
     }
 
@@ -3253,7 +3259,9 @@ object SampleData {
         val normApp = com.example.util.TenantAuthManager.normalizeInternalAppId(appId)
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
             val existingById = webUrlContentsState.associateBy { it.id }.toMutableMap()
-            remoteUrls.forEach { remote ->
+            remoteUrls.filterNot {
+                com.example.util.ContentFileRegistryEngine.isTombstoned(it.id, appContext)
+            }.forEach { remote ->
                 val prev = existingById[remote.id]
                 val winner = if (prev == null || remote.updatedAt >= prev.updatedAt) remote else prev
                 existingById[winner.id] = winner
@@ -5434,7 +5442,11 @@ object SampleData {
             val seenBatchKeys = mutableSetOf<String>()
 
             questionsToInsert.forEach { rawBoundQ ->
-                val boundQ = com.example.util.MultilingualExamManager.ensureMultilingualDraftForUploadedQuestion(rawBoundQ)
+                val withBatch = rawBoundQ.copy(
+                    importBatchId = importBatchId.ifBlank { rawBoundQ.importBatchId },
+                    source = rawBoundQ.source?.takeIf { it.isNotBlank() } ?: fileName.takeIf { it.isNotBlank() }
+                )
+                val boundQ = com.example.util.MultilingualExamManager.ensureMultilingualDraftForUploadedQuestion(withBatch)
                 val keyById = "${boundQ.appId}|${boundQ.subjectId}|${boundQ.unitId}|${boundQ.topicId}|${boundQ.id}"
                 val keyByHash = boundQ.contentHash?.let { "${boundQ.appId}|${boundQ.subjectId}|${boundQ.unitId}|${boundQ.topicId}|$it" }
 

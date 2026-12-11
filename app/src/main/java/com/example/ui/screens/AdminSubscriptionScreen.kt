@@ -73,7 +73,7 @@ fun AdminSubscriptionTab() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F4FB))
             .padding(10.dp)
     ) {
         Text(
@@ -88,39 +88,39 @@ fun AdminSubscriptionTab() {
         ScrollableTabRow(
             selectedTabIndex = selectedTab,
             edgePadding = 0.dp,
-            containerColor = Color.Transparent,
-            contentColor = Color(0xFF2563EB),
-            divider = { HorizontalDivider(color = Color(0xFFE2E8F0)) }
+            containerColor = Color(0xFFEDE9FE),
+            contentColor = Color(0xFF5B21B6),
+            divider = { HorizontalDivider(color = Color(0xFFC4B5FD)) }
         ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Subscription Plans", fontWeight = if(selectedTab == 0) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Subscription Plans", fontWeight = if(selectedTab == 0) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Page Backgrounds", fontWeight = if(selectedTab == 1) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Page Backgrounds", fontWeight = if(selectedTab == 1) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
             Tab(
                 selected = selectedTab == 2,
                 onClick = { selectedTab = 2 },
-                text = { Text("Razorpay Gateway", fontWeight = if(selectedTab == 2) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Razorpay Gateway", fontWeight = if(selectedTab == 2) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
             Tab(
                 selected = selectedTab == 3,
                 onClick = { selectedTab = 3 },
-                text = { Text("Transactions Ledger", fontWeight = if(selectedTab == 3) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Transactions Ledger", fontWeight = if(selectedTab == 3) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
             Tab(
                 selected = selectedTab == 4,
                 onClick = { selectedTab = 4 },
-                text = { Text("Quotes", fontWeight = if(selectedTab == 4) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Quotes", fontWeight = if(selectedTab == 4) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
             Tab(
                 selected = selectedTab == 5,
                 onClick = { selectedTab = 5 },
-                text = { Text("Ad Management", fontWeight = if(selectedTab == 5) FontWeight.Bold else FontWeight.Normal, maxLines = 1) }
+                text = { Text("Ad Management", fontWeight = if(selectedTab == 5) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false) }
             )
         }
         
@@ -227,8 +227,10 @@ fun PlansTabContent(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color.White,
-                    focusedContainerColor = Color.White
+                    unfocusedContainerColor = Color(0xFFFDF8FF),
+                    focusedContainerColor = Color(0xFFFDF8FF),
+                    focusedBorderColor = Color(0xFF5B21B6),
+                    unfocusedBorderColor = Color(0xFFC4B5FD)
                 )
             )
             
@@ -241,12 +243,12 @@ fun PlansTabContent(
                 ) {
                     Icon(Icons.Default.FilterList, contentDescription = "Filter")
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(selectedFilter?.name ?: "All")
+                    Text(selectedFilter?.name ?: "All", maxLines = 1, softWrap = false)
                 }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    containerColor = Color.White
+                    containerColor = Color(0xFFFDF8FF)
                 ) {
                     DropdownMenuItem(text = { Text("All") }, onClick = { onFilterChange(null); expanded = false })
                     PlanStatus.entries.forEach { status ->

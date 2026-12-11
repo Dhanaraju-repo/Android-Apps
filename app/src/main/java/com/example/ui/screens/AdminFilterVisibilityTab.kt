@@ -168,19 +168,19 @@ fun AdminFilterVisibilityTab() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF7F4FB))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // =====================================================================
-        // 1. HEADER HERO BANNER (Compact & Space-Efficient)
+        // 1. HEADER HERO BANNER (Soft Pastel Lavender-Sky — Compact & High-Contrast)
         // =====================================================================
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                border = BorderStroke(1.dp, Color(0xFF334155)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+                border = BorderStroke(1.2.dp, Color(0xFFC4B5FD)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -200,17 +200,13 @@ fun AdminFilterVisibilityTab() {
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFFD4AF37), Color(0xFFF59E0B))
-                                        )
-                                    ),
+                                    .background(Color(0xFF5B21B6)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.FilterList,
                                     contentDescription = null,
-                                    tint = Color(0xFF0F172A),
+                                    tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -218,13 +214,13 @@ fun AdminFilterVisibilityTab() {
                             Column {
                                 Text(
                                     text = "Home Filter Visibility",
-                                    color = Color.White,
+                                    color = Color(0xFF0F172A),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
                                 )
                                 Text(
                                     text = "App-Wise Filter Controls & Live Preview",
-                                    color = Color(0xFF94A3B8),
+                                    color = Color(0xFF4C1D95),
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -233,8 +229,8 @@ fun AdminFilterVisibilityTab() {
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF1E293B),
-                            border = BorderStroke(1.dp, Color(0xFF334155))
+                            color = Color(0xFFE7F9F1),
+                            border = BorderStroke(1.dp, Color(0xFFA7E3CA))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -244,12 +240,12 @@ fun AdminFilterVisibilityTab() {
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
+                                        .background(Color(0xFF047857))
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "Live Backend Sync",
-                                    color = Color(0xFFE2E8F0),
+                                    color = Color(0xFF065F46),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -261,7 +257,7 @@ fun AdminFilterVisibilityTab() {
 
                     Text(
                         text = "Enable or disable filter options (All, Prelims, Mains, General) independently per app. Changes sync persistently to Firestore and Home Screen.",
-                        color = Color(0xFFCBD5E1),
+                        color = Color(0xFF334155),
                         fontSize = 11.5.sp,
                         lineHeight = 15.sp
                     )
@@ -275,9 +271,9 @@ fun AdminFilterVisibilityTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+                border = BorderStroke(1.dp, Color(0xFF93C5FD)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -423,9 +419,9 @@ fun AdminFilterVisibilityTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5)),
+                border = BorderStroke(1.dp, Color(0xFFFECBA1)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -510,9 +506,9 @@ fun AdminFilterVisibilityTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                border = BorderStroke(1.5.dp, Color(0xFF334155)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+                border = BorderStroke(1.2.dp, Color(0xFFA7E3CA)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -528,7 +524,7 @@ fun AdminFilterVisibilityTab() {
                             Icon(
                                 imageVector = Icons.Default.Preview,
                                 contentDescription = null,
-                                tint = Color(0xFFF59E0B),
+                                tint = Color(0xFF047857),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -536,20 +532,22 @@ fun AdminFilterVisibilityTab() {
                                 text = "Home Screen Live Preview",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = Color(0xFF0F172A)
                             )
                         }
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF1E293B),
-                            border = BorderStroke(1.dp, Color(0xFF475569))
+                            color = Color(0xFFFFF0E5),
+                            border = BorderStroke(1.dp, Color(0xFFFECBA1))
                         ) {
                             Text(
                                 text = "Live Interactive",
-                                color = Color(0xFFF59E0B),
+                                color = Color(0xFFC2410C),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -558,14 +556,14 @@ fun AdminFilterVisibilityTab() {
                     Text(
                         text = "This preview shows exactly how the Category Filter Bar will render on '${currentApp.shortName}' Home Screen based on the current toggle states above:",
                         fontSize = 11.5.sp,
-                        color = Color(0xFF94A3B8)
+                        color = Color(0xFF334155)
                     )
 
-                    // Live Filter Bar Container
+                    // Live Filter Bar Container (Soft Pastel Sky)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF1E293B),
-                        border = BorderStroke(1.dp, Color(0xFF334155)),
+                        color = Color(0xFFF6F2FF),
+                        border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -580,8 +578,8 @@ fun AdminFilterVisibilityTab() {
                             if (activeFiltersCount == 0) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF450A0A),
-                                    border = BorderStroke(1.dp, Color(0xFF991B1B)),
+                                    color = Color(0xFFFFEBF0),
+                                    border = BorderStroke(1.dp, Color(0xFFF9B8C9)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -591,14 +589,14 @@ fun AdminFilterVisibilityTab() {
                                         Icon(
                                             imageVector = Icons.Default.Warning,
                                             contentDescription = null,
-                                            tint = Color(0xFFEF4444),
+                                            tint = Color(0xFFBE185D),
                                             modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
-                                            text = "⚠️ All filter chips are disabled! The Home Screen will hide the filter bar and default to displaying all subjects unconditionally.",
+                                            text = "All filter chips are disabled! The Home Screen will hide the filter bar and default to displaying all subjects unconditionally.",
                                             fontSize = 11.5.sp,
-                                            color = Color(0xFFFCA5A5),
+                                            color = Color(0xFF831843),
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -662,12 +660,12 @@ fun AdminFilterVisibilityTab() {
                                     text = "Active Filter: $previewSelectedCategory",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFE2E8F0)
+                                    color = Color(0xFF0F172A)
                                 )
                                 Text(
                                     text = "$activeFiltersCount of 4 Chips Visible",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF94A3B8)
+                                    color = Color(0xFF475569)
                                 )
                             }
                         }
@@ -682,9 +680,9 @@ fun AdminFilterVisibilityTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -862,37 +860,42 @@ private fun PreviewCategoryChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFFFF7A00) else Color(0xFF334155),
-        border = BorderStroke(1.dp, if (isSelected) Color(0xFFFF9E43) else Color(0xFF475569))
+        color = if (isSelected) Color(0xFFC2410C) else Color(0xFFEDE9FE),
+        border = BorderStroke(1.dp, if (isSelected) Color(0xFFC2410C) else Color(0xFFC4B5FD)),
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = if (isSelected) Color.White else Color(0xFF4C1D95),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                color = Color.White,
+                color = if (isSelected) Color.White else Color(0xFF0F172A),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
             )
             Spacer(modifier = Modifier.width(6.dp))
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (isSelected) Color(0xFFFFEDE0) else Color(0xFF1E293B)
+                color = if (isSelected) Color(0xFFFFF0E5) else Color(0xFFE0F2FE)
             ) {
                 Text(
                     text = "$count",
-                    color = if (isSelected) Color(0xFFD9480F) else Color(0xFFCBD5E1),
+                    color = if (isSelected) Color(0xFFC2410C) else Color(0xFF0369A1),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }

@@ -381,7 +381,7 @@ dependencies {
     // implementation(libs.firebase.analytics) // Disabled to prevent unused play-services-measurement & ads-adservices binding to MEASUREMENT_SERVICE
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
-    // implementation(libs.firebase.functions) // Disabled for Firebase Spark Plan (no Cloud Functions deployment)
+    implementation(libs.firebase.functions)
     implementation(libs.firebase.storage)
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)

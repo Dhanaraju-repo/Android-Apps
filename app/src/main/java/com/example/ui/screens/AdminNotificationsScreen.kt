@@ -66,41 +66,42 @@ fun AdminNotificationsTab() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .background(Color(0xFFEDE9FE))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("Notifications & Broadcasts", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                Text("Send announcements, alerts, and banners to users", fontSize = 11.5.sp, color = Color(0xFF64748B))
+                Text("Send announcements, alerts, and banners to users", fontSize = 11.5.sp, color = Color(0xFF4C1D95))
             }
             OutlinedButton(
                 onClick = { showGlobalGuidelines = true },
                 shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
             ) {
-                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF2563EB))
+                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFF5B21B6))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Guidelines", fontSize = 11.5.sp, color = Color(0xFF2563EB), fontWeight = FontWeight.Bold)
+                Text("Guidelines", fontSize = 11.5.sp, color = Color(0xFF5B21B6), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
 
         ScrollableTabRow(
             selectedTabIndex = selectedTabIndex,
             edgePadding = 16.dp,
-            containerColor = Color.White,
-            contentColor = Color(0xFF2563EB),
+            containerColor = Color(0xFFF6F2FF),
+            contentColor = Color(0xFF5B21B6),
             indicator = { tabPositions ->
                 if (selectedTabIndex < tabPositions.size) {
                     TabRowDefaults.Indicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = Color(0xFF2563EB),
+                        color = Color(0xFF5B21B6),
                         height = 3.dp
                     )
                 }
             },
-            divider = { HorizontalDivider(color = Color(0xFFE2E8F0)) }
+            divider = { HorizontalDivider(color = Color(0xFFC4B5FD)) }
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
@@ -110,7 +111,9 @@ fun AdminNotificationsTab() {
                         Text(
                             text = title,
                             fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selectedTabIndex == index) Color(0xFF2563EB) else Color(0xFF64748B)
+                            color = if (selectedTabIndex == index) Color(0xFF5B21B6) else Color(0xFF475569),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 )
@@ -121,7 +124,7 @@ fun AdminNotificationsTab() {
             modifier = Modifier
                 .fillMaxSize()
                 .weight(1f)
-                .background(Color(0xFFF8FAFC))
+                .background(Color(0xFFF7F4FB))
         ) {
             when (selectedTabIndex) {
                 0 -> NotificationCreateTab(
@@ -505,13 +508,13 @@ fun NotificationCreateTab(onNotificationCreated: () -> Unit = {}) {
             }
         }
 
-        // LIVE MOBILE NOTIFICATION PREVIEW
+        // LIVE MOBILE NOTIFICATION PREVIEW (Soft Pastel Sky)
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF050B18), RoundedCornerShape(16.dp))
-                    .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(16.dp))
+                    .background(Color(0xFFE0F2FE), RoundedCornerShape(16.dp))
+                    .border(1.2.dp, Color(0xFF93C5FD), RoundedCornerShape(16.dp))
                     .padding(14.dp)
             ) {
                 Row(
@@ -519,9 +522,9 @@ fun NotificationCreateTab(onNotificationCreated: () -> Unit = {}) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("📱 LIVE IN-APP PREVIEW", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color(0xFF38BDF8))
-                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF10B981).copy(alpha = 0.2f)) {
-                        Text("REAL-TIME", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF34D399), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    Text("LIVE IN-APP PREVIEW", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color(0xFF0369A1))
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFE7F9F1), border = BorderStroke(1.dp, Color(0xFFA7E3CA))) {
+                        Text("REAL-TIME", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), maxLines = 1, softWrap = false)
                     }
                 }
 

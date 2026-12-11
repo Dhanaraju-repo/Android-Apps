@@ -1184,10 +1184,8 @@ private fun QuestionContentCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val isRtl = resolvedMcq.resolvedLanguageCode == "ur"
             CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides
-                    if (isRtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Question Text

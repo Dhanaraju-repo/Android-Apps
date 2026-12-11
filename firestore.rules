@@ -612,10 +612,37 @@ service cloud.firestore {
           (!('appId' in request.resource.data) || request.resource.data.appId == appId);
         allow delete: if isAdminForApp(appId);
       }
+      match /content_files/{fileId} {
+        allow read: if isAdminForApp(appId) || (resource.data.publishedToStudents == true);
+        allow create, update: if isAdminForApp(appId) &&
+          request.resource.data.appId == appId &&
+          ('fileId' in request.resource.data) &&
+          request.resource.data.fileId == fileId;
+        allow delete: if isAdminForApp(appId);
+      }
       match /metrics/{docId} {
         allow read: if true;
         allow write: if isAdminForApp(appId);
       }
+    }
+
+    // =========================================================================
+    // 2b. CENTRALIZED ANDROID CONFIGURATION & SECRET MANAGEMENT (ZERO-TRUST)
+    // Secrets live solely in app_service_secrets and are NEVER client-readable.
+    // Metadata and audit logs are Super-Admin read-only; writes occur via Cloud Functions.
+    // =========================================================================
+    match /app_service_secrets/{configId} {
+      allow read, write: if false;
+    }
+
+    match /app_service_configs/{configId} {
+      allow read: if isAuthorizedAdmin();
+      allow write: if false;
+    }
+
+    match /config_audit_logs/{logId} {
+      allow read: if isAuthorizedAdmin();
+      allow write: if false;
     }
 
     match /syllabus_subjects/{subjectId} {

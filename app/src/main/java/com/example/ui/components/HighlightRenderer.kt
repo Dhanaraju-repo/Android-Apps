@@ -38,15 +38,13 @@ data class HighlightSegment(
 
 /**
  * Universal HighlightRenderer component that applies soft pastel background styles to text.
- * Extensively optimized to support all 22 official Indian languages:
- * Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili,
- * Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil,
- * Telugu, and Urdu.
+ * Optimized to support English and Indian regional examination scripts:
+ * Assamese, Bengali, Gujarati, Hindi, Kannada, Malayalam, Manipuri, Marathi,
+ * Nepali, Odia, Punjabi, Sanskrit, Tamil, and Telugu.
  *
  * Major features:
- * 1. RTL script alignment (Urdu, Kashmiri, Sindhi) is automatically mapped using local LayoutDirection.
- * 2. South-Asian complex script bounds scaling to prevent conjunct/subscript vertical clipping.
- * 3. FlowRow word boundary wrapping preserving original space and punctuation.
+ * 1. Clean LTR alignment with South-Asian complex script bounds scaling to prevent conjunct/subscript clipping.
+ * 2. FlowRow word boundary wrapping preserving original space and punctuation.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,25 +63,13 @@ fun HighlightRenderer(
 ) {
     if (text.isBlank()) return
 
-    // 1. Language Script Intelligence Detection
-    // Urdu, Kashmiri, Sindhi use Arabic-based script written from Right-To-Left (RTL)
-    val hasRtlArabicScript = remember(text) {
-        text.any { it.code in 0x0600..0x06FF }
-    }
-
     // Devanagari, Bengali/Assamese, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam complex scripts
     val hasComplexIndicScript = remember(text) {
         text.any { it.code in 0x0900..0x0D7F }
     }
 
-    val calculatedLayoutDirection = if (hasRtlArabicScript) LayoutDirection.Rtl else LayoutDirection.Ltr
-    val calculatedArrangement = remember(horizontalArrangement, hasRtlArabicScript) {
-        if (hasRtlArabicScript && horizontalArrangement == Arrangement.Start) {
-            Arrangement.End
-        } else {
-            horizontalArrangement
-        }
-    }
+    val calculatedLayoutDirection = LayoutDirection.Ltr
+    val calculatedArrangement = horizontalArrangement
 
     // Parse the text into clean text and highlight segments
     val finalSegments = remember(text, queryPhrases, queryHighlightType) {
@@ -140,7 +126,7 @@ fun HighlightRenderer(
                         highlightType = token.type,
                         config = highlightConfig,
                         hasComplexIndicScript = hasComplexIndicScript,
-                        hasRtlArabicScript = hasRtlArabicScript
+                        hasRtlArabicScript = false
                     )
                 } else {
                     Text(
@@ -150,7 +136,7 @@ fun HighlightRenderer(
                         fontWeight = fontWeight,
                         color = color,
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            textDirection = if (hasRtlArabicScript) TextDirection.Rtl else TextDirection.Ltr
+                            textDirection = TextDirection.Ltr
                         ),
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )

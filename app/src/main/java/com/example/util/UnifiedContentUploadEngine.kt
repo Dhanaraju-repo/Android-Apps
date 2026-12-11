@@ -1105,7 +1105,13 @@ object UnifiedUploadCoordinator {
         urlModel: WebUrlContentModel,
         target: UploadDestinationTarget? = null
     ) {
+        UrlArticleContentEngine.clearCachedArticleAndTranslations(
+            context = context,
+            rawUrl = urlModel.normalizedUrl.ifBlank { urlModel.url },
+            contentHash = urlModel.sourceContentHash
+        )
         SampleData.deleteWebUrlContent(urlModel.id)
+        ContentFileRegistryEngine.registryRevision.intValue += 1
         UploadHistoryStore.record(
             context = context,
             entry = UploadHistoryEntry(
@@ -1120,7 +1126,7 @@ object UnifiedUploadCoordinator {
                 topicId = urlModel.topicId,
                 level = urlModel.contentLevel.value,
                 status = "REMOVED",
-                summary = "Removed website URL (${urlModel.sourceHost})"
+                summary = "Removed website URL (${urlModel.sourceHost}) & associated cached translations"
             )
         )
     }

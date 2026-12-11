@@ -1821,12 +1821,13 @@ private fun PosterEditorDialog(
 
                                         Button(
                                             onClick = { launchPosterCropPicker() },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
-                                            shape = RoundedCornerShape(8.dp)
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                         ) {
                                             Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Choose from Device Gallery", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Choose from Device Gallery", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                         }
 
                                         if (imageUrl.isNotBlank() && imageUrl.startsWith("file://")) {

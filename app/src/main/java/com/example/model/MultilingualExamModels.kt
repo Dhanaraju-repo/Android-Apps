@@ -17,8 +17,6 @@ fun normalizeTranslationLanguageCode(code: String?): String {
     val clean = code?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
     return when {
         clean.isBlank() -> "en"
-        clean == "ur" || clean == "urdu" || clean == "اردو" || clean == "um" ||
-            clean.startsWith("ur-") || clean.startsWith("ur_") -> "ur"
         clean == "en" || clean == "english" || clean.startsWith("en-") || clean.startsWith("en_") -> "en"
         clean == "te" || clean == "telugu" || clean.startsWith("te-") -> "te"
         clean == "hi" || clean == "hindi" || clean.startsWith("hi-") -> "hi"
@@ -36,7 +34,7 @@ fun normalizeTranslationLanguageCode(code: String?): String {
     }
 }
 
-fun isRtlLanguage(code: String): Boolean = normalizeTranslationLanguageCode(code) == "ur"
+fun isRtlLanguage(@Suppress("UNUSED_PARAMETER") code: String): Boolean = false
 
 enum class TranslationWorkflowStatus(val code: String, val label: String) {
     PENDING("PENDING", "Pending"),
@@ -310,8 +308,7 @@ object SupportedLanguageCatalog {
         SupportedLanguage("or", "Odia", "ଓଡ଼ିଆ", "Odia"),
         SupportedLanguage("gu", "Gujarati", "ગુજરાતી", "Gujarati"),
         SupportedLanguage("as", "Assamese", "অসমীয়া", "Assamese"),
-        SupportedLanguage("pa", "Punjabi", "ਪੰਜਾਬੀ", "Gurmukhi"),
-        SupportedLanguage("ur", "Urdu", "اردو", "Arabic")
+        SupportedLanguage("pa", "Punjabi", "ਪੰਜਾਬੀ", "Gurmukhi")
     )
 
     private val byCode = allLanguages.associateBy { it.code.lowercase() }

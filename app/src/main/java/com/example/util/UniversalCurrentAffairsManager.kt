@@ -55,7 +55,6 @@ object UniversalCurrentAffairsManager {
         MediumMappingInfo("TM", "Telugu Medium", "Telugu", "తెలుగు", "te", "te-IN"),
         MediumMappingInfo("EM", "English Medium", "English", "English", "en", "en-IN"),
         MediumMappingInfo("HM", "Hindi Medium", "Hindi", "हिन्दी", "hi", "hi-IN"),
-        MediumMappingInfo("UM", "Urdu Medium", "Urdu", "اردو", "ur", "ur-IN"),
         MediumMappingInfo("TAM", "Tamil Medium", "Tamil", "தமிழ்", "ta", "ta-IN"),
         MediumMappingInfo("KM", "Kannada Medium", "Kannada", "ಕನ್ನಡ", "kn", "kn-IN"),
         MediumMappingInfo("MM", "Malayalam Medium", "Malayalam", "മലയാളം", "ml", "ml-IN"),
@@ -93,19 +92,18 @@ object UniversalCurrentAffairsManager {
             normalized.contains("telugu") || normalized == "tm" || normalized.startsWith("te-") -> MEDIUM_REGISTRY[0]
             normalized.contains("english") || normalized == "em" || normalized.startsWith("en-") -> MEDIUM_REGISTRY[1]
             normalized.contains("hindi") || normalized == "hm" || normalized.startsWith("hi-") -> MEDIUM_REGISTRY[2]
-            normalized.contains("urdu") || normalized == "um" || normalized.startsWith("ur-") -> MEDIUM_REGISTRY[3]
-            normalized.contains("tamil") || normalized == "tam" || normalized.startsWith("ta-") -> MEDIUM_REGISTRY[4]
-            normalized.contains("kannada") || normalized == "km" || normalized.startsWith("kn-") -> MEDIUM_REGISTRY[5]
-            normalized.contains("malayalam") || normalized == "mm" || normalized.startsWith("ml-") -> MEDIUM_REGISTRY[6]
-            normalized.contains("marathi") || normalized == "mrm" || normalized.startsWith("mr-") -> MEDIUM_REGISTRY[7]
-            normalized.contains("gujarati") || normalized == "gm" || normalized.startsWith("gu-") -> MEDIUM_REGISTRY[8]
-            normalized.contains("bengali") || normalized == "bm" || normalized.startsWith("bn-") -> MEDIUM_REGISTRY[9]
-            normalized.contains("odia") || normalized == "om" || normalized.startsWith("or-") -> MEDIUM_REGISTRY[10]
-            normalized.contains("punjabi") || normalized == "pm" || normalized.startsWith("pa-") -> MEDIUM_REGISTRY[11]
-            normalized.contains("assamese") || normalized == "asm" || normalized.startsWith("as-") -> MEDIUM_REGISTRY[12]
-            normalized.contains("manipuri") || normalized == "mnim" || normalized.startsWith("mni") -> MEDIUM_REGISTRY[13]
-            normalized.contains("mizo") || normalized == "mizm" || normalized.startsWith("lus") -> MEDIUM_REGISTRY[14]
-            normalized.contains("nepali") || normalized == "nm" || normalized.startsWith("ne-") -> MEDIUM_REGISTRY[15]
+            normalized.contains("tamil") || normalized == "tam" || normalized.startsWith("ta-") -> MEDIUM_REGISTRY[3]
+            normalized.contains("kannada") || normalized == "km" || normalized.startsWith("kn-") -> MEDIUM_REGISTRY[4]
+            normalized.contains("malayalam") || normalized == "mm" || normalized.startsWith("ml-") -> MEDIUM_REGISTRY[5]
+            normalized.contains("marathi") || normalized == "mrm" || normalized.startsWith("mr-") -> MEDIUM_REGISTRY[6]
+            normalized.contains("gujarati") || normalized == "gm" || normalized.startsWith("gu-") -> MEDIUM_REGISTRY[7]
+            normalized.contains("bengali") || normalized == "bm" || normalized.startsWith("bn-") -> MEDIUM_REGISTRY[8]
+            normalized.contains("odia") || normalized == "om" || normalized.startsWith("or-") -> MEDIUM_REGISTRY[9]
+            normalized.contains("punjabi") || normalized == "pm" || normalized.startsWith("pa-") -> MEDIUM_REGISTRY[10]
+            normalized.contains("assamese") || normalized == "asm" || normalized.startsWith("as-") -> MEDIUM_REGISTRY[11]
+            normalized.contains("manipuri") || normalized == "mnim" || normalized.startsWith("mni") -> MEDIUM_REGISTRY[12]
+            normalized.contains("mizo") || normalized == "mizm" || normalized.startsWith("lus") -> MEDIUM_REGISTRY[13]
+            normalized.contains("nepali") || normalized == "nm" || normalized.startsWith("ne-") -> MEDIUM_REGISTRY[14]
             else -> MEDIUM_REGISTRY[1]
         }
     }

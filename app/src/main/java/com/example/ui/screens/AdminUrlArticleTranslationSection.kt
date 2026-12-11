@@ -98,8 +98,8 @@ fun AdminUrlArticleTranslationSection() {
         item {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = Color(0xFFF3F0FF),
+                border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,13 +110,13 @@ fun AdminUrlArticleTranslationSection() {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "URL Article 3-Language Studio",
+                                text = "URL Article 2-Language Studio",
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A)
+                                color = Color(0xFF1E1B4B)
                             )
                             Text(
-                                text = "Fetch full formatted URL articles, translate into 3 languages, verify/approve, and control student visibility independently.",
+                                text = "Fetch full formatted URL articles, translate into English + Exam Secondary Language, verify/approve, and control student visibility.",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF475569)
                             )
@@ -215,7 +215,7 @@ fun AdminUrlArticleTranslationSection() {
                                 }
                                 bulkProgressText = null
                                 isBulkTranslating = false
-                                Toast.makeText(context, "Prepared $processed URL article(s) in 3 languages.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Prepared $processed URL article(s) in 2 languages.", Toast.LENGTH_SHORT).show()
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
@@ -226,7 +226,13 @@ fun AdminUrlArticleTranslationSection() {
                     ) {
                         Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(bulkProgressText ?: "Fetch & Prepare Visible Articles (3 Langs)", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = bulkProgressText ?: "Fetch & Prepare Visible Articles (2 Langs)",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -236,7 +242,7 @@ fun AdminUrlArticleTranslationSection() {
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.White,
+                    color = Color(0xFFF6F9FC),
                     border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -352,8 +358,8 @@ private fun AdminUrlArticleSummaryCard(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = Color(0xFFF6F9FC),
+        border = BorderStroke(1.dp, Color(0xFFDBEAFE)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -447,7 +453,7 @@ private fun AdminUrlArticleSummaryCard(
 
             Button(
                 onClick = onReviewClick,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -455,7 +461,14 @@ private fun AdminUrlArticleSummaryCard(
             ) {
                 Icon(Icons.Default.RateReview, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Preview, Translate & Approve (3 Langs)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Preview, Translate & Approve (2 Langs)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

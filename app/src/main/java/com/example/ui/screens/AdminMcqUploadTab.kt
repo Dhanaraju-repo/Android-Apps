@@ -135,10 +135,10 @@ fun AdminMcqUploadTab() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
-            .padding(6.dp)
+            .background(Color(0xFFF7F4FB))
+            .padding(8.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = "JSON MCQ Upload Management",

@@ -81,6 +81,65 @@ object UrlArticleContentEngine {
         context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
     }
 
+    /**
+     * Clears only cached extracted HTML and cached translations belonging to a single URL/hash.
+     * Preserves all other cached articles and translations.
+     */
+    fun clearCachedArticleAndTranslations(
+        context: Context?,
+        rawUrl: String,
+        contentHash: String = ""
+    ): Int {
+        val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
+            .ifBlank { rawUrl.trim().lowercase(Locale.US) }
+        var removedCount = 0
+
+        if (normUrl.isNotBlank() && memoryFetchCache.remove(normUrl) != null) {
+            removedCount++
+        }
+
+        val matchingPrefixes = buildList {
+            if (contentHash.isNotBlank()) add("${contentHash.trim()}_")
+            if (normUrl.isNotBlank()) add("${normUrl}_")
+        }
+        if (matchingPrefixes.isNotEmpty()) {
+            val keysToDrop = memoryTranslationCache.keys.filter { key ->
+                matchingPrefixes.any { prefix -> key.startsWith(prefix) }
+            }
+            keysToDrop.forEach { key ->
+                if (memoryTranslationCache.remove(key) != null) removedCount++
+            }
+        }
+
+        val prefs = context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs != null) {
+            val editor = prefs.edit()
+            var dirty = false
+            if (normUrl.isNotBlank()) {
+                val fetchPrefKey = "$KEY_FETCH_PREFIX$normUrl"
+                if (prefs.contains(fetchPrefKey)) {
+                    editor.remove(fetchPrefKey)
+                    dirty = true
+                    removedCount++
+                }
+            }
+            if (matchingPrefixes.isNotEmpty()) {
+                prefs.all.keys.forEach { prefKey ->
+                    if (prefKey.startsWith(KEY_TRANS_PREFIX)) {
+                        val suffix = prefKey.removePrefix(KEY_TRANS_PREFIX)
+                        if (matchingPrefixes.any { prefix -> suffix.startsWith(prefix) }) {
+                            editor.remove(prefKey)
+                            dirty = true
+                            removedCount++
+                        }
+                    }
+                }
+            }
+            if (dirty) editor.apply()
+        }
+        return removedCount
+    }
+
     fun computeContentHash(title: String, summary: String, content: String): String {
         val raw = "${title.trim()}\n${summary.trim()}\n${content.trim()}"
         if (raw.isBlank()) return ""
@@ -205,8 +264,19 @@ object UrlArticleContentEngine {
 
         val siteName = extractMetaContent(rawHtml, "og:site_name")
             .ifBlank { host }
-        val publishedDate = extractMetaContent(rawHtml, "article:published_time")
-            .take(10)
+        val canonicalUrl = Regex(
+            "<link\\b[^>]*rel=[\"']canonical[\"'][^>]*href=[\"']([^\"']+)[\"'][^>]*>|<link\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*rel=[\"']canonical[\"'][^>]*>",
+            RegexOption.IGNORE_CASE
+        ).find(rawHtml)?.let { m ->
+            resolveHttpUrl(sourceUrl, m.groupValues[1].ifBlank { m.groupValues[2] })
+        }.orEmpty().ifBlank { sourceUrl.trim() }
+
+        val publishedDate = listOf(
+            extractMetaContent(rawHtml, "article:published_time"),
+            extractMetaContent(rawHtml, "pubdate"),
+            Regex("<time\\b[^>]*datetime=[\"']([^\"']+)[\"'][^>]*>", RegexOption.IGNORE_CASE)
+                .find(rawHtml)?.groupValues?.getOrNull(1).orEmpty()
+        ).firstOrNull { it.isNotBlank() }.orEmpty().take(10)
 
         val ogImage = resolveHttpUrl(sourceUrl, extractMetaContent(rawHtml, "og:image"))
         val collectedImages = linkedSetOf<String>().apply {
@@ -225,7 +295,7 @@ object UrlArticleContentEngine {
             .replace(Regex("<form[\\s\\S]*?</form>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<!--[\\s\\S]*?-->"), " ")
 
-        val scopeHtml = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
+        val scopeRaw = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
             .find(cleanedHtml)?.groupValues?.getOrNull(1)
             ?: Regex("<main[^>]*>([\\s\\S]*?)</main>", RegexOption.IGNORE_CASE)
                 .find(cleanedHtml)?.groupValues?.getOrNull(1)
@@ -233,15 +303,26 @@ object UrlArticleContentEngine {
                 .find(cleanedHtml)?.groupValues?.getOrNull(1)
             ?: cleanedHtml
 
+        // Tag <ol> list items with explicit ordinal indices so ordered lists retain numbering
+        val scopeHtml = Regex("<ol\\b[^>]*>([\\s\\S]*?)</ol>", RegexOption.IGNORE_CASE)
+            .replace(scopeRaw) { olMatch ->
+                var itemIdx = 0
+                Regex("<li\\b([^>]*)>([\\s\\S]*?)</li>", RegexOption.IGNORE_CASE)
+                    .replace(olMatch.groupValues[1]) { liMatch ->
+                        itemIdx++
+                        "<li data-ol-index=\"$itemIdx\"${liMatch.groupValues[1]}>${liMatch.groupValues[2]}</li>"
+                    }
+            }
+
         val markdownLines = mutableListOf<String>()
         val blockPattern = Regex(
-            "<(h[1-4]|p|li|blockquote)[^>]*>([\\s\\S]*?)</\\1>|<img\\b([^>]*)/?>",
+            "<(h[1-4]|p|li|blockquote|figcaption)([^>]*)>([\\s\\S]*?)</\\1>|<img\\b([^>]*)/?>",
             RegexOption.IGNORE_CASE
         )
         blockPattern.findAll(scopeHtml).forEach { match ->
             val tag = match.groupValues[1].lowercase(Locale.US)
             if (tag.isBlank()) {
-                val attrs = match.groupValues[3]
+                val attrs = match.groupValues[4]
                 val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
                     .find(attrs)?.groupValues?.getOrNull(1).orEmpty()
                 val resolvedImg = resolveHttpUrl(sourceUrl, rawSrc)
@@ -252,7 +333,8 @@ object UrlArticleContentEngine {
                     markdownLines.add("![${alt.ifBlank { "Article figure" }}]($resolvedImg)")
                 }
             } else {
-                val innerRaw = match.groupValues[2]
+                val attrs = match.groupValues[2]
+                val innerRaw = match.groupValues[3]
                 // Extract any nested inline images cleanly
                 Regex("<img\\b([^>]*)/?>", RegexOption.IGNORE_CASE).findAll(innerRaw).forEach { imgM ->
                     val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
@@ -260,18 +342,25 @@ object UrlArticleContentEngine {
                     val resolvedImg = resolveHttpUrl(sourceUrl, rawSrc)
                     if (resolvedImg.isNotBlank() && !isNoiseImageUrl(resolvedImg)) {
                         collectedImages.add(resolvedImg)
+                        val alt = Regex("alt=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE)
+                            .find(imgM.groupValues[1])?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
+                        markdownLines.add("![${alt.ifBlank { "Article figure" }}]($resolvedImg)")
                     }
                 }
-                val boldNormalized = innerRaw
-                    .replace(Regex("<(?:strong|b)[^>]*>([\\s\\S]*?)</(?:strong|b)>", RegexOption.IGNORE_CASE), "**$1**")
-                val text = cleanInlineText(boldNormalized)
-                if (text.length >= 2) {
+                val textWithFormatting = cleanInlineTextPreservingFormatting(innerRaw, sourceUrl)
+                if (textWithFormatting.length >= 2) {
                     val formatted = when (tag) {
-                        "h1", "h2" -> if (text.equals(resolvedTitle, ignoreCase = true) && markdownLines.isEmpty()) "" else "## $text"
-                        "h3", "h4" -> "### $text"
-                        "blockquote" -> "> $text"
-                        "li" -> "- $text"
-                        else -> text
+                        "h1" -> if (textWithFormatting.equals(resolvedTitle, ignoreCase = true) && markdownLines.isEmpty()) "" else "# $textWithFormatting"
+                        "h2" -> if (textWithFormatting.equals(resolvedTitle, ignoreCase = true) && markdownLines.isEmpty()) "" else "## $textWithFormatting"
+                        "h3" -> "### $textWithFormatting"
+                        "h4" -> "#### $textWithFormatting"
+                        "blockquote" -> "> $textWithFormatting"
+                        "figcaption" -> "_${textWithFormatting}_"
+                        "li" -> {
+                            val ord = Regex("data-ol-index=\"(\\d+)\"").find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            if (ord != null) "$ord. $textWithFormatting" else "• $textWithFormatting"
+                        }
+                        else -> textWithFormatting
                     }
                     if (formatted.isNotBlank()) {
                         markdownLines.add(formatted)
@@ -284,7 +373,7 @@ object UrlArticleContentEngine {
             .joinToString("\n")
             .trim()
             .ifBlank {
-                cleanInlineText(scopeHtml)
+                cleanInlineTextPreservingFormatting(scopeHtml, sourceUrl)
                     .split(Regex("(?<=\\.)\\s{2,}|\\n+"))
                     .filter { it.trim().length > 12 }
                     .joinToString("\n")
@@ -302,7 +391,7 @@ object UrlArticleContentEngine {
         val hash = computeContentHash(resolvedTitle, finalSummary, finalMarkdown)
         return ExtractedUrlArticleSnapshot(
             normalizedUrl = normUrl,
-            sourceUrl = sourceUrl.trim(),
+            sourceUrl = canonicalUrl,
             title = resolvedTitle,
             summary = finalSummary,
             markdownContent = finalMarkdown,
@@ -324,6 +413,22 @@ object UrlArticleContentEngine {
         val m = pattern.find(html) ?: return ""
         val raw = m.groupValues[1].ifBlank { m.groupValues[2] }
         return decodeHtmlEntities(raw).trim()
+    }
+
+    private fun cleanInlineTextPreservingFormatting(raw: String, baseUrl: String): String {
+        val withLinks = Regex("<a\\b[^>]*href=[\"']([^\"']*)[\"'][^>]*>([\\s\\S]*?)</a>", RegexOption.IGNORE_CASE)
+            .replace(raw) { m ->
+                val resolvedHref = resolveHttpUrl(baseUrl, m.groupValues[1])
+                val label = cleanInlineText(m.groupValues[2])
+                when {
+                    label.isBlank() -> ""
+                    resolvedHref.isNotBlank() -> "[$label]($resolvedHref)"
+                    else -> label
+                }
+            }
+        val boldNormalized = withLinks
+            .replace(Regex("<(?:strong|b)[^>]*>([\\s\\S]*?)</(?:strong|b)>", RegexOption.IGNORE_CASE), "**$1**")
+        return cleanInlineText(boldNormalized)
     }
 
     private fun cleanInlineText(raw: String): String {
@@ -485,7 +590,7 @@ object UrlArticleContentEngine {
     }
 
     // =========================================================================
-    // 3-LANGUAGE FETCH + AUTO-PREPARE PIPELINE (CURRENT AFFAIRS & SYLLABUS URLS)
+    // 2-LANGUAGE FETCH + AUTO-PREPARE PIPELINE (CURRENT AFFAIRS & SYLLABUS URLS)
     // =========================================================================
 
     suspend fun fetchAndPrepareTranslationsForCurrentAffair(
@@ -545,6 +650,7 @@ object UrlArticleContentEngine {
 
         val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
         val nonEnglishTargets = targetLanguageCodes
+            .filterNot { LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
             .map { normalizeTranslationLanguageCode(it) }
             .filter { it.isNotBlank() && it != "en" }
             .distinct()
@@ -695,6 +801,7 @@ object UrlArticleContentEngine {
 
         val normUrl = ExternalArticleUtils.normalizeExternalArticleUrl(rawUrl)
         val nonEnglishTargets = targetLanguageCodes
+            .filterNot { LanguagePolicyEngine.isRemovedLegacyLanguage(it) }
             .map { normalizeTranslationLanguageCode(it) }
             .filter { it.isNotBlank() && it != "en" }
             .distinct()
@@ -1181,13 +1288,14 @@ object UrlArticleContentEngine {
             }
         }
         if (translatedContent.isNotBlank()) {
+            val mdLinkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
             val cleanBody = translatedContent.lines()
                 .filterNot { it.trim().startsWith("![") }
-                .joinToString("\n")
+                .joinToString("\n") { line -> mdLinkRegex.replace(line, "$1") }
                 .trim()
             val cleanSource = englishContent.lines()
                 .filterNot { it.trim().startsWith("![") }
-                .joinToString("\n")
+                .joinToString("\n") { line -> mdLinkRegex.replace(line, "$1") }
                 .trim()
             if (cleanBody.isNotBlank()) {
                 val bodyCheck = EducationalTranslationEngine.validateTranslationOutput(

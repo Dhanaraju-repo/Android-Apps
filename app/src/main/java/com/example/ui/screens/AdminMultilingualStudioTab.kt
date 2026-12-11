@@ -20,33 +20,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SampleData
 import com.example.model.*
-import com.example.util.ExamConsolidationMigrationEngine
-import com.example.util.FirebaseSyncManager
+import com.example.util.LanguagePolicyEngine
 import com.example.util.MultilingualExamManager
-import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * Compact, mobile-first Unified Translation Studio shell:
- * 0 -> Translate & Verify (Default unified translation workspace for EN, Mother Tongue, 3rd Language)
- * 1 -> URL Articles (3-language URL article fetch, preview, verify, approve & visibility controls)
+ * Compact, mobile-first Unified Translation Studio shell (2-Language Policy):
+ * 0 -> Translate & Verify (Paginated 25/page workspace for EN + State Mother Tongue / Central Hindi)
+ * 1 -> URL Articles (2-language URL article fetch, preview, verify, approve & visibility controls)
  * 2 -> MCQs & JSON (Question catalog creation, validation & JSON import/export)
- * 3 -> Unified Exams (Exam config, 3-language binding & visibility)
+ * 3 -> Unified Exams (Exam config, 2-language binding & visibility)
  * 4 -> Visibility (App-level language visibility controls for Individual, Selected, or All apps)
- * 5 -> Localized Alerts (EN, Mother Tongue & Urdu exam notifications)
- * 6 -> Migration & Audit (Safe legacy consolidation & rollback)
+ * 5 -> Localized Alerts (EN + Official 2nd Language exam notifications)
  */
 @Composable
 fun AdminMultilingualStudioTab() {
@@ -57,22 +50,21 @@ fun AdminMultilingualStudioTab() {
         "MCQs & JSON",
         "Exams",
         "Visibility",
-        "Alerts",
-        "Migration"
+        "Alerts"
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
+            .background(Color(0xFFF3F6FB))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Slim unified header + scrollable tab pills (minimal vertical chrome for mobile)
+        // Slim unified header + scrollable tab pills (soft pastel lavender/sky tint)
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            color = Color(0xFFEDE9FE),
+            border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -87,13 +79,13 @@ fun AdminMultilingualStudioTab() {
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF2563EB).copy(alpha = 0.12f)),
+                            .background(Color(0xFF6D28D9).copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Translate,
                             contentDescription = "Translation Studio",
-                            tint = Color(0xFF2563EB),
+                            tint = Color(0xFF5B21B6),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -101,21 +93,23 @@ fun AdminMultilingualStudioTab() {
                         text = "Unified Translation Studio",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A),
+                        color = Color(0xFF1E1B4B),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFEFF6FF),
-                        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                        color = Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, Color(0xFFBAE6FD))
                     ) {
                         Text(
-                            text = "EN • State • اردو",
+                            text = "EN • 2nd Lang",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1D4ED8),
+                            color = Color(0xFF0369A1),
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -127,17 +121,23 @@ fun AdminMultilingualStudioTab() {
                         Surface(
                             onClick = { subTab = idx },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) Color(0xFF2563EB) else Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.testTag("admin_multilingual_subtab_$idx")
+                            color = if (selected) Color(0xFF5B21B6) else Color(0xFFF5F3FF),
+                            border = BorderStroke(1.dp, if (selected) Color(0xFF4C1D95) else Color(0xFFD8D0FA)),
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .testTag("admin_multilingual_subtab_$idx")
                         ) {
-                            Text(
-                                text = subTabs[idx],
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else Color(0xFF334155),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = subTabs[idx],
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else Color(0xFF312E81),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -151,8 +151,7 @@ fun AdminMultilingualStudioTab() {
                 2 -> AdminMultilingualMcqPanel()
                 3 -> AdminUnifiedExamsPanel()
                 4 -> AdminTranslationVisibilityPanel()
-                5 -> AdminLocalizedAlertsPanel()
-                6 -> AdminMigrationAuditPanel()
+                else -> AdminLocalizedAlertsPanel()
             }
         }
     }
@@ -177,34 +176,30 @@ private fun AdminTranslationVisibilityPanel() {
         }
     }
 
-    val motherLangCodeForSingle = remember(selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
+    val secondaryLangCodeForScope = remember(selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
         val sampleAppId = if (selectedScope == TranslationVisibilityScope.SELECTED_APPS) {
             selectedMultiAppIds.firstOrNull().orEmpty().ifBlank { selectedIndividualAppId }
         } else {
             selectedIndividualAppId
         }
-        MultilingualExamManager.getSecondaryLanguageForExam(sampleAppId)
+        LanguagePolicyEngine.resolveSecondaryLanguageCode(sampleAppId)
     }
 
-    val urduVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, selectedMultiAppIds) {
+    val secondaryVisibleForScope = remember(
+        visibilityCfg,
+        selectedScope,
+        selectedIndividualAppId,
+        selectedMultiAppIds,
+        secondaryLangCodeForScope
+    ) {
         when (selectedScope) {
-            TranslationVisibilityScope.ALL_APPS -> !visibilityCfg.hideAllTranslationsGlobally && ("ur" !in visibilityCfg.globalHiddenLanguages)
-            TranslationVisibilityScope.INDIVIDUAL_APP -> MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, "ur")
+            TranslationVisibilityScope.ALL_APPS ->
+                !visibilityCfg.hideAllTranslationsGlobally && (secondaryLangCodeForScope !in visibilityCfg.globalHiddenLanguages)
+            TranslationVisibilityScope.INDIVIDUAL_APP ->
+                MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, secondaryLangCodeForScope)
             TranslationVisibilityScope.SELECTED_APPS -> {
                 selectedMultiAppIds.firstOrNull()?.let {
-                    MultilingualExamManager.isLanguageVisibleForStudent(it, "ur")
-                } ?: true
-            }
-        }
-    }
-
-    val motherVisibleForScope = remember(visibilityCfg, selectedScope, selectedIndividualAppId, selectedMultiAppIds, motherLangCodeForSingle) {
-        when (selectedScope) {
-            TranslationVisibilityScope.ALL_APPS -> !visibilityCfg.hideAllTranslationsGlobally && (motherLangCodeForSingle !in visibilityCfg.globalHiddenLanguages)
-            TranslationVisibilityScope.INDIVIDUAL_APP -> MultilingualExamManager.isLanguageVisibleForStudent(selectedIndividualAppId, motherLangCodeForSingle)
-            TranslationVisibilityScope.SELECTED_APPS -> {
-                selectedMultiAppIds.firstOrNull()?.let {
-                    MultilingualExamManager.isLanguageVisibleForStudent(it, motherLangCodeForSingle)
+                    MultilingualExamManager.isLanguageVisibleForStudent(it, secondaryLangCodeForScope)
                 } ?: true
             }
         }
@@ -218,8 +213,8 @@ private fun AdminTranslationVisibilityPanel() {
         item {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = Color(0xFFEAF7F1),
+                border = BorderStroke(1.dp, Color(0xFFB7E4CF)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -227,25 +222,25 @@ private fun AdminTranslationVisibilityPanel() {
                         text = "Student Translation Visibility Controls",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
+                        color = Color(0xFF064E3B)
                     )
                     Text(
-                        text = "Hide or show Urdu and regional translations for students per individual app, selected apps, or all apps. Admin review & editing remain accessible.",
+                        text = "Control whether the official regional language (or Hindi for Central exams) is visible to students per app, selected apps, or all apps. Admin review remains accessible.",
                         fontSize = 11.5.sp,
-                        color = Color(0xFF475569),
+                        color = Color(0xFF1F3B32),
                         lineHeight = 16.sp
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
-                            TranslationVisibilityScope.INDIVIDUAL_APP to "Individual App",
-                            TranslationVisibilityScope.SELECTED_APPS to "Selected Apps",
+                            TranslationVisibilityScope.INDIVIDUAL_APP to "Individual",
+                            TranslationVisibilityScope.SELECTED_APPS to "Selected",
                             TranslationVisibilityScope.ALL_APPS to "All Apps"
                         ).forEach { (scopeType, label) ->
                             FilterChip(
                                 selected = selectedScope == scopeType,
                                 onClick = { selectedScope = scopeType },
-                                label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("visibility_scope_${scopeType.name}")
                             )
                         }
@@ -289,58 +284,30 @@ private fun AdminTranslationVisibilityPanel() {
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFFE2E8F0))
+                    HorizontalDivider(color = Color(0xFFB7E4CF))
 
-                    // Toggle Urdu Visibility
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Show Urdu (اردو) to Students", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (urduVisibleForScope) "Students can switch to Urdu" else "Urdu hidden from student UI",
-                                fontSize = 11.sp,
-                                color = if (urduVisibleForScope) Color(0xFF059669) else Color(0xFFDC2626)
-                            )
-                        }
-                        Switch(
-                            checked = urduVisibleForScope,
-                            onCheckedChange = { visible ->
-                                if (selectedScope == TranslationVisibilityScope.SELECTED_APPS && activeTargetAppIds.isEmpty()) {
-                                    Toast.makeText(context, "Select at least one app first.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    MultilingualExamManager.setLanguageVisibility(
-                                        context = context,
-                                        scope = selectedScope,
-                                        appIds = activeTargetAppIds,
-                                        languageCode = "ur",
-                                        visible = visible
-                                    )
-                                }
-                            },
-                            modifier = Modifier.testTag("visibility_toggle_ur")
-                        )
-                    }
-
-                    if (motherLangCodeForSingle != "en" && motherLangCodeForSingle != "ur") {
-                        val motherMeta = SupportedLanguageCatalog.findByCode(motherLangCodeForSingle)
+                    if (secondaryLangCodeForScope != "en") {
+                        val targetMeta = SupportedLanguageCatalog.findByCode(secondaryLangCodeForScope)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Show ${motherMeta.englishName} (${motherMeta.nativeLabel}) to Students", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = if (motherVisibleForScope) "Visible to students" else "Hidden for selected scope",
+                                    text = "Show ${targetMeta.englishName} (${targetMeta.nativeLabel}) to Students",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = if (secondaryVisibleForScope) "Visible to students" else "Hidden for selected scope",
                                     fontSize = 11.sp,
-                                    color = if (motherVisibleForScope) Color(0xFF059669) else Color(0xFFDC2626)
+                                    color = if (secondaryVisibleForScope) Color(0xFF059669) else Color(0xFFDC2626)
                                 )
                             }
                             Switch(
-                                checked = motherVisibleForScope,
+                                checked = secondaryVisibleForScope,
                                 onCheckedChange = { visible ->
                                     if (selectedScope == TranslationVisibilityScope.SELECTED_APPS && activeTargetAppIds.isEmpty()) {
                                         Toast.makeText(context, "Select at least one app first.", Toast.LENGTH_SHORT).show()
@@ -349,7 +316,7 @@ private fun AdminTranslationVisibilityPanel() {
                                             context = context,
                                             scope = selectedScope,
                                             appIds = activeTargetAppIds,
-                                            languageCode = motherLangCodeForSingle,
+                                            languageCode = secondaryLangCodeForScope,
                                             visible = visible
                                         )
                                     }
@@ -466,8 +433,8 @@ private fun AdminUnifiedExamsPanel() {
             }
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                color = Color(0xFFF6F2FF),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -502,7 +469,7 @@ private fun AdminUnifiedExamsPanel() {
                             Text(
                                 text = "${exam.examType.displayName} • ${exam.category} • ${exam.examId}",
                                 fontSize = 10.5.sp,
-                                color = Color(0xFF64748B),
+                                color = Color(0xFF475569),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -514,7 +481,7 @@ private fun AdminUnifiedExamsPanel() {
                                     editingExam = exam
                                     showEditorDialog = true
                                 },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit Exam", tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
                             }
@@ -527,7 +494,7 @@ private fun AdminUnifiedExamsPanel() {
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Exam", tint = Color(0xFFDC2626), modifier = Modifier.size(18.dp))
                             }
@@ -542,7 +509,7 @@ private fun AdminUnifiedExamsPanel() {
                         readerLangs.forEach { l ->
                             Surface(
                                 shape = RoundedCornerShape(7.dp),
-                                color = accent.copy(alpha = 0.08f),
+                                color = accent.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
                             ) {
                                 Text(
@@ -594,23 +561,23 @@ private fun UnifiedExamEditorDialog(
     var examId by remember { mutableStateOf(initialExam?.examId ?: "") }
     var category by remember { mutableStateOf(initialExam?.category ?: "Andhra Pradesh") }
     var examType by remember { mutableStateOf(initialExam?.examType ?: ExamType.STATE) }
-    var motherLangCode by remember {
+    var secondaryLangCode by remember {
         mutableStateOf(
-            initialExam?.supportedLanguages?.firstOrNull { it != "en" && it != "ur" } ?: "te"
-        )
-    }
-    var thirdLangCode by remember {
-        mutableStateOf(
-            initialExam?.supportedLanguages?.filter { it != "en" }?.drop(1)?.firstOrNull() ?: "ur"
+            initialExam?.let { LanguagePolicyEngine.resolveSecondaryLanguageCode(it.examId, exam = it) }
+                ?: "te"
         )
     }
     var selectedAccent by remember { mutableStateOf(initialExam?.accentColorHex ?: 0xFF2563EB) }
-    val nonEnglishLangs = remember { SupportedLanguageCatalog.allLanguages.filter { it.code != "en" } }
+    val allowedSecondaryLangs = remember {
+        SupportedLanguageCatalog.allLanguages.filter {
+            it.code != "en" && !LanguagePolicyEngine.isRemovedLegacyLanguage(it.code)
+        }
+    }
     val palette = listOf(0xFF2563EB, 0xFF059669, 0xFF4F46E5, 0xFFD97706, 0xFFDC2626, 0xFF7C3AED, 0xFF0D9488)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = Color(0xFFF6F2FF),
         title = {
             Text(
                 text = if (initialExam == null) "Create Unified Exam" else "Edit ${initialExam.name}",
@@ -656,43 +623,44 @@ private fun UnifiedExamEditorDialog(
                             selected = examType == type,
                             onClick = {
                                 examType = type
-                                if (type == ExamType.CENTRAL) motherLangCode = "hi"
+                                if (type == ExamType.CENTRAL) {
+                                    secondaryLangCode = "hi"
+                                }
                             },
                             label = { Text(type.displayName, fontSize = 11.sp) }
                         )
                     }
                 }
-                Text(
-                    text = "Primary Regional Language (2nd Language):",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF334155)
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(nonEnglishLangs.filter { it.code != "ur" }, key = { "l2_${it.code}" }) { lang ->
-                        FilterChip(
-                            selected = motherLangCode == lang.code,
-                            onClick = {
-                                motherLangCode = lang.code
-                                if (thirdLangCode == lang.code) thirdLangCode = "ur"
-                            },
-                            label = { Text("${lang.nativeLabel} (${lang.englishName})", fontSize = 11.sp) }
+                if (examType == ExamType.CENTRAL) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Central Government Policy: English + Hindi (हिंदी)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0369A1),
+                            modifier = Modifier.padding(10.dp)
                         )
                     }
-                }
-                Text(
-                    text = "Configurable 3rd Reader Language (Default: Urdu):",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF334155)
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(nonEnglishLangs.filter { it.code != motherLangCode }, key = { "l3_${it.code}" }) { lang ->
-                        FilterChip(
-                            selected = thirdLangCode == lang.code,
-                            onClick = { thirdLangCode = lang.code },
-                            label = { Text("${lang.nativeLabel} (${lang.englishName})", fontSize = 11.sp) }
-                        )
+                } else {
+                    Text(
+                        text = "Official State Mother Language (2nd Language):",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF334155)
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(allowedSecondaryLangs, key = { "l2_${it.code}" }) { lang ->
+                            FilterChip(
+                                selected = secondaryLangCode == lang.code,
+                                onClick = { secondaryLangCode = lang.code },
+                                label = { Text("${lang.nativeLabel} (${lang.englishName})", fontSize = 11.sp) }
+                            )
+                        }
                     }
                 }
                 Text("Accent Color:", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
@@ -700,7 +668,7 @@ private fun UnifiedExamEditorDialog(
                     palette.forEach { hex ->
                         Box(
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .clickable { selectedAccent = hex },
@@ -721,7 +689,14 @@ private fun UnifiedExamEditorDialog(
                     val cleanId = examId.trim().ifBlank {
                         cleanName.uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9]+"), "_")
                     }
-                    val resolvedLangs = listOf("en", motherLangCode, thirdLangCode).distinct()
+                    val target2nd = if (examType == ExamType.CENTRAL) "hi" else secondaryLangCode
+                    val resolvedLangs = LanguagePolicyEngine.normalizeLanguageList(
+                        appId = cleanId,
+                        rawCodes = listOf("en", target2nd),
+                        examType = examType,
+                        stateName = if (examType == ExamType.STATE) category else "",
+                        category = category
+                    )
                     if (cleanName.isNotBlank() && cleanId.isNotBlank()) {
                         onSave(
                             (initialExam ?: UnifiedExamConfig(
@@ -762,18 +737,16 @@ private fun AdminLocalizedAlertsPanel() {
     val selectedExam = remember(exams, selectedExamId) {
         exams.firstOrNull { it.examId == selectedExamId } ?: exams.first()
     }
-    val motherCode = remember(selectedExam) {
-        selectedExam.supportedLanguages.firstOrNull { it != "en" && it != "ur" } ?: "te"
+    val secondaryCode = remember(selectedExam) {
+        LanguagePolicyEngine.resolveSecondaryLanguageCode(selectedExam.examId, exam = selectedExam)
     }
-    val motherLang = remember(motherCode) { SupportedLanguageCatalog.findByCode(motherCode) }
+    val secondaryLang = remember(secondaryCode) { SupportedLanguageCatalog.findByCode(secondaryCode) }
 
     var notifType by remember { mutableStateOf(ExamNotificationType.HALL_TICKET_RELEASED) }
     var enTitle by remember { mutableStateOf("") }
     var enBody by remember { mutableStateOf("") }
-    var motherTitle by remember { mutableStateOf("") }
-    var motherBody by remember { mutableStateOf("") }
-    var urduTitle by remember { mutableStateOf("") }
-    var urduBody by remember { mutableStateOf("") }
+    var secondaryTitle by remember { mutableStateOf("") }
+    var secondaryBody by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -783,8 +756,8 @@ private fun AdminLocalizedAlertsPanel() {
         item {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = Color(0xFFFFEFE2),
+                border = BorderStroke(1.dp, Color(0xFFF3C69F)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -795,7 +768,7 @@ private fun AdminLocalizedAlertsPanel() {
                         text = "Publish Localized Exam Notification",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
+                        color = Color(0xFF3E1F0D)
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(exams, key = { it.examId }) { ex ->
@@ -829,35 +802,18 @@ private fun AdminLocalizedAlertsPanel() {
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = motherTitle,
-                        onValueChange = { motherTitle = it },
-                        label = { Text("${motherLang.englishName} (${motherLang.nativeLabel}) Title") },
+                        value = secondaryTitle,
+                        onValueChange = { secondaryTitle = it },
+                        label = { Text("${secondaryLang.englishName} (${secondaryLang.nativeLabel}) Title") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = motherBody,
-                        onValueChange = { motherBody = it },
-                        label = { Text("${motherLang.englishName} (${motherLang.nativeLabel}) Message") },
+                        value = secondaryBody,
+                        onValueChange = { secondaryBody = it },
+                        label = { Text("${secondaryLang.englishName} (${secondaryLang.nativeLabel}) Message") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = urduTitle,
-                                onValueChange = { urduTitle = it },
-                                label = { Text("Urdu (اردو) Title") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = urduBody,
-                                onValueChange = { urduBody = it },
-                                label = { Text("Urdu (اردو) Message") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
 
                     Button(
                         onClick = {
@@ -868,11 +824,11 @@ private fun AdminLocalizedAlertsPanel() {
                             val contentMap = mutableMapOf(
                                 "en" to LocalizedNotificationContent(enTitle.trim(), enBody.trim())
                             )
-                            if (motherTitle.isNotBlank() && motherBody.isNotBlank()) {
-                                contentMap[motherCode] = LocalizedNotificationContent(motherTitle.trim(), motherBody.trim())
-                            }
-                            if (urduTitle.isNotBlank() && urduBody.isNotBlank()) {
-                                contentMap["ur"] = LocalizedNotificationContent(urduTitle.trim(), urduBody.trim())
+                            if (secondaryTitle.isNotBlank() && secondaryBody.isNotBlank()) {
+                                contentMap[secondaryCode] = LocalizedNotificationContent(
+                                    secondaryTitle.trim(),
+                                    secondaryBody.trim()
+                                )
                             }
                             val created = MultilingualExamManager.createLocalizedNotification(
                                 examId = selectedExam.examId,
@@ -882,10 +838,8 @@ private fun AdminLocalizedAlertsPanel() {
                             SampleData.adminNotificationsState.add(0, created)
                             enTitle = ""
                             enBody = ""
-                            motherTitle = ""
-                            motherBody = ""
-                            urduTitle = ""
-                            urduBody = ""
+                            secondaryTitle = ""
+                            secondaryBody = ""
                             Toast.makeText(context, "Published localized alert for ${selectedExam.name}", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(10.dp),
@@ -904,250 +858,3 @@ private fun AdminLocalizedAlertsPanel() {
     }
 }
 
-@Composable
-private fun AdminMigrationAuditPanel() {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val backups by ExamConsolidationMigrationEngine.backups.collectAsState()
-    val lastReport by ExamConsolidationMigrationEngine.lastReport.collectAsState()
-
-    val legacyRecords = remember {
-        ExamConsolidationMigrationEngine.loadLegacyAppsFromAssets(context)
-    }
-    val previewGroups = remember(legacyRecords) {
-        ExamConsolidationMigrationEngine.analyzeLegacyApps(legacyRecords)
-    }
-    val safePairCount = remember(previewGroups) {
-        previewGroups.count { it.isSafeToMerge && it.legacyRecords.size >= 2 }
-    }
-    val skippedCount = remember(previewGroups) {
-        previewGroups.count { !it.isSafeToMerge }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 20.dp)
-    ) {
-        item {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Safe Non-Destructive Legacy Consolidation",
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = "Scanned ${legacyRecords.size} entries • $safePairCount canonical pairs ready • $skippedCount ambiguous skipped • Zero records deleted.",
-                        fontSize = 11.5.sp,
-                        color = Color(0xFF475569),
-                        lineHeight = 16.sp
-                    )
-
-                    Button(
-                        onClick = {
-                            val (report, _) = ExamConsolidationMigrationEngine.executeSafeConsolidation(
-                                context = context,
-                                legacyRecords = legacyRecords,
-                                currentQuestions = SampleData.questionsState.toList(),
-                                applyToRuntimeState = true,
-                                onConsolidatedQuestionsReady = { consolidated ->
-                                    val existingIds = SampleData.questionsState.map { it.id }.toHashSet()
-                                    consolidated.forEach { q ->
-                                        val idx = SampleData.questionsState.indexOfFirst { it.id == q.id }
-                                        if (idx >= 0) SampleData.questionsState[idx] = q
-                                        else if (existingIds.add(q.id)) SampleData.questionsState.add(q)
-                                    }
-                                }
-                            )
-                            Toast.makeText(
-                                context,
-                                "Consolidated ${report.totalPairsConsolidated} exam pairs. Backup ${report.backupId} saved.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_run_safe_consolidation_btn")
-                    ) {
-                        Icon(Icons.Default.MergeType, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Run Safe Consolidation", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        lastReport?.let { report ->
-            item {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFECFDF5),
-                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Migration Audit Report",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF065F46)
-                            )
-                            TextButton(
-                                onClick = {
-                                    val json = ExamConsolidationMigrationEngine.exportAuditReportJson(report)
-                                    clipboard.setText(AnnotatedString(json))
-                                    Toast.makeText(context, "Audit report JSON copied", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Text("Copy JSON", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Text(
-                            text = "Report ${report.reportId} • Backup: ${report.backupId}",
-                            fontSize = 10.5.sp,
-                            color = Color(0xFF047857)
-                        )
-                        Text(
-                            text = "Unified: ${report.totalUnifiedExamsGenerated} | Merged Pairs: ${report.totalPairsConsolidated} | MCQs: ${report.totalQuestionsMerged} | Duplicates: ${report.totalDuplicatesFlagged}",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF064E3B)
-                        )
-                    }
-                }
-            }
-        }
-
-        if (backups.isNotEmpty()) {
-            item {
-                Text(
-                    text = "Backup Snapshots & Rollback (${backups.size})",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF0F172A)
-                )
-            }
-            items(backups, key = { it.backupId }) { snap ->
-                val formatted = remember(snap.createdAt) {
-                    SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(snap.createdAt))
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(snap.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Text(
-                                text = "$formatted • ${snap.examCount} exams • ${snap.questionCount} MCQs",
-                                fontSize = 10.5.sp,
-                                color = Color(0xFF64748B)
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val ok = ExamConsolidationMigrationEngine.rollbackToBackup(
-                                    context = context,
-                                    backupId = snap.backupId,
-                                    onRestoreQuestions = { restored ->
-                                        SampleData.questionsState.clear()
-                                        SampleData.questionsState.addAll(restored)
-                                    }
-                                )
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Rolled back to ${snap.backupId}" else "Rollback failed",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.testTag("admin_rollback_${snap.backupId}")
-                        ) {
-                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Rollback", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = "Canonical Consolidation Preview (${previewGroups.size} groups)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFF0F172A)
-            )
-        }
-        items(previewGroups.take(25), key = { "${it.unifiedExamId}_${it.packageBase}" }) { grp ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, if (grp.isSafeToMerge) Color(0xFFCBD5E1) else Color(0xFFFCA5A5)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = grp.unifiedDisplayName,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = grp.supportedLanguages.joinToString(" + ") {
-                                SupportedLanguageCatalog.findByCode(it).nativeLabel
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2563EB)
-                        )
-                    }
-                    Text(
-                        text = "Sources: ${grp.legacyRecords.joinToString(", ") { it.id }}",
-                        fontSize = 10.sp,
-                        color = Color(0xFF64748B)
-                    )
-                    Text(
-                        text = grp.confidenceNote,
-                        fontSize = 10.sp,
-                        color = if (grp.isSafeToMerge) Color(0xFF059669) else Color(0xFFDC2626)
-                    )
-                }
-            }
-        }
-    }
-}

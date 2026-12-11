@@ -1142,15 +1142,14 @@ fun SavedQuestionCard(
             val resolvedSavedMcq = remember(question.id, question.updatedAt, selectedLangCode, visibilityConfig) {
                 com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
             }
-            val isRtlSaved = com.example.model.isRtlLanguage(resolvedSavedMcq.resolvedLanguageCode)
+            val isRtlSaved = false
             val localizedExplanation = resolvedSavedMcq.explanation.orEmpty().ifBlank { question.explanation.orEmpty() }
             val hasValidExplanation = localizedExplanation.isNotBlank() &&
                     localizedExplanation.trim().lowercase() != "no explanation available for this question." &&
                     localizedExplanation.trim().lowercase() != "no explanation available."
 
             CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides
-                    if (isRtlSaved) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(

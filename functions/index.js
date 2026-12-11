@@ -8,6 +8,7 @@ const { defineSecret } = require("firebase-functions/params");
 const { createContentLifecycleFunctions } = require("./contentLifecycle");
 const { createTenantPaymentFunctions } = require("./tenantPayments");
 const { createSuperAdminAuthFunctions } = require("./superAdminAuth");
+const { createCentralizedConfigFunctions } = require("./centralizedConfigs");
 
 const app = admin.initializeApp();
 const DEFAULT_FIRESTORE_DB_ID = "(default)";
@@ -16,6 +17,7 @@ const db = getFirestore(app, configuredDbId);
 const razorpayKeyId = defineSecret("RAZORPAY_KEY_ID");
 const razorpayKeySecret = defineSecret("RAZORPAY_KEY_SECRET");
 const razorpayWebhookSecret = defineSecret("RAZORPAY_WEBHOOK_SECRET");
+const configEncryptionMasterKey = defineSecret("CONFIG_ENCRYPTION_MASTER_KEY");
 
 Object.assign(
   exports,
@@ -36,5 +38,13 @@ Object.assign(
     db,
     onCall,
     HttpsError
+  }),
+  createCentralizedConfigFunctions({
+    admin,
+    db,
+    onCall,
+    HttpsError,
+    encryptionMasterKeySecret: configEncryptionMasterKey
   })
 );
+

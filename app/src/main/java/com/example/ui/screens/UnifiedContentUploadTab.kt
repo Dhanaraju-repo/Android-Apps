@@ -140,7 +140,7 @@ fun UnifiedContentUploadTab(
         )
     }
 
-    var sectionMode by remember { mutableIntStateOf(0) } // 0 = Upload, 1 = Trash
+    var sectionMode by remember { mutableIntStateOf(0) } // 0 = Upload, 1 = Trash, 2 = File Manager
     var isInspecting by remember { mutableStateOf(false) }
     var inspectedFile by remember { mutableStateOf<UnifiedFileInspectionResult?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
@@ -328,28 +328,29 @@ fun UnifiedContentUploadTab(
         contentPadding = PaddingValues(bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header + Sub-mode Pills
+        // Header + Sub-mode Pills (Pastel Mint)
         item {
             Card(
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF064E3B)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
+                border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(22.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Unified Content Upload Studio",
+                                text = "Unified Content Upload & File Studio",
                                 fontWeight = FontWeight.Black,
                                 fontSize = 15.5.sp,
-                                color = Color.White
+                                color = Color(0xFF064E3B)
                             )
                             Text(
-                                text = "Single upload entry for JSON MCQs & Large Firebase PDFs (up to 3 GB)",
+                                text = "Single upload entry, category file manager & synchronized deletion",
                                 fontSize = 11.sp,
-                                color = Color(0xFFA7F3D0)
+                                color = Color(0xFF047857)
                             )
                         }
                     }
@@ -357,24 +358,28 @@ fun UnifiedContentUploadTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(
                             0 to "Upload Content",
+                            2 to "File Manager",
                             1 to "Trash"
                         ).forEach { (idx, label) ->
                             val isSel = sectionMode == idx
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isSel) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.14f),
+                                color = if (isSel) Color(0xFF047857) else Color(0xFFD1FAE5),
+                                border = BorderStroke(1.dp, if (isSel) Color(0xFF047857) else Color(0xFF6EE7B7)),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("unified_mode_tab_$idx")
                                     .clickable { sectionMode = idx }
                             ) {
-                                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSel) Color(0xFF064E3B) else Color.White,
+                                        color = if (isSel) Color(0xFFECFDF5) else Color(0xFF065F46),
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -388,6 +393,10 @@ fun UnifiedContentUploadTab(
         if (sectionMode == 1) {
             item {
                 AdminContentTrashSection(appId = selectedAppId)
+            }
+        } else if (sectionMode == 2) {
+            item {
+                AdminContentFileManagerSection(selectedAppId = selectedAppId)
             }
         } else {
             // 1. Destination Selector & Breadcrumb
@@ -539,8 +548,8 @@ fun UnifiedContentUploadTab(
                 item {
                     Card(
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F9FC)),
+                        border = BorderStroke(1.dp, Color(0xFFDCE7F3)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -880,8 +889,8 @@ fun UnifiedContentUploadTab(
             item {
                 Card(
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F0FF)),
+                    border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1082,7 +1091,7 @@ fun UnifiedContentUploadTab(
     documentToDelete?.let { doc ->
         AlertDialog(
             onDismissRequest = { if (!isMovingPdfToTrash) documentToDelete = null },
-            containerColor = Color.White,
+            containerColor = Color(0xFFFFF3EB),
             title = { Text("Move PDF to Trash?", fontWeight = FontWeight.Bold) },
             text = { Text("Remove '${doc.title}' from the active syllabus? You can restore it later from Trash.") },
             confirmButton = {
@@ -1125,7 +1134,7 @@ fun UnifiedContentUploadTab(
     jsonPackageToDelete?.let { jsonPackage ->
         AlertDialog(
             onDismissRequest = { if (!isMovingJsonToTrash) jsonPackageToDelete = null },
-            containerColor = Color.White,
+            containerColor = Color(0xFFFFF3EB),
             title = { Text("Move JSON package to Trash?", fontWeight = FontWeight.Bold) },
             text = {
                 Text("Move '${jsonPackage.fileName}' out of the active package slot? Its MCQs remain unchanged and the file can be restored.")

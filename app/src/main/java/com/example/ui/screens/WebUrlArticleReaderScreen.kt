@@ -41,11 +41,10 @@ import com.example.util.UrlArticleContentEngine
 import kotlinx.coroutines.launch
 
 /**
- * Clean, Apple-inspired in-app URL Article Reader for Syllabus (Subject/Unit/Topic)
- * and Centralized Current Affairs URLs.
+ * Clean in-app URL Article Reader for Syllabus (Subject/Unit/Topic) and Centralized Current Affairs URLs.
  *
- * Displays original article formatting (headings, paragraphs, quotes, lists, images) directly
- * inside the app and enforces Admin 3-language approval + per-article/per-app visibility controls.
+ * Displays original article formatting (headings, paragraphs, quotes, lists, links, images) directly
+ * inside the app and enforces Admin 2-language approval + per-article/per-app visibility controls.
  */
 @Composable
 fun WebUrlArticleReaderScreen(
@@ -225,44 +224,81 @@ fun WebUrlArticleReaderScreen(
                 .navigationBarsPadding()
                 .testTag("web_url_reader_container")
         ) {
-            if (availableLangs.size > 1) {
-                Surface(
-                    color = Color(0xFFEEF2FF),
-                    border = BorderStroke(0.5.dp, Color(0xFFC7D2FE)),
-                    modifier = Modifier.fillMaxWidth()
+            Surface(
+                color = Color(0xFFEEF2FF),
+                border = BorderStroke(0.5.dp, Color(0xFFC7D2FE)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Translate,
-                                contentDescription = null,
-                                tint = Color(0xFF3730A3),
-                                modifier = Modifier.size(16.dp)
-                            )
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = null,
+                            tint = Color(0xFF3730A3),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Read in",
+                                text = "Source: $sourceLabel",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E1B4B)
+                                color = Color(0xFF1E1B4B),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (targetUrl.isNotBlank()) {
+                                Text(
+                                    text = targetUrl,
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF4338CA),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (availableLangs.size > 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = null,
+                                    tint = Color(0xFF3730A3),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Read in",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E1B4B)
+                                )
+                            }
+                            InstantLanguageSwitcher(
+                                supportedLanguages = availableLangs,
+                                selectedLanguageCode = effectiveLangCode,
+                                accentColor = Color(0xFF3730A3),
+                                compact = true,
+                                onLanguageSelected = { selectedLangCode = it },
+                                modifier = Modifier.testTag("web_url_language_switcher")
                             )
                         }
-                        InstantLanguageSwitcher(
-                            supportedLanguages = availableLangs,
-                            selectedLanguageCode = effectiveLangCode,
-                            accentColor = Color(0xFF3730A3),
-                            compact = true,
-                            onLanguageSelected = { selectedLangCode = it },
-                            modifier = Modifier.testTag("web_url_language_switcher")
-                        )
                     }
                 }
             }
@@ -297,9 +333,8 @@ fun WebUrlArticleReaderScreen(
                         )
                     }
 
-                    val isRtl = effectiveLangSpec.isRtl
                     CompositionLocalProvider(
-                        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        LocalLayoutDirection provides LayoutDirection.Ltr
                     ) {
                         Card(
                             shape = RoundedCornerShape(20.dp),

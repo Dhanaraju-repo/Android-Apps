@@ -26,8 +26,6 @@ import androidx.compose.ui.unit.sp
 import com.example.model.HighlightLocation
 import com.example.model.HighlightRange
 import com.example.model.QuestionHighlightConfig
-import com.example.ui.theme.UrduNaskhFontFamily
-import com.example.ui.theme.UrduNastaliqFontFamily
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.MathAndHighlightParser
 import com.example.util.MathElement
@@ -117,10 +115,7 @@ private fun RenderFlowMathRow(
     val allTextSegments = remember(elements) {
         elements.isNotEmpty() && elements.all { it is MathElement.TextSegment }
     }
-    val isUrduFont = fontFamily == UrduNastaliqFontFamily ||
-        fontFamily == UrduNaskhFontFamily ||
-        languageCode?.trim()?.lowercase()?.let { it == "ur" || it == "urdu" } == true
-    val effectiveLang = if (isUrduFont) "ur" else languageCode
+    val effectiveLang = languageCode
 
     if (allTextSegments) {
         val fullText = remember(elements) {

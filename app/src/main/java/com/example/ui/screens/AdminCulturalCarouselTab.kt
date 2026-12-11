@@ -80,11 +80,11 @@ fun AdminCulturalCarouselTab(
             .testTag("admin_cultural_carousel_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. HEADER CARD: Title + Actions
+        // 1. HEADER CARD: Title + Actions (Pastel Peach)
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            color = Color(0xFFFFF3EB),
+            border = BorderStroke(1.dp, Color(0xFFFED7AA)),
             shadowElevation = 1.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -205,7 +205,7 @@ fun AdminCulturalCarouselTab(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("admin_add_slide_button")
                     ) {
                         Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -227,7 +227,7 @@ fun AdminCulturalCarouselTab(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(
                             imageVector = if (previewMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -251,7 +251,7 @@ fun AdminCulturalCarouselTab(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(0.85f)
-                            .height(36.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -403,6 +403,7 @@ fun AdminCulturalCarouselTab(
                                 Toast.makeText(context, err.message ?: "Administrator authorization required for multi-app carousel publish.", Toast.LENGTH_LONG).show()
                                 return@launch
                             }
+                            val nowUpdated = System.currentTimeMillis()
                             AdminContentLifecycleService.publishMultiAppContent(
                                 contentType = "CAROUSEL_ITEM",
                                 resourceId = updated.id,
@@ -412,13 +413,18 @@ fun AdminCulturalCarouselTab(
                                     "title" to updated.title,
                                     "teluguTitle" to updated.teluguTitle,
                                     "subtitle" to updated.subtitle,
+                                    "description" to updated.description,
                                     "tag" to updated.tag,
                                     "badgeText" to updated.badgeText,
                                     "imageUrl" to updated.imageUrl,
                                     "isEnabled" to updated.isEnabled,
-                                    "orderIndex" to updated.orderIndex
+                                    "orderIndex" to updated.orderIndex,
+                                    "updatedAt" to nowUpdated
                                 )
                             )
+                            if (appsToPublish.contains(currentAppId)) {
+                                repository.updateItem(updated.copy(updatedAt = nowUpdated))
+                            }
                             Toast.makeText(
                                 context,
                                 "✅ Slide Published to ${appsToPublish.size} App(s)!",
@@ -471,7 +477,7 @@ fun AdminCulturalCarouselTab(
                     Text("Cancel", color = Color(0xFF64748B))
                 }
             },
-            containerColor = Color.White
+            containerColor = Color(0xFFFFECEF)
         )
     }
 
@@ -510,7 +516,7 @@ fun AdminCulturalCarouselTab(
                     Text("Cancel", color = Color(0xFF64748B))
                 }
             },
-            containerColor = Color.White
+            containerColor = Color(0xFFF6F9FC)
         )
     }
 }
@@ -531,7 +537,7 @@ private fun AdminCulturalSlideCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = Color(0xFFF6F9FC),
         border = BorderStroke(
             width = 1.dp,
             color = if (item.isEnabled) Color(0xFFCBD5E1) else Color(0xFFE2E8F0)
@@ -607,7 +613,7 @@ private fun AdminCulturalSlideCard(
                         imageUrl = item.imageUrl,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
-                        cacheBustKey = "admin_carousel_${item.id}_${item.imageUrl.hashCode()}",
+                        cacheBustKey = "admin_carousel_${item.id}_${item.imageUrl.hashCode()}_${item.updatedAt}",
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -755,6 +761,9 @@ private fun AdminSlideEditDialog(
     var imageUrl by remember { mutableStateOf(initialItem.imageUrl) }
     var description by remember { mutableStateOf(initialItem.description) }
     var isEnabled by remember { mutableStateOf(initialItem.isEnabled) }
+    var isUploadingImage by remember { mutableStateOf(false) }
+    var uploadErrorMessage by remember { mutableStateOf<String?>(null) }
+    var previewRevision by remember { mutableIntStateOf(0) }
 
     // App Targeting Mode: 0 = Single App (Active), 1 = Selective Apps, 2 = All Apps
     var targetScopeMode by remember { mutableIntStateOf(0) }
@@ -764,18 +773,33 @@ private fun AdminSlideEditDialog(
     val launchCarouselCropPicker = com.example.ui.components.rememberAdminImageCropPicker(
         spec = com.example.ui.components.UploadImageType.HEADER_BANNER
     ) { croppedUri ->
+        isUploadingImage = true
+        uploadErrorMessage = null
+        val previousUrl = imageUrl
+        // Show immediate local preview before upload finishes
+        imageUrl = croppedUri.toString()
+        previewRevision += 1
         coroutineScope.launch {
             try {
                 val savedPath = com.example.util.ImageStorageManager.persistPickedImage(
-                    context,
-                    croppedUri,
-                    "carousel_slide",
-                    awaitCloudSync = true
+                    context = context,
+                    sourceUri = croppedUri,
+                    entityType = "carousel_slide",
+                    awaitCloudSync = true,
+                    appId = currentAppId,
+                    contentRelationId = initialItem.id
                 )
+                if (previousUrl.isNotBlank() && previousUrl != savedPath) {
+                    com.example.util.ImageStorageManager.invalidateImageCache(context, previousUrl)
+                }
                 imageUrl = savedPath
-                Toast.makeText(context, "Image uploaded to Firebase successfully", Toast.LENGTH_SHORT).show()
+                previewRevision += 1
+                Toast.makeText(context, "Image uploaded & verified for carousel", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
+                uploadErrorMessage = e.message ?: "Image upload failed"
                 Toast.makeText(context, "Image upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                isUploadingImage = false
             }
         }
     }
@@ -786,8 +810,8 @@ private fun AdminSlideEditDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            color = Color(0xFFF6F9FC),
+            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.92f)
@@ -841,10 +865,34 @@ private fun AdminSlideEditDialog(
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0284C7)
                     )
+                    if (isUploadingImage) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = "Uploading & syncing image to cloud CDN...",
+                            fontSize = 11.sp,
+                            color = Color(0xFF0369A1),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    uploadErrorMessage?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFFECEF),
+                            border = BorderStroke(1.dp, Color(0xFFFDA4AF)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = err,
+                                fontSize = 11.sp,
+                                color = Color(0xFF9F1239),
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFF8FAFC),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = Color(0xFFEDF2F7),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
@@ -855,7 +903,7 @@ private fun AdminSlideEditDialog(
                                     imageUrl = imageUrl,
                                     contentDescription = title,
                                     contentScale = ContentScale.Crop,
-                                    cacheBustKey = "admin_carousel_preview_${imageUrl.hashCode()}",
+                                    cacheBustKey = "admin_carousel_preview_${imageUrl.hashCode()}_$previewRevision",
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
@@ -875,17 +923,25 @@ private fun AdminSlideEditDialog(
                             // Pick / Replace button overlay
                             Button(
                                 onClick = {
-                                    launchCarouselCropPicker()
+                                    if (!isUploadingImage) launchCarouselCropPicker()
                                 },
+                                enabled = !isUploadingImage,
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(10.dp)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("carousel_pick_image_button")
                             ) {
                                 Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (imageUrl.isBlank()) "Upload Local Image" else "Replace Image", fontSize = 11.5.sp)
+                                Text(
+                                    text = if (isUploadingImage) "Uploading..." else if (imageUrl.isBlank()) "Upload Local Image" else "Replace Image",
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -1158,7 +1214,7 @@ private fun AdminSlideEditDialog(
 
                     Button(
                         onClick = {
-                            if (title.isNotBlank()) {
+                            if (!isUploadingImage && title.isNotBlank()) {
                                 val resolvedTargets = when (targetScopeMode) {
                                     0 -> listOf(currentAppId)
                                     2 -> allApps.map { it.id }
@@ -1180,14 +1236,14 @@ private fun AdminSlideEditDialog(
                                 )
                             }
                         },
-                        enabled = title.isNotBlank(),
-                        modifier = Modifier.weight(1f),
+                        enabled = !isUploadingImage && title.isNotBlank(),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("carousel_publish_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
                     ) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Publish Slide", fontWeight = FontWeight.Bold)
+                        Text("Publish Slide", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }

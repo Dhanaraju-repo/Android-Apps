@@ -1182,7 +1182,9 @@ fun AdminDashboardScreen(
         // Department 4: Apps, Infrastructure & Support (tab indices preserved for AdminSessionManager & unsaved-changes tracking)
         "App Management", "Tenant Generator", "Authentication Settings", "Notifications", "Live Dashboard", "Support", "CDN Configuration",
         // Department 5: Unified Multilingual Exam Studio
-        "Multilingual Studio"
+        "Multilingual Studio",
+        // Department 4 (Admin Only): Centralized Configuration & Keys Vault
+        "Config & Keys"
     )
 
     val tabIcons = listOf(
@@ -1208,7 +1210,8 @@ fun AdminDashboardScreen(
         Icons.Default.Sensors,           // 19: Live
         Icons.Default.Help,              // 20: Support
         Icons.Default.CloudQueue,        // 21: CDN Configuration
-        Icons.Default.Translate          // 22: Unified Multilingual Studio
+        Icons.Default.Translate,         // 22: Unified Multilingual Studio
+        Icons.Default.VpnKey             // 23: Centralized Config & Keys
     )
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -1683,7 +1686,7 @@ fun AdminDashboardScreen(
                 ),
                 DeptPill(
                     title = "Apps & Platform",
-                    tabIndices = listOf(22, 15, 16, 17, 21),
+                    tabIndices = listOf(22, 15, 16, 17, 21, 23),
                     icon = Icons.Default.Apps,
                     activeBg = Color(0xFFFAF3E6),
                     activeBorder = Color(0xFF8A4F17),
@@ -2101,6 +2104,7 @@ fun AdminDashboardScreen(
                         20 -> AdminLegalSupportTab()
                         21 -> AdminCdnSettingsTab()
                         22 -> AdminMultilingualStudioTab()
+                        23 -> AdminCentralizedConfigTab()
                         else -> AdminDashboardTab(
                             onSwitchToUser = onSwitchToUserPage,
                             onLogoutClick = { showLogoutDialog = true },

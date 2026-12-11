@@ -24,7 +24,7 @@ import com.example.ui.theme.applyLanguageTypography
 
 /**
  * High-contrast, 1-tap instant segmented language switcher strictly for MCQs and Articles.
- * Displays English (primary/default), the app's state mother tongue, and Urdu (اردو).
+ * Displays strictly English (primary/default) and the app's official second language (Mother Tongue / Hindi).
  */
 @Composable
 fun InstantLanguageSwitcher(
@@ -36,7 +36,10 @@ fun InstantLanguageSwitcher(
     onLanguageSelected: (String) -> Unit
 ) {
     val visibleLanguages = remember(supportedLanguages) {
-        supportedLanguages.distinctBy { it.code.lowercase() }.take(3)
+        supportedLanguages
+            .filter { !com.example.util.LanguagePolicyEngine.isRemovedLegacyLanguage(it.code) }
+            .distinctBy { it.code.lowercase() }
+            .take(2)
     }
     if (visibleLanguages.isEmpty()) return
 

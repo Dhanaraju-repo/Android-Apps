@@ -35,12 +35,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1122,7 +1126,7 @@ fun CurrentAffairsArticleDetailScreen(
                 .testTag("ca_article_detail_scroll"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 3-Language Reader Switcher (English Default | State Mother Tongue | اردو)
+            // Unified 2-Language Reader Switcher (English Default | Exam Official Language)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2186,7 +2190,7 @@ fun CurrentAffairsQuickStudyScreen(
 }
 
 // =============================================================================
-// RICH TEXT RENDERER (## Heading, **Bold**, • Bullet, > Quote)
+// RICH TEXT RENDERER (#..#### Heading, **Bold**, [Link](url), Bullet/Ordered, > Quote, ![Image](url))
 // =============================================================================
 
 @Composable
@@ -2195,19 +2199,23 @@ fun RichFormattedText(
     baseColor: Color = CaPalette.InkPrimary,
     languageCode: String = "en"
 ) {
+    val context = LocalContext.current
     val lines = remember(rawText) { rawText.lines() }
-    val isRtl = com.example.model.isRtlLanguage(languageCode)
-    CompositionLocalProvider(
-        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    ) {
+    val imageRegex = remember { Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)$") }
+    val orderedListRegex = remember { Regex("^(\\d+)\\.\\s+(.+)$") }
+    val openLink: (String) -> Unit = remember(context) {
+        { url -> com.example.util.ContentStatisticsEngine.openExternalUrlSafely(context, url) }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val imageRegex = remember { Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)$") }
             lines.forEach { rawLine ->
                 val trimmed = rawLine.trim()
                 val imgMatch = imageRegex.matchEntire(trimmed)
+                val ordMatch = orderedListRegex.matchEntire(trimmed)
                 when {
                     trimmed.isEmpty() -> Spacer(modifier = Modifier.height(2.dp))
                     imgMatch != null -> {
@@ -2241,9 +2249,24 @@ fun RichFormattedText(
                             }
                         }
                     }
+                    trimmed.startsWith("# ") -> {
+                        Text(
+                            text = parseRichInlineText(trimmed.removePrefix("# ").trim(), openLink),
+                            style = applyLanguageTypography(
+                                base = LocalTextStyle.current.copy(
+                                    fontSize = 18.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = CaPalette.EmeraldDeep,
+                                    lineHeight = 25.sp
+                                ),
+                                languageCode = languageCode
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     trimmed.startsWith("## ") -> {
                         Text(
-                            text = trimmed.removePrefix("## ").trim(),
+                            text = parseRichInlineText(trimmed.removePrefix("## ").trim(), openLink),
                             style = applyLanguageTypography(
                                 base = LocalTextStyle.current.copy(
                                     fontSize = 17.sp,
@@ -2256,9 +2279,10 @@ fun RichFormattedText(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    trimmed.startsWith("### ") -> {
+                    trimmed.startsWith("### ") || trimmed.startsWith("#### ") -> {
+                        val cleanHeading = trimmed.removePrefix("#### ").removePrefix("### ").trim()
                         Text(
-                            text = trimmed.removePrefix("### ").trim(),
+                            text = parseRichInlineText(cleanHeading, openLink),
                             style = applyLanguageTypography(
                                 base = LocalTextStyle.current.copy(
                                     fontSize = 15.sp,
@@ -2287,7 +2311,7 @@ fun RichFormattedText(
                                     .background(CaPalette.ChampagneGold)
                             )
                             Text(
-                                text = trimmed.removePrefix("> ").trim(),
+                                text = parseRichInlineText(trimmed.removePrefix("> ").trim(), openLink),
                                 style = applyLanguageTypography(
                                     base = LocalTextStyle.current.copy(
                                         fontSize = 13.5.sp,
@@ -2301,7 +2325,35 @@ fun RichFormattedText(
                             )
                         }
                     }
-                    trimmed.startsWith("• ") || trimmed.startsWith("- ") -> {
+                    ordMatch != null -> {
+                        val itemNumber = ordMatch.groupValues[1]
+                        val itemBody = ordMatch.groupValues[2].trim()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = "$itemNumber.",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CaPalette.Emerald
+                            )
+                            Text(
+                                text = parseRichInlineText(itemBody, openLink),
+                                style = applyLanguageTypography(
+                                    base = LocalTextStyle.current.copy(
+                                        fontSize = 14.sp,
+                                        color = baseColor,
+                                        lineHeight = 21.sp
+                                    ),
+                                    languageCode = languageCode
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    trimmed.startsWith("• ") || trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2309,7 +2361,7 @@ fun RichFormattedText(
                         ) {
                             Text("•", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CaPalette.Emerald)
                             Text(
-                                text = parseInlineBold(trimmed.drop(2).trim()),
+                                text = parseRichInlineText(trimmed.drop(2).trim(), openLink),
                                 style = applyLanguageTypography(
                                     base = LocalTextStyle.current.copy(
                                         fontSize = 14.sp,
@@ -2324,7 +2376,7 @@ fun RichFormattedText(
                     }
                     else -> {
                         Text(
-                            text = parseInlineBold(rawLine),
+                            text = parseRichInlineText(rawLine, openLink),
                             style = applyLanguageTypography(
                                 base = LocalTextStyle.current.copy(
                                     fontSize = 14.5.sp,
@@ -2342,8 +2394,50 @@ fun RichFormattedText(
     }
 }
 
-private fun parseInlineBold(text: String) = buildAnnotatedString {
-    val parts = text.split("**")
+private val INLINE_LINK_OR_URL_REGEX = Regex(
+    "\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)"
+)
+
+private fun parseRichInlineText(
+    text: String,
+    onOpenUrl: (String) -> Unit
+) = buildAnnotatedString {
+    var cursor = 0
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = Color(0xFF1D4ED8),
+            fontWeight = FontWeight.SemiBold,
+            textDecoration = TextDecoration.Underline
+        )
+    )
+    INLINE_LINK_OR_URL_REGEX.findAll(text).forEach { match ->
+        if (match.range.first > cursor) {
+            appendBoldSegments(text.substring(cursor, match.range.first))
+        }
+        val label = match.groupValues[1].ifBlank { match.groupValues[3] }
+        val url = match.groupValues[2].ifBlank { match.groupValues[3] }
+        if (url.isNotBlank()) {
+            withLink(
+                LinkAnnotation.Url(
+                    url = url,
+                    styles = linkStyles,
+                    linkInteractionListener = { _ -> onOpenUrl(url) }
+                )
+            ) {
+                append(label)
+            }
+        } else {
+            appendBoldSegments(match.value)
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < text.length) {
+        appendBoldSegments(text.substring(cursor))
+    }
+}
+
+private fun androidx.compose.ui.text.AnnotatedString.Builder.appendBoldSegments(segment: String) {
+    val parts = segment.split("**")
     parts.forEachIndexed { idx, part ->
         if (idx % 2 == 1) {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) }

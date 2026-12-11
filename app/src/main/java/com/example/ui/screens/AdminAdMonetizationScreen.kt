@@ -110,8 +110,8 @@ fun AdminAdMonetizationTabContent() {
         // Section Tabs Navigation
         Card(
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+            border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(12.dp)) {

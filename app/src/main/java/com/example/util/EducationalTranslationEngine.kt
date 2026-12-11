@@ -40,9 +40,8 @@ data class ArticleTranslationOutcome(
 
 /**
  * High-quality educational translation engine for Indian competitive exams.
- * - Supports chunked long-content translation preserving paragraphs, headings, quotes, and bullets.
- * - Strictly validates Urdu output to guarantee native Arabic/Nastaliq Urdu script and reject
- *   Hindi (Devanagari), Roman Urdu, empty strings, truncation, or untranslated English.
+ * - Supports chunked long-content translation preserving paragraphs, headings, quotes, lists, and links.
+ * - Strictly validates translated output against the exam's Unified Two-Language System policy.
  */
 object EducationalTranslationEngine {
 
@@ -97,27 +96,6 @@ object EducationalTranslationEngine {
         Regex("(?i)^In which year (.+)\\??") to "किस वर्ष में $1?",
         Regex("(?i)^Which Article of the Constitution of India deals with\\s+") to "भारतीय संविधान का कौन सा अनुच्छेद इससे संबंधित है: ",
         Regex("(?i)^Which Article of the Indian Constitution deals with\\s+") to "भारतीय संविधान का कौन सा अनुच्छेद इससे संबंधित है: "
-    )
-
-    // Common examination question patterns in Urdu
-    private val urduQuestionPhrases = listOf(
-        Regex("(?i)^Which of the following is correct\\??") to "مندرجہ ذیل میں سے کون سا درست ہے؟",
-        Regex("(?i)^Which of the following statements is correct\\??") to "مندرجہ ذیل بیانات میں سے کون سا درست ہے؟",
-        Regex("(?i)^Which of the following statements is not correct\\??") to "مندرجہ ذیل بیانات میں سے کون سا درست نہیں ہے؟",
-        Regex("(?i)^Which of the following is not correct\\??") to "مندرجہ ذیل میں سے کون سا درست نہیں ہے؟",
-        Regex("(?i)^Consider the following statements:?") to "مندرجہ ذیل بیانات پر غور کریں:",
-        Regex("(?i)^Who among the following was the founder of\\s+") to "مندرجہ ذیل میں سے کون بانی تھے: ",
-        Regex("(?i)^Who among the following was\\s+") to "مندرجہ ذیل میں سے کون ",
-        Regex("(?i)^Who was the first\\s+") to "پہلا کون تھا: ",
-        Regex("(?i)^Who is the current\\s+") to "موجودہ کون ہیں: ",
-        Regex("(?i)^Who appoints the\\s+") to "کس کے ذریعے تقرری کی جاتی ہے: ",
-        Regex("(?i)^When did the Constitution of India come into force\\??") to "بھارت کا آئین کب نافذ ہوا؟",
-        Regex("(?i)^When was (.+) established\\??") to "$1 کب قائم ہوا؟",
-        Regex("(?i)^Where is the headquarters of (.+) located\\??") to "$1 کا صدر دفتر کہاں واقع ہے؟",
-        Regex("(?i)^What is the capital of (.+)\\??") to "$1 کا دارالحکومت کیا ہے؟",
-        Regex("(?i)^In which year (.+)\\??") to "کس سال میں $1؟",
-        Regex("(?i)^Which Article of the Constitution of India deals with\\s+") to "بھارتی آئین کا کون سا آرٹیکل اس سے متعلق ہے: ",
-        Regex("(?i)^Which Article of the Indian Constitution deals with\\s+") to "بھارتی آئین کا کون سا آرٹیکل اس سے متعلق ہے: "
     )
 
     // Standard MCQ Option Translations
@@ -187,37 +165,6 @@ object EducationalTranslationEngine {
         "Parliament" to "संसद",
         "Lok Sabha" to "लोकसभा",
         "Rajya Sabha" to "राज्यसभा"
-    )
-
-    private val urduOptionGlossary = mapOf(
-        "All of the above" to "مندرجہ بالا تمام",
-        "None of the above" to "مندرجہ بالا میں سے کوئی نہیں",
-        "Both 1 and 2" to "1 اور 2 دونوں",
-        "Neither 1 nor 2" to "نہ 1 اور نہ 2",
-        "Only 1" to "صرف 1",
-        "Only 2" to "صرف 2",
-        "1, 2 and 3" to "1، 2 اور 3",
-        "Only 1 and 3" to "صرف 1 اور 3",
-        "Only 2 and 3" to "صرف 2 اور 3",
-        "Yes" to "ہاں",
-        "No" to "نہیں",
-        "True" to "صحیح",
-        "False" to "غلط",
-        "New Delhi" to "نئی دہلی",
-        "Hyderabad" to "حیدرآباد",
-        "Mumbai" to "ممبئی",
-        "Chennai" to "چنئی",
-        "Kolkata" to "کولکتہ",
-        "Bengaluru" to "بنگلورو",
-        "President" to "صدر",
-        "Prime Minister" to "وزیر اعظم",
-        "Governor" to "گورنر",
-        "Chief Minister" to "وزیر اعلیٰ",
-        "Supreme Court" to "سپریم کورٹ",
-        "High Court" to "ہائی کورٹ",
-        "Parliament" to "پارلیمنٹ",
-        "Lok Sabha" to "لوک سبھا",
-        "Rajya Sabha" to "راجیہ سبھا"
     )
 
     private val regionalCommonOptionGlossaries: Map<String, Map<String, String>> = mapOf(
@@ -307,54 +254,11 @@ object EducationalTranslationEngine {
         "panchayat raj" to "पंचायती राज"
     )
 
-    private val urduVocab = mapOf(
-        "constitution" to "آئین",
-        "constitution of india" to "بھارت کا آئین",
-        "fundamental rights" to "بنیادی حقوق",
-        "fundamental duties" to "بنیادی فرائض",
-        "directive principles" to "رہنما اصول",
-        "parliament" to "پارلیمنٹ",
-        "president" to "صدر",
-        "prime minister" to "وزیر اعظم",
-        "governor" to "گورنر",
-        "chief minister" to "وزیر اعلیٰ",
-        "supreme court" to "سپریم کورٹ",
-        "high court" to "ہائی کورٹ",
-        "article" to "آرٹیکل",
-        "amendment" to "ترمیم",
-        "judiciary" to "عدلیہ",
-        "executive" to "انتظامیہ",
-        "legislature" to "مقننہ",
-        "capital" to "دارالحکومت",
-        "headquarters" to "صدر دفتر",
-        "river" to "دریا",
-        "states" to "ریاستیں",
-        "district" to "ضلع",
-        "india" to "بھارت",
-        "freedom" to "آزادی",
-        "equality" to "مساوات",
-        "democracy" to "جمہوریت",
-        "republic" to "جمہوریہ",
-        "election commission" to "الیکشن کمیشن",
-        "panchayat raj" to "پنچایتی راج"
-    )
-
     // =========================================================================
-    // URDU SCRIPT & QUALITY VALIDATION
+    // TRANSLATION SCRIPT & QUALITY VALIDATION
     // =========================================================================
-
-    fun isArabicUrduChar(ch: Char): Boolean {
-        val code = ch.code
-        return code in 0x0600..0x06FF ||
-            code in 0x0750..0x077F ||
-            code in 0x08A0..0x08FF ||
-            code in 0xFB50..0xFDFF ||
-            code in 0xFE70..0xFEFF
-    }
 
     fun isDevanagariChar(ch: Char): Boolean = ch.code in 0x0900..0x097F
-
-    fun containsUrduArabicScript(text: String): Boolean = text.any { isArabicUrduChar(it) }
 
     fun containsDevanagariHindi(text: String): Boolean = text.any { isDevanagariChar(it) }
 
@@ -374,51 +278,14 @@ object EducationalTranslationEngine {
             )
         }
 
-        if (normLang == "en") {
-            return TranslationValidationResult(isValid = true)
+        if (LanguagePolicyEngine.isRemovedLegacyLanguage(targetLanguageCode)) {
+            return TranslationValidationResult(
+                isValid = false,
+                errorMessage = "Target language is not enabled under the Unified Two-Language System."
+            )
         }
 
-        if (normLang == "ur") {
-            if (containsDevanagariHindi(clean)) {
-                return TranslationValidationResult(
-                    isValid = false,
-                    errorMessage = "Invalid Urdu output: Hindi (Devanagari) characters detected instead of native Urdu script."
-                )
-            }
-            val sourceHasLatinWords = cleanSource.any { it in 'A'..'Z' || it in 'a'..'z' }
-            val urduCharCount = clean.count { isArabicUrduChar(it) }
-            val latinCharCount = clean.count { it in 'A'..'Z' || it in 'a'..'z' }
-
-            if ((cleanSource.isBlank() || sourceHasLatinWords) && urduCharCount == 0) {
-                return TranslationValidationResult(
-                    isValid = false,
-                    errorMessage = "Invalid Urdu output: native Urdu (Arabic/Nastaliq) script is required; Roman Urdu or untranslated English is rejected."
-                )
-            }
-            if (cleanSource.length >= 8 && sourceHasLatinWords && clean.equals(cleanSource, ignoreCase = true)) {
-                return TranslationValidationResult(
-                    isValid = false,
-                    errorMessage = "Invalid Urdu output: returned untranslated English text."
-                )
-            }
-            if (latinCharCount > 0 && (urduCharCount + latinCharCount) >= 10) {
-                val urduRatio = urduCharCount.toFloat() / (urduCharCount + latinCharCount).toFloat()
-                if (urduRatio < 0.35f) {
-                    return TranslationValidationResult(
-                        isValid = false,
-                        errorMessage = "Invalid Urdu output: incomplete translation containing mostly untranslated English or Roman Urdu."
-                    )
-                }
-            }
-            if (cleanSource.length >= 120) {
-                val minExpectedLength = (cleanSource.length * 0.15).toInt().coerceAtLeast(18)
-                if (clean.length < minExpectedLength) {
-                    return TranslationValidationResult(
-                        isValid = false,
-                        errorMessage = "Invalid Urdu output: translation appears truncated or incomplete for long content."
-                    )
-                }
-            }
+        if (normLang == "en") {
             return TranslationValidationResult(isValid = true)
         }
 
@@ -460,14 +327,6 @@ object EducationalTranslationEngine {
                 }
                 return applyVocabulary(clean, hindiVocab)
             }
-            "ur" -> {
-                for ((regex, replacement) in urduQuestionPhrases) {
-                    if (regex.containsMatchIn(clean)) {
-                        return applyVocabulary(clean.replace(regex, replacement), urduVocab)
-                    }
-                }
-                return applyVocabulary(clean, urduVocab)
-            }
             else -> return clean
         }
     }
@@ -480,7 +339,6 @@ object EducationalTranslationEngine {
         val glossary = when (lang) {
             "te" -> teluguOptionGlossary
             "hi" -> hindiOptionGlossary
-            "ur" -> urduOptionGlossary
             else -> regionalCommonOptionGlossaries[lang].orEmpty()
         }
 
@@ -493,7 +351,6 @@ object EducationalTranslationEngine {
         val vocab = when (lang) {
             "te" -> teluguVocab
             "hi" -> hindiVocab
-            "ur" -> urduVocab
             else -> emptyMap()
         }
         return if (vocab.isNotEmpty()) applyVocabulary(clean, vocab) else clean
@@ -507,14 +364,12 @@ object EducationalTranslationEngine {
         val vocab = when (lang) {
             "te" -> teluguVocab
             "hi" -> hindiVocab
-            "ur" -> urduVocab
             else -> emptyMap()
         }
 
         val prefix = when (lang) {
             "te" -> "వివరణ: "
             "hi" -> "व्याख्या: "
-            "ur" -> "وضاحت: "
             else -> ""
         }
 
@@ -534,55 +389,21 @@ object EducationalTranslationEngine {
 
     /**
      * Synchronous offline draft generator using educational phrase templates & subject glossary.
-     * For Urdu, incomplete/untranslated outputs are NOT treated as valid completed Urdu.
      */
     fun generateDraftContent(
         enContent: LocalizedQuestionContent,
         targetLanguageCode: String
     ): LocalizedQuestionContent {
         val targetLang = normalizeTranslationLanguageCode(targetLanguageCode)
-        if (targetLang == "en" || targetLang.isBlank()) return enContent
+        if (targetLang == "en" || targetLang.isBlank() || LanguagePolicyEngine.isRemovedLegacyLanguage(targetLanguageCode)) {
+            return enContent
+        }
 
         val translatedQuestion = translateQuestion(enContent.question, targetLang)
         val translatedOptions = enContent.options.mapValues { (_, optVal) ->
             translateOption(optVal, targetLang)
         }
         val translatedExplanation = translateExplanation(enContent.explanation, targetLang)
-
-        if (targetLang == "ur") {
-            val qValidation = validateTranslationOutput("ur", translatedQuestion, enContent.question)
-            if (!qValidation.isValid) {
-                return LocalizedQuestionContent(
-                    question = "",
-                    options = emptyMap(),
-                    explanation = "",
-                    isVerified = false,
-                    translationStatus = TranslationWorkflowStatus.FAILED.code,
-                    errorMessage = "Online Urdu translation required (${qValidation.errorMessage})",
-                    updatedAt = System.currentTimeMillis()
-                )
-            }
-            val cleanOptions = translatedOptions.mapValues { (key, value) ->
-                val src = enContent.options[key].orEmpty()
-                if (validateTranslationOutput("ur", value, src).isValid) value else ""
-            }
-            val cleanExplanation = if (enContent.explanation.isBlank() ||
-                validateTranslationOutput("ur", translatedExplanation, enContent.explanation).isValid
-            ) {
-                translatedExplanation
-            } else {
-                ""
-            }
-            return LocalizedQuestionContent(
-                question = translatedQuestion,
-                options = cleanOptions,
-                explanation = cleanExplanation,
-                isVerified = false,
-                translationStatus = TranslationWorkflowStatus.PENDING.code,
-                errorMessage = "",
-                updatedAt = System.currentTimeMillis()
-            )
-        }
 
         return LocalizedQuestionContent(
             question = translatedQuestion.ifBlank { enContent.question },
@@ -746,7 +567,15 @@ object EducationalTranslationEngine {
                 continue
             }
 
-            val chunks = splitSegmentToSafeChunks(bodyText, MAX_CHUNK_CHARS)
+            val preservedUrls = mutableListOf<String>()
+            val linkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
+            val tokenNormalizedBody = linkRegex.replace(bodyText) { m ->
+                val idx = preservedUrls.size
+                preservedUrls.add(m.groupValues[2])
+                "[${m.groupValues[1]}](LNKTOK${idx}END)"
+            }
+
+            val chunks = splitSegmentToSafeChunks(tokenNormalizedBody, MAX_CHUNK_CHARS)
             val translatedParts = ArrayList<String>(chunks.size)
             for (chunk in chunks) {
                 val res = translateSingleSegmentRemote(chunk, apiLang, maxRetries = maxRetries)
@@ -760,7 +589,15 @@ object EducationalTranslationEngine {
                 }
                 translatedParts.add(res.getOrThrow())
             }
-            val joinedBody = translatedParts.joinToString(" ").trim()
+            var joinedBody = translatedParts.joinToString(" ").trim()
+            if (preservedUrls.isNotEmpty()) {
+                preservedUrls.forEachIndexed { idx, exactUrl ->
+                    joinedBody = joinedBody.replace(
+                        Regex("\\]\\s*\\(\\s*LNKTOK${idx}END\\s*\\)", RegexOption.IGNORE_CASE),
+                        "]($exactUrl)"
+                    )
+                }
+            }
             translatedLines.add(
                 if (prefix.isNotBlank()) "$prefix$joinedBody" else joinedBody
             )
@@ -785,7 +622,7 @@ object EducationalTranslationEngine {
 
     /**
      * Backward-compatible async translator returning translated text or `""` when translation fails validation.
-     * Never returns raw untranslated English or Hindi text when translating into Urdu.
+     * Never returns raw untranslated English when translation is required.
      */
     suspend fun translateTextAsync(
         text: String,

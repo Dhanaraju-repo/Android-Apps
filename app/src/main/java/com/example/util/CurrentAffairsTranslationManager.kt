@@ -18,8 +18,8 @@ import java.util.UUID
 /**
  * Coordinates the English-only Monthly Current Affairs MCQ upload workflow:
  * 1. Validates & parses strictly English-only MCQ JSON (rejects legacy 13-language payloads).
- * 2. Auto-prepares draft translations into each target Exam App's other 2 supported languages
- *    using `PENDING` workflow status (`isVerified = false`).
+ * 2. Auto-prepares draft translations into each target Exam App's official second language
+ *    (State Mother Language for State apps; Hindi for Central apps) using `PENDING` workflow status (`isVerified = false`).
  * 3. Persists an independent MonthlyCurrentAffairsModel per Exam App so Admin edits,
  *    verification, approvals, and rejections for one Exam App never affect another.
  * 4. Gates student visibility strictly to English + Admin-approved translations.
@@ -108,26 +108,12 @@ object CurrentAffairsTranslationManager {
     }
 
     /**
-     * Resolves the exact 2 non-English app-supported languages for an Exam App
-     * (e.g., `["te", "ur"]` for Andhra Pradesh / Telangana exams, `["hi", "ur"]` for Hindi exams).
+     * Resolves the official second language for an Exam App under the Unified Two-Language System
+     * (e.g., `["te"]` for Andhra Pradesh / Telangana, `["hi"]` for Central Govt / Hindi-belt exams).
      */
     fun getTargetTranslationLanguagesForApp(appId: String): List<String> {
         val cleanId = TenantAuthManager.normalizeInternalAppId(appId)
-        val fromExamManager = MultilingualExamManager.getReaderLanguagesForExam(
-            examIdOrAppId = cleanId,
-            respectStudentVisibility = false
-        ).map { normalizeTranslationLanguageCode(it.code) }
-            .filter { it.isNotBlank() && it != "en" }
-            .distinct()
-        if (fromExamManager.size >= 2) return fromExamManager.take(2)
-
-        val fallbackSecond = fromExamManager.firstOrNull()
-            ?: MultilingualExamManager.getSecondaryLanguageForExam(cleanId)
-                .let { normalizeTranslationLanguageCode(it) }
-                .takeIf { it.isNotBlank() && it != "en" }
-            ?: "te"
-        val fallbackThird = if (fallbackSecond == "ur") "hi" else "ur"
-        return listOf(fallbackSecond, fallbackThird).distinct().take(2)
+        return LanguagePolicyEngine.resolveTargetTranslationLanguage(cleanId)
     }
 
     /**

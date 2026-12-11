@@ -421,6 +421,17 @@ interface CulturalCarouselDao {
     @Query("DELETE FROM cultural_carousel_items WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM cultural_carousel_items WHERE appId = :appId")
+    suspend fun deleteAllForApp(appId: String)
+
+    @androidx.room.Transaction
+    suspend fun replaceItemsForApp(appId: String, items: List<CulturalCarouselEntity>) {
+        deleteAllForApp(appId)
+        if (items.isNotEmpty()) {
+            insertItems(items)
+        }
+    }
+
     @Query("DELETE FROM cultural_carousel_items")
     suspend fun clearAll()
 }

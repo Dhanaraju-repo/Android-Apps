@@ -227,12 +227,13 @@ fun AndhraCulturalCarousel(
                             }
                         }
 
-                        val imageRequest = remember(slideItem.imageUrl, context) {
+                        val imageRequest = remember(slideItem.id, slideItem.imageUrl, slideItem.updatedAt, context) {
                             val resolvedModel = resolveCoilImageData(slideItem.imageUrl) ?: slideItem.imageUrl
+                            val cacheKey = "carousel_ref_${slideItem.id}_${slideItem.imageUrl.hashCode()}_${slideItem.updatedAt}"
                             ImageRequest.Builder(context)
                                 .data(resolvedModel)
-                                .memoryCacheKey("carousel_ref_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
-                                .diskCacheKey("carousel_ref_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
+                                .memoryCacheKey(cacheKey)
+                                .diskCacheKey(cacheKey)
                                 .memoryCachePolicy(CachePolicy.ENABLED)
                                 .diskCachePolicy(CachePolicy.ENABLED)
                                 .precision(Precision.EXACT)
@@ -456,12 +457,13 @@ fun AndhraCulturalCarousel(
                         }
                     }
 
-                    val imageRequest = remember(slideItem.imageUrl, context) {
+                    val imageRequest = remember(slideItem.id, slideItem.imageUrl, slideItem.updatedAt, context) {
                         val resolvedModel = resolveCoilImageData(slideItem.imageUrl) ?: slideItem.imageUrl
+                        val cacheKey = "carousel_${slideItem.id}_${slideItem.imageUrl.hashCode()}_${slideItem.updatedAt}"
                         ImageRequest.Builder(context)
                             .data(resolvedModel)
-                            .memoryCacheKey("carousel_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
-                            .diskCacheKey("carousel_${slideItem.id}_${slideItem.imageUrl.hashCode()}")
+                            .memoryCacheKey(cacheKey)
+                            .diskCacheKey(cacheKey)
                             .memoryCachePolicy(CachePolicy.ENABLED)
                             .diskCachePolicy(CachePolicy.ENABLED)
                             .precision(Precision.EXACT)

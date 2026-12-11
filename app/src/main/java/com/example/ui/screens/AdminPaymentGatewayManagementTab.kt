@@ -140,9 +140,9 @@ private fun AdminPaymentGatewayWorkspaceContent(
         // Command Center Header Card
         Card(
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, Color(0xFFE8C98A)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0E5)),
+            border = BorderStroke(1.2.dp, Color(0xFFE8C98A)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

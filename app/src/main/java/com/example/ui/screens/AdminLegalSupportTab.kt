@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -216,8 +217,8 @@ private fun LegalDocItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, if (doc.isEnabled) palette.borderColor else Color(0xFFCBD5E1))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F2FF)),
+        border = BorderStroke(1.dp, if (doc.isEnabled) palette.borderColor else Color(0xFFC4B5FD))
     ) {
         Row(
             modifier = Modifier
@@ -371,8 +372,8 @@ private fun FaqItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, palette.borderColor)
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+        border = BorderStroke(1.dp, Color(0xFFA7E3CA))
     ) {
         Row(
             modifier = Modifier
@@ -1187,21 +1188,21 @@ private fun LegalDocumentPreview(
             .replace("{{COMPANY_NAME}}", "${activeApp.name} Learning")
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFFF7F4FB))) {
         TopAppBar(
-            title = { Text("Preview: ${doc.title}") },
+            title = { Text("Preview: ${doc.title}", color = Color(0xFF0F172A)) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color(0xFF0F172A))
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFEDE9FE))
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(Color(0xFFF7F4FB))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp)
         ) {

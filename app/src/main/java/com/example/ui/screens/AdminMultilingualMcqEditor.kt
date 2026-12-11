@@ -35,7 +35,6 @@ import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
 import com.example.model.TranslationWorkflowStatus
 import com.example.model.UnifiedExamConfig
-import com.example.model.isRtlLanguage
 import com.example.ui.components.InstantLanguageSwitcher
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.EducationalTranslationEngine
@@ -45,9 +44,9 @@ import java.util.Locale
 
 /**
  * Compact Multilingual MCQ Management Panel inside Unified Translation Studio:
- * - Author & edit English, State Mother Tongue & RTL Urdu under shared question_id
+ * - Author & edit Unified Two-Language MCQ versions under shared question_id
  * - Real-time search, per-language verification badges & Hard Publish Gate
- * - Responsive mobile-first full-screen / tablet modal editor + live RTL-aware preview
+ * - Responsive mobile-first full-screen / tablet modal editor + live preview
  * - Multilingual JSON Import / Export
  */
 @Composable
@@ -250,7 +249,6 @@ fun AdminMultilingualMcqPanel() {
                     val validation = remember(question, selectedExam, examQuestions) {
                         MultilingualExamManager.validateQuestion(question, selectedExam, examQuestions)
                     }
-                    val urContent = question.languages["ur"]
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color.White,
@@ -311,22 +309,6 @@ fun AdminMultilingualMcqPanel() {
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = fg,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-                                item {
-                                    val (urBg, urFg, urLabel) = when {
-                                        urContent?.isVerified == true -> Triple(Color(0xFFDCFCE7), Color(0xFF166534), "اردو: Verified")
-                                        !urContent?.question.isNullOrBlank() -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), "اردو: Draft")
-                                        else -> Triple(Color(0xFFF1F5F9), Color(0xFF64748B), "اردو: Optional")
-                                    }
-                                    Surface(shape = RoundedCornerShape(6.dp), color = urBg) {
-                                        Text(
-                                            text = urLabel,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = urFg,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                         )
                                     }
@@ -431,8 +413,6 @@ private fun MultilingualMcqEditorDialog(
     }
 
     val currentDraft = localizedDrafts[activeEditLang] ?: LocalizedQuestionContent()
-    val isRtlEdit = isRtlLanguage(activeEditLang)
-    val isRtlPreview = isRtlLanguage(previewLang)
 
     val candidateQuestion = remember(
         questionId, subjectId, topicId, difficulty, correctOption, masterVerified,
@@ -637,7 +617,7 @@ private fun MultilingualMcqEditorDialog(
                         }
 
                         CompositionLocalProvider(
-                            LocalLayoutDirection provides if (isRtlEdit) LayoutDirection.Rtl else LayoutDirection.Ltr
+                            LocalLayoutDirection provides LayoutDirection.Ltr
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -753,7 +733,7 @@ private fun MultilingualMcqEditorDialog(
                             }
                         }
 
-                        // Live 3-Language Student Preview
+                        // Live 2-Language Student Preview
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFF8FAFC),
@@ -775,7 +755,7 @@ private fun MultilingualMcqEditorDialog(
                                     )
                                 }
                                 CompositionLocalProvider(
-                                    LocalLayoutDirection provides if (isRtlPreview) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                    LocalLayoutDirection provides LayoutDirection.Ltr
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(

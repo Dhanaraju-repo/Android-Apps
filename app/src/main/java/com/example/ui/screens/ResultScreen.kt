@@ -1208,7 +1208,7 @@ fun ResultScreen(
                                 requireVerified = true
                             )
                         }
-                        val isRtlReview = com.example.model.isRtlLanguage(resolvedReviewMcq.resolvedLanguageCode)
+                        val isRtlReview = false
 
                         Column(
                             modifier = Modifier
@@ -1734,7 +1734,7 @@ fun QuestionSolutionCard(
                     requireVerified = true
                 )
             }
-            val isRtlCard = com.example.model.isRtlLanguage(resolvedCardMcq.resolvedLanguageCode)
+            val isRtlCard = false
 
             CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalLayoutDirection provides

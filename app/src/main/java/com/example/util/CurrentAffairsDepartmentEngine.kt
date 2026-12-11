@@ -926,14 +926,20 @@ object CurrentAffairsDepartmentEngine {
         return executeCloudConfirmed(
             cloudOperation = { cloudDeleter(article.id, article.appId) },
             onLocalCommit = {
+                UrlArticleContentEngine.clearCachedArticleAndTranslations(
+                    context = SampleData.getAppContext(),
+                    rawUrl = article.externalUrl.ifBlank { article.sourceUrl.orEmpty() },
+                    contentHash = (article.sourceContentHash as String?).orEmpty()
+                )
                 SampleData.deleteCurrentAffairLocalOnly(article.id)
+                ContentFileRegistryEngine.registryRevision.intValue += 1
                 recordLocalAndCloudAudit(
                     appId = article.appId,
                     action = "DELETE_EXTERNAL_ARTICLE",
                     targetType = "EXTERNAL_ARTICLE",
                     targetId = article.id,
                     targetTitle = article.title,
-                    details = "Removed external article (${article.sourceWebsiteName})"
+                    details = "Removed external article (${article.sourceWebsiteName}) & associated cached translations"
                 )
             }
         )

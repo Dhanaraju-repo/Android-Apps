@@ -39,20 +39,23 @@ class UnifiedLearningAcademyUpdatesTest {
     }
 
     @Test
-    fun readerLanguagesIncludeEnglishMotherTongueAndRtlUrdu() {
-        val readerLangs = MultilingualExamManager.getReaderLanguagesForExam("APPSC_GROUP_2")
-        assertEquals(listOf("en", "te", "ur"), readerLangs.map { it.code })
-        assertFalse(readerLangs[0].isRtl)
-        assertFalse(readerLangs[1].isRtl)
-        assertTrue(readerLangs[2].isRtl)
-        assertTrue(isRtlLanguage("ur"))
+    fun readerLanguagesFollowStrictTwoLanguagePolicyAndExcludeUrdu() {
+        val stateLangs = MultilingualExamManager.getReaderLanguagesForExam("APPSC_GROUP_2")
+        assertEquals(listOf("en", "te"), stateLangs.map { it.code })
+        assertFalse(stateLangs[0].isRtl)
+        assertFalse(stateLangs[1].isRtl)
+
+        val centralLangs = MultilingualExamManager.getReaderLanguagesForExam("SSC_MTS")
+        assertEquals(listOf("en", "hi"), centralLangs.map { it.code })
         assertFalse(isRtlLanguage("te"))
+        assertFalse(isRtlLanguage("hi"))
+        assertFalse(isRtlLanguage("ur"))
     }
 
     @Test
-    fun urduQuestionAndArticleTranslationsRequireAdminApprovalBeforeDisplay() {
-        val urduDraftQ = Question(
-            id = "Q_UR_GATE",
+    fun regionalTranslationsRequireAdminApprovalAndUrduAlwaysFallsBackToEnglish() {
+        val draftQ = Question(
+            id = "Q_POLICY_GATE",
             appId = "APPSC_GROUP_2",
             subjectId = "POLITY",
             questionText = "Who is the constitutional head of India?",
@@ -67,31 +70,43 @@ class UnifiedLearningAcademyUpdatesTest {
                     explanation = "The President is the constitutional head of state.",
                     isVerified = true
                 ),
+                "te" to LocalizedQuestionContent(
+                    question = "భారతదేశ రాజ్యాంగ అధిపతి ఎవరు?",
+                    options = mapOf("A" to "ప్రధాన మంత్రి", "B" to "రాష్ట్రపతి", "C" to "ప్రధాన న్యాయమూర్తి", "D" to "స్పీకర్"),
+                    explanation = "రాష్ట్రపతి రాజ్యాంగ అధిపతి.",
+                    isVerified = false
+                ),
                 "ur" to LocalizedQuestionContent(
                     question = "بھارت کا آئینی سربراہ کون ہے؟",
-                    options = mapOf("A" to "وزیراعظم", "B" to "صدر", "C" to "چیف جسٹس", "D" to "اسپیکر"),
-                    explanation = "صدر ریاست کا آئینی سربراہ ہوتا ہے۔",
-                    isVerified = false
+                    options = mapOf("A" to "وزیراعظم", "B" to "صدر"),
+                    isVerified = true
                 )
             )
         )
 
-        val unapprovedView = MultilingualExamManager.resolveLocalizedMcq(urduDraftQ, "ur", requireVerified = true)
+        // Legacy Urdu is always blocked and falls back to English
+        val legacyUrduView = MultilingualExamManager.resolveLocalizedMcq(draftQ, "ur", requireVerified = true)
+        assertFalse(legacyUrduView.isExactLanguageMatch)
+        assertEquals("en", legacyUrduView.resolvedLanguageCode)
+
+        // Unapproved Telugu also falls back to English
+        val unapprovedView = MultilingualExamManager.resolveLocalizedMcq(draftQ, "te", requireVerified = true)
         assertFalse(unapprovedView.isExactLanguageMatch)
         assertEquals("en", unapprovedView.resolvedLanguageCode)
         assertEquals("Who is the constitutional head of India?", unapprovedView.questionText)
 
-        val approvedUrduQ = urduDraftQ.copy(
-            languages = urduDraftQ.languages + ("ur" to urduDraftQ.languages["ur"]!!.copy(isVerified = true))
+        // Approved Telugu displays immediately
+        val approvedTeQ = draftQ.copy(
+            languages = draftQ.languages + ("te" to draftQ.languages["te"]!!.copy(isVerified = true))
         )
-        val approvedView = MultilingualExamManager.resolveLocalizedMcq(approvedUrduQ, "ur", requireVerified = true)
+        val approvedView = MultilingualExamManager.resolveLocalizedMcq(approvedTeQ, "te", requireVerified = true)
         assertTrue(approvedView.isExactLanguageMatch)
-        assertEquals("ur", approvedView.resolvedLanguageCode)
-        assertEquals("بھارت کا آئینی سربراہ کون ہے؟", approvedView.questionText)
+        assertEquals("te", approvedView.resolvedLanguageCode)
+        assertEquals("భారతదేశ రాజ్యాంగ అధిపతి ఎవరు?", approvedView.questionText)
     }
 
     @Test
-    fun externalArticleApprovalGatePublishesEnglishByDefaultAndGatesMotherTongueAndUrdu() {
+    fun externalArticleApprovalGatePublishesEnglishByDefaultAndGatesMotherTongueAndHindi() {
         val article = ExternalArticleUtils.buildExternalArticleRecord(
             id = "ext-approval-1",
             appId = "andhra-pradesh-appsc-group-2-en",
@@ -108,43 +123,51 @@ class UnifiedLearningAcademyUpdatesTest {
             localizedTitles = mapOf(
                 "en" to "Union Budget Highlights",
                 "te" to "కేంద్ర బడ్జెట్ ముఖ్యాంశాలు",
+                "hi" to "केंद्रीय बजट की मुख्य बातें",
                 "ur" to "مرکزی بجٹ کی جھلکیاں"
             ),
             localizedSummaries = mapOf(
                 "en" to "Key fiscal policy proposals.",
                 "te" to "ముఖ్యమైన ఆర్థిక విధాన ప్రతిపాదనలు.",
+                "hi" to "प्रमुख राजकोषीय नीति प्रस्ताव।",
                 "ur" to "اہم مالیاتی پالیسی تجاویز۔"
             ),
             approvedLanguages = mapOf(
                 "en" to true,
                 "te" to false,
+                "hi" to true,
                 "ur" to true
             )
         )
 
         // External articles always remain metadata-only (content == "")
         assertEquals("", article.content)
-        // English is approved by default
         assertTrue(article.isTranslationApproved("en"))
         assertEquals("en", article.resolveStudentLanguageCode("en"))
+
+        // Retired Urdu is stripped/blocked even if passed in legacy payloads
+        assertEquals("en", article.resolveStudentLanguageCode("ur"))
 
         // Telugu draft exists, but approved == false -> students fall back to English
         assertFalse(article.isTranslationApproved("te"))
         assertEquals("en", article.resolveStudentLanguageCode("te"))
         assertEquals("Union Budget Highlights", article.resolveLocalizedTitle("te"))
 
-        // Urdu has approved == true -> students see Urdu title & summary
-        assertTrue(article.isTranslationApproved("ur"))
-        assertEquals("ur", article.resolveStudentLanguageCode("ur"))
-        assertEquals("مرکزی بجٹ کی جھلکیاں", article.resolveLocalizedTitle("ur"))
-        assertEquals("اہم مالیاتی پالیسی تجاویز۔", article.resolveLocalizedSummary("ur"))
+        // Hindi has approved == true -> students see Hindi title & summary
+        assertTrue(article.isTranslationApproved("hi"))
+        assertEquals("hi", article.resolveStudentLanguageCode("hi"))
+        assertEquals("केंद्रीय बजट की मुख्य बातें", article.resolveLocalizedTitle("hi"))
+        assertEquals("प्रमुख राजकोषीय नीति प्रस्ताव।", article.resolveLocalizedSummary("hi"))
     }
 
     @Test
-    fun urduOfflineDraftEngineProducesNonEmptyUrduDraft() {
-        val draft = EducationalTranslationEngine.translateQuestion("What is the capital of India?", "ur")
-        assertTrue(draft.isNotBlank())
-        assertFalse(draft.equals("What is the capital of India?", ignoreCase = true))
+    fun offlineDraftEngineRejectsRetiredUrduAndProducesValidDraftsForActiveLanguages() {
+        val blockedUrdu = EducationalTranslationEngine.translateQuestion("What is the capital of India?", "ur")
+        assertTrue(blockedUrdu.isBlank())
+
+        val hindiDraft = EducationalTranslationEngine.translateQuestion("What is the capital of India?", "hi")
+        assertTrue(hindiDraft.isNotBlank())
+        assertFalse(hindiDraft.equals("What is the capital of India?", ignoreCase = true))
     }
 
     @Test

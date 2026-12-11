@@ -8,8 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,16 +19,16 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -38,21 +38,66 @@ import com.example.model.LocalizedQuestionContent
 import com.example.model.Question
 import com.example.model.SupportedLanguageCatalog
 import com.example.model.TranslationWorkflowStatus
-import com.example.model.isRtlLanguage
-import com.example.ui.theme.UrduNastaliqFontFamily
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.EducationalTranslationEngine
+import com.example.util.LanguagePolicyEngine
 import com.example.util.MultilingualExamManager
 import com.example.util.TenantAuthManager
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+private const val TRANSLATION_VERIFICATION_PAGE_SIZE = 25
+
+data class EditableTranslationDraft(
+    val question: String,
+    val optionA: String,
+    val optionB: String,
+    val optionC: String,
+    val optionD: String,
+    val explanation: String,
+    val isVerified: Boolean,
+    val status: TranslationWorkflowStatus,
+    val rejectionReason: String
+)
+
 /**
- * Unified, mobile-first & desktop-responsive Translation Studio:
- * - Compact single-header controls (Exam picker, Mother Tongue / Urdu target toggle, inline filter counts)
- * - Supports English (Primary), State Mother Tongue, and RTL Urdu ("ur")
- * - Mobile (< 720dp): compact card list + full-screen workspace editor with Prev/Next navigation
- * - Tablet/Desktop (>= 720dp): 2-pane split list + live workspace editor side-by-side
+ * Pure pagination helper used both by UI and Robolectric tests.
+ */
+object TranslationPaginationHelper {
+    const val MAX_PAGE_SIZE = TRANSLATION_VERIFICATION_PAGE_SIZE
+
+    fun totalPagesFor(totalCount: Int, pageSize: Int = MAX_PAGE_SIZE): Int {
+        if (totalCount <= 0 || pageSize <= 0) return 1
+        return ((totalCount + pageSize - 1) / pageSize).coerceAtLeast(1)
+    }
+
+    fun slicePage(
+        items: List<Question>,
+        page: Int,
+        pageSize: Int = MAX_PAGE_SIZE
+    ): List<Question> {
+        if (items.isEmpty()) return emptyList()
+        val safePage = page.coerceIn(1, totalPagesFor(items.size, pageSize))
+        val start = (safePage - 1) * pageSize
+        val end = (start + pageSize).coerceAtMost(items.size)
+        return items.subList(start, end)
+    }
+
+    fun visiblePageNumbers(currentPage: Int, totalPages: Int): List<Int> {
+        if (totalPages <= 7) return (1..totalPages).toList()
+        val set = linkedSetOf(1, totalPages)
+        for (p in (currentPage - 1)..(currentPage + 1)) {
+            if (p in 1..totalPages) set.add(p)
+        }
+        return set.toList().sorted()
+    }
+}
+
+/**
+ * Unified, mobile-first & desktop-responsive Translation Studio (Unified Two-Language Policy):
+ * - English + Official State Mother Tongue (or Hindi for Central Government exams)
+ * - Paginated list displaying up to 25 MCQs per page with Next, Previous, and page numbers
+ * - Preserves selected language, translation status, approval state, and unsaved draft edits across pages
  */
 @Composable
 fun AdminManualTranslationStudio(
@@ -61,33 +106,40 @@ fun AdminManualTranslationStudio(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val exams by MultilingualExamManager.unifiedExams.collectAsState()
-    var selectedExamId by remember { mutableStateOf(exams.firstOrNull()?.examId ?: "APPSC_GROUP_2") }
+    var selectedExamId by rememberSaveable {
+        mutableStateOf(exams.firstOrNull()?.examId ?: "APPSC_GROUP_2")
+    }
     val selectedExam = remember(exams, selectedExamId) {
         exams.firstOrNull { it.examId == selectedExamId } ?: exams.first()
     }
 
     val motherLangCode = remember(selectedExam) {
-        MultilingualExamManager.getSecondaryLanguageForExam(selectedExam.examId)
+        LanguagePolicyEngine.resolveSecondaryLanguageCode(selectedExam.examId, exam = selectedExam)
     }
-    var activeTargetLang by remember(motherLangCode) { mutableStateOf(motherLangCode) }
+    val activeTargetLang = motherLangCode
     val targetLangInfo = remember(activeTargetLang) {
         SupportedLanguageCatalog.findByCode(activeTargetLang)
     }
-    val motherLangInfo = remember(motherLangCode) {
-        SupportedLanguageCatalog.findByCode(motherLangCode)
-    }
 
-    var filterStatus by remember { mutableStateOf("ALL") } // "ALL", "PENDING", "VERIFIED", "REJECTED", "FAILED"
-    var searchQuery by remember { mutableStateOf("") }
+    var filterStatus by rememberSaveable { mutableStateOf("ALL") } // "ALL", "PENDING", "VERIFIED", "REJECTED", "FAILED"
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var examDropdownExpanded by remember { mutableStateOf(false) }
 
-    var selectedQuestionId by remember { mutableStateOf<String?>(null) }
+    var currentPage by rememberSaveable(selectedExamId, activeTargetLang, filterStatus, searchQuery) {
+        mutableIntStateOf(1)
+    }
+    var selectedQuestionId by rememberSaveable { mutableStateOf<String?>(null) }
     var openMobileEditor by remember { mutableStateOf(false) }
 
     var showBatchConfirmDialog by remember { mutableStateOf(false) }
     var isAutoTranslatingBatch by remember { mutableStateOf(false) }
     var batchProgressText by remember { mutableStateOf<String?>(null) }
     var translatingQuestionId by remember { mutableStateOf<String?>(null) }
+
+    // Preserves unsaved edits across page navigation and screen size switches.
+    val unsavedDrafts: SnapshotStateMap<String, EditableTranslationDraft> = remember(selectedExam.examId) {
+        mutableStateMapOf()
+    }
 
     val questionRevision = SampleData.activeQuestionSignature()
     val allQuestions = remember(questionRevision, SampleData.questionsState.size) {
@@ -137,14 +189,44 @@ fun AdminManualTranslationStudio(
         }
     }
 
-    val selectedIndex = remember(filteredQuestions, selectedQuestionId) {
-        val idx = filteredQuestions.indexOfFirst { it.id == selectedQuestionId }
-        if (idx >= 0) idx else if (filteredQuestions.isNotEmpty()) 0 else -1
+    val totalPages = remember(filteredQuestions.size) {
+        TranslationPaginationHelper.totalPagesFor(filteredQuestions.size)
     }
-    val activeDesktopQuestion = filteredQuestions.getOrNull(selectedIndex)
+    val safePage = currentPage.coerceIn(1, totalPages)
+    LaunchedEffect(filteredQuestions.size, totalPages) {
+        if (currentPage > totalPages) currentPage = totalPages
+        if (currentPage < 1) currentPage = 1
+    }
+
+    val pagedQuestions = remember(filteredQuestions, safePage) {
+        TranslationPaginationHelper.slicePage(filteredQuestions, safePage)
+    }
+    val pageStartIndex = (safePage - 1) * TRANSLATION_VERIFICATION_PAGE_SIZE
+
+    val selectedGlobalIndex = remember(filteredQuestions, pagedQuestions, selectedQuestionId, pageStartIndex) {
+        val idxInFiltered = filteredQuestions.indexOfFirst { it.id == selectedQuestionId }
+        when {
+            idxInFiltered >= 0 -> idxInFiltered
+            pagedQuestions.isNotEmpty() -> pageStartIndex
+            else -> -1
+        }
+    }
+    val activeDesktopQuestion = filteredQuestions.getOrNull(selectedGlobalIndex)
     val mobileEditingQuestion = remember(allQuestions, selectedQuestionId, openMobileEditor) {
         if (!openMobileEditor) null
         else allQuestions.firstOrNull { it.id == selectedQuestionId }
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(safePage) {
+        listState.scrollToItem(0)
+    }
+
+    fun selectGlobalIndex(targetIdx: Int) {
+        val q = filteredQuestions.getOrNull(targetIdx) ?: return
+        selectedQuestionId = q.id
+        val targetPage = (targetIdx / TRANSLATION_VERIFICATION_PAGE_SIZE) + 1
+        if (targetPage != safePage) currentPage = targetPage
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -154,18 +236,18 @@ fun AdminManualTranslationStudio(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // COMPACT UNIFIED CONTROL BAR
+            // COMPACT UNIFIED CONTROL BAR (Soft Pastel Lavender Surface)
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White,
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = Color(0xFFF3EEFE),
+                border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Row 1: Exam Picker Dropdown + Target Language Switcher (Mother Tongue vs Urdu)
+                    // Row 1: Exam Picker Dropdown + Target Official Language Badge
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,8 +257,8 @@ fun AdminManualTranslationStudio(
                             Surface(
                                 onClick = { examDropdownExpanded = true },
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                color = Color(0xFFFAF7FF),
+                                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -189,14 +271,14 @@ fun AdminManualTranslationStudio(
                                             text = selectedExam.shortName,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF0F172A),
+                                            color = Color(0xFF1E1B4B),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "Target: ${targetLangInfo.englishName} (${targetLangInfo.nativeLabel})",
+                                            text = "2-Lang Policy: English + ${targetLangInfo.englishName}",
                                             fontSize = 10.sp,
-                                            color = Color(0xFF2563EB),
+                                            color = Color(0xFF5B21B6),
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -205,7 +287,7 @@ fun AdminManualTranslationStudio(
                                     Icon(
                                         imageVector = Icons.Default.ArrowDropDown,
                                         contentDescription = "Select Exam",
-                                        tint = Color(0xFF475569),
+                                        tint = Color(0xFF4338CA),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -226,6 +308,7 @@ fun AdminManualTranslationStudio(
                                         onClick = {
                                             selectedExamId = exam.examId
                                             selectedQuestionId = null
+                                            currentPage = 1
                                             examDropdownExpanded = false
                                         }
                                     )
@@ -233,41 +316,24 @@ fun AdminManualTranslationStudio(
                             }
                         }
 
-                        // Target Language Switcher (Mother Tongue / Urdu)
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            color = Color(0xFF2563EB),
+                            modifier = Modifier.testTag("studio_target_lang_$activeTargetLang")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                listOf(
-                                    motherLangCode to motherLangInfo.nativeLabel,
-                                    "ur" to "اردو"
-                                ).distinctBy { it.first }.forEach { (code, label) ->
-                                    val selected = activeTargetLang == code
-                                    Surface(
-                                        onClick = { activeTargetLang = code },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (selected) Color(0xFF2563EB) else Color.Transparent,
-                                        modifier = Modifier.testTag("studio_target_lang_$code")
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) Color.White else Color(0xFF334155),
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = targetLangInfo.nativeLabel,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
                         }
                     }
 
-                    // Row 2: Search + Quick Action Buttons (Auto-Translate, Verify All, +MCQ)
+                    // Row 2: Search + Quick Add MCQ
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -275,14 +341,20 @@ fun AdminManualTranslationStudio(
                     ) {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = {
+                                searchQuery = it
+                                currentPage = 1
+                            },
                             placeholder = { Text("Search ID, subject, text...", fontSize = 12.sp) },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             trailingIcon = {
                                 if (searchQuery.isNotBlank()) {
                                     IconButton(
-                                        onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(28.dp)
+                                        onClick = {
+                                            searchQuery = ""
+                                            currentPage = 1
+                                        },
+                                        modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(15.dp))
                                     }
@@ -297,14 +369,14 @@ fun AdminManualTranslationStudio(
                         if (onOpenMcqManager != null) {
                             FilledTonalIconButton(
                                 onClick = onOpenMcqManager,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Manage & Add MCQs", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
 
-                    // Row 3: Combined Filter Count Pills + Progress + Batch Buttons
+                    // Row 3: Combined Filter Count Pills + Batch Auto/Verify
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -313,32 +385,32 @@ fun AdminManualTranslationStudio(
                         StudioStatusFilterChip(
                             label = "All ${summary.totalCount}",
                             selected = filterStatus == "ALL",
-                            activeBg = Color(0xFF0F172A),
-                            onClick = { filterStatus = "ALL" }
+                            activeBg = Color(0xFF4338CA),
+                            onClick = { filterStatus = "ALL"; currentPage = 1 }
                         )
                         StudioStatusFilterChip(
                             label = "Pending ${summary.pendingVerificationCount}",
                             selected = filterStatus == "PENDING",
                             activeBg = Color(0xFFB45309),
-                            onClick = { filterStatus = "PENDING" }
+                            onClick = { filterStatus = "PENDING"; currentPage = 1 }
                         )
                         StudioStatusFilterChip(
                             label = "Approved ${summary.verifiedCount}",
                             selected = filterStatus == "VERIFIED",
                             activeBg = Color(0xFF059669),
-                            onClick = { filterStatus = "VERIFIED" }
+                            onClick = { filterStatus = "VERIFIED"; currentPage = 1 }
                         )
                         StudioStatusFilterChip(
                             label = "Rejected ${summary.rejectedCount}",
                             selected = filterStatus == "REJECTED",
                             activeBg = Color(0xFFDC2626),
-                            onClick = { filterStatus = "REJECTED" }
+                            onClick = { filterStatus = "REJECTED"; currentPage = 1 }
                         )
                         StudioStatusFilterChip(
                             label = "Failed ${summary.failedCount}",
                             selected = filterStatus == "FAILED",
                             activeBg = Color(0xFF991B1B),
-                            onClick = { filterStatus = "FAILED" }
+                            onClick = { filterStatus = "FAILED"; currentPage = 1 }
                         )
 
                         Spacer(modifier = Modifier.width(6.dp))
@@ -376,7 +448,7 @@ fun AdminManualTranslationStudio(
                             shape = RoundedCornerShape(9.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
-                                .height(32.dp)
+                                .height(34.dp)
                                 .testTag("admin_auto_translate_missing_btn")
                         ) {
                             if (isAutoTranslatingBatch) {
@@ -393,7 +465,9 @@ fun AdminManualTranslationStudio(
                             Text(
                                 text = batchProgressText ?: "Auto",
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -405,27 +479,50 @@ fun AdminManualTranslationStudio(
                                 shape = RoundedCornerShape(9.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .height(34.dp)
                                     .testTag("admin_batch_verify_translations_btn")
                             ) {
                                 Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(13.dp))
                                 Spacer(modifier = Modifier.width(3.dp))
-                                Text("Verify All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Verify All", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
 
-                    // Slim progress indicator
-                    if (summary.totalCount > 0) {
-                        LinearProgressIndicator(
-                            progress = { (summary.verifiedCount.toFloat() / summary.totalCount.toFloat()).coerceIn(0f, 1f) },
-                            color = Color(0xFF059669),
-                            trackColor = Color(0xFFE2E8F0),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                        )
+                    // Slim progress indicator + Unsaved draft badge
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (summary.totalCount > 0) {
+                            LinearProgressIndicator(
+                                progress = { (summary.verifiedCount.toFloat() / summary.totalCount.toFloat()).coerceIn(0f, 1f) },
+                                color = Color(0xFF059669),
+                                trackColor = Color(0xFFD8D0FA),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                            )
+                        }
+                        if (unsavedDrafts.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFFEF3C7),
+                                border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                            ) {
+                                Text(
+                                    text = "${unsavedDrafts.size} unsaved edit(s)",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF92400E),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -438,50 +535,70 @@ fun AdminManualTranslationStudio(
                         .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Pane: Question List
-                    Box(modifier = Modifier.weight(0.43f).fillMaxHeight()) {
-                        TranslationQuestionListPane(
-                            questions = filteredQuestions,
-                            activeTargetLang = activeTargetLang,
-                            motherLangCode = motherLangCode,
-                            filterStatus = filterStatus,
-                            targetLangName = targetLangInfo.englishName,
-                            selectedQuestionId = activeDesktopQuestion?.id,
-                            translatingQuestionId = translatingQuestionId,
-                            onSelectOrEdit = { q -> selectedQuestionId = q.id },
-                            onAutoTranslate = { q ->
-                                if (translatingQuestionId == null) {
-                                    translatingQuestionId = q.id
-                                    coroutineScope.launch {
-                                        val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
-                                            question = q,
-                                            targetLangCode = activeTargetLang,
-                                            markVerified = false
-                                        )
-                                        translatingQuestionId = null
-                                        val ok = !updated.languages[activeTargetLang]?.question.isNullOrBlank()
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else "Could not translate.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                    // Left Pane: Paginated Question List + Pagination Controls
+                    Column(
+                        modifier = Modifier.weight(0.43f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            TranslationQuestionListPane(
+                                questions = pagedQuestions,
+                                listState = listState,
+                                activeTargetLang = activeTargetLang,
+                                filterStatus = filterStatus,
+                                targetLangName = targetLangInfo.englishName,
+                                selectedQuestionId = activeDesktopQuestion?.id,
+                                translatingQuestionId = translatingQuestionId,
+                                unsavedDrafts = unsavedDrafts,
+                                onSelectOrEdit = { q -> selectedQuestionId = q.id },
+                                onAutoTranslate = { q ->
+                                    if (translatingQuestionId == null) {
+                                        translatingQuestionId = q.id
+                                        coroutineScope.launch {
+                                            val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
+                                                question = q,
+                                                targetLangCode = activeTargetLang,
+                                                markVerified = false
+                                            )
+                                            unsavedDrafts.remove("${q.id}_$activeTargetLang")
+                                            translatingQuestionId = null
+                                            val ok = !updated.languages[activeTargetLang]?.question.isNullOrBlank()
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else "Could not translate.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     }
+                                },
+                                onToggleVerify = { q, verified ->
+                                    val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
+                                        questionId = q.id,
+                                        languageCode = activeTargetLang,
+                                        verified = verified
+                                    )
+                                    val resultEntry = resultQ?.languages?.get(activeTargetLang)
+                                    val msg = when {
+                                        verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
+                                            resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
+                                        verified -> "Approved ${q.id} (${targetLangInfo.nativeLabel})"
+                                        else -> "Marked ${q.id} as pending"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
-                            },
-                            onToggleVerify = { q, verified ->
-                                val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
-                                    questionId = q.id,
-                                    languageCode = activeTargetLang,
-                                    verified = verified
-                                )
-                                val resultEntry = resultQ?.languages?.get(activeTargetLang)
-                                val msg = when {
-                                    verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
-                                        resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
-                                    verified -> "Approved ${q.id} (${targetLangInfo.nativeLabel})"
-                                    else -> "Marked ${q.id} as pending"
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            )
+                        }
+
+                        TranslationPaginationBar(
+                            currentPage = safePage,
+                            totalPages = totalPages,
+                            totalFilteredCount = filteredQuestions.size,
+                            pageStartIndex = pageStartIndex,
+                            pageItemCount = pagedQuestions.size,
+                            onPageSelected = { targetPage ->
+                                currentPage = targetPage
+                                TranslationPaginationHelper.slicePage(filteredQuestions, targetPage)
+                                    .firstOrNull()?.let { selectedQuestionId = it.id }
                             }
                         )
                     }
@@ -489,8 +606,8 @@ fun AdminManualTranslationStudio(
                     // Right Pane: Inline Live Translation & Verification Editor
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        color = Color(0xFFEAF7F1),
+                        border = BorderStroke(1.dp, Color(0xFFB7E4CF)),
                         modifier = Modifier.weight(0.57f).fillMaxHeight()
                     ) {
                         if (activeDesktopQuestion != null) {
@@ -499,22 +616,16 @@ fun AdminManualTranslationStudio(
                                     question = activeDesktopQuestion,
                                     motherLangCode = motherLangCode,
                                     initialEditLangCode = activeTargetLang,
-                                    currentPosition = selectedIndex + 1,
+                                    currentPosition = selectedGlobalIndex + 1,
                                     totalCount = filteredQuestions.size,
-                                    hasPrev = selectedIndex > 0,
-                                    hasNext = selectedIndex in 0 until filteredQuestions.lastIndex,
-                                    onPrev = {
-                                        filteredQuestions.getOrNull(selectedIndex - 1)?.let {
-                                            selectedQuestionId = it.id
-                                        }
-                                    },
-                                    onNext = {
-                                        filteredQuestions.getOrNull(selectedIndex + 1)?.let {
-                                            selectedQuestionId = it.id
-                                        }
-                                    },
+                                    hasPrev = selectedGlobalIndex > 0,
+                                    hasNext = selectedGlobalIndex in 0 until filteredQuestions.lastIndex,
+                                    unsavedDrafts = unsavedDrafts,
+                                    onPrev = { selectGlobalIndex(selectedGlobalIndex - 1) },
+                                    onNext = { selectGlobalIndex(selectedGlobalIndex + 1) },
                                     onClose = null,
                                     onReject = { langCode, reason ->
+                                        unsavedDrafts.remove("${activeDesktopQuestion.id}_$langCode")
                                         MultilingualExamManager.rejectTranslationForQuestion(
                                             questionId = activeDesktopQuestion.id,
                                             languageCode = langCode,
@@ -523,6 +634,7 @@ fun AdminManualTranslationStudio(
                                         Toast.makeText(context, "Marked translation Rejected.", Toast.LENGTH_SHORT).show()
                                     },
                                     onSave = { langCode, updatedContent, markVerified, advanceNext ->
+                                        unsavedDrafts.remove("${activeDesktopQuestion.id}_$langCode")
                                         val resQ = MultilingualExamManager.verifyTranslationForQuestion(
                                             questionId = activeDesktopQuestion.id,
                                             languageCode = langCode,
@@ -540,9 +652,7 @@ fun AdminManualTranslationStudio(
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         if (advanceNext && approvedOk) {
-                                            filteredQuestions.getOrNull(selectedIndex + 1)?.let {
-                                                selectedQuestionId = it.id
-                                            }
+                                            selectGlobalIndex(selectedGlobalIndex + 1)
                                         }
                                     }
                                 )
@@ -555,62 +665,78 @@ fun AdminManualTranslationStudio(
                                 Text(
                                     text = "Select any question on the left to review, edit, and verify translations.",
                                     fontSize = 13.sp,
-                                    color = Color(0xFF64748B)
+                                    color = Color(0xFF475569)
                                 )
                             }
                         }
                     }
                 }
             } else {
-                // MOBILE SINGLE-COLUMN LIST
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    TranslationQuestionListPane(
-                        questions = filteredQuestions,
-                        activeTargetLang = activeTargetLang,
-                        motherLangCode = motherLangCode,
-                        filterStatus = filterStatus,
-                        targetLangName = targetLangInfo.englishName,
-                        selectedQuestionId = selectedQuestionId,
-                        translatingQuestionId = translatingQuestionId,
-                        onSelectOrEdit = { q ->
-                            selectedQuestionId = q.id
-                            openMobileEditor = true
-                        },
-                        onAutoTranslate = { q ->
-                            if (translatingQuestionId == null) {
-                                translatingQuestionId = q.id
-                                coroutineScope.launch {
-                                    val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
-                                        question = q,
-                                        targetLangCode = activeTargetLang,
-                                        markVerified = false
-                                    )
-                                    translatingQuestionId = null
-                                    val entry = updated.languages[activeTargetLang]
-                                    val ok = entry != null && entry.resolvedStatus() != TranslationWorkflowStatus.FAILED
-                                    Toast.makeText(
-                                        context,
-                                        if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else entry?.resolvedErrorMessage ?: "Could not translate.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                // MOBILE SINGLE-COLUMN PAGINATED LIST + STICKY PAGINATION BAR
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        TranslationQuestionListPane(
+                            questions = pagedQuestions,
+                            listState = listState,
+                            activeTargetLang = activeTargetLang,
+                            filterStatus = filterStatus,
+                            targetLangName = targetLangInfo.englishName,
+                            selectedQuestionId = selectedQuestionId,
+                            translatingQuestionId = translatingQuestionId,
+                            unsavedDrafts = unsavedDrafts,
+                            onSelectOrEdit = { q ->
+                                selectedQuestionId = q.id
+                                openMobileEditor = true
+                            },
+                            onAutoTranslate = { q ->
+                                if (translatingQuestionId == null) {
+                                    translatingQuestionId = q.id
+                                    coroutineScope.launch {
+                                        val updated = MultilingualExamManager.autoTranslateQuestionAndSave(
+                                            question = q,
+                                            targetLangCode = activeTargetLang,
+                                            markVerified = false
+                                        )
+                                        unsavedDrafts.remove("${q.id}_$activeTargetLang")
+                                        translatingQuestionId = null
+                                        val entry = updated.languages[activeTargetLang]
+                                        val ok = entry != null && entry.resolvedStatus() != TranslationWorkflowStatus.FAILED
+                                        Toast.makeText(
+                                            context,
+                                            if (ok) "Drafted ${targetLangInfo.nativeLabel} translation" else entry?.resolvedErrorMessage ?: "Could not translate.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 }
+                            },
+                            onToggleVerify = { q, verified ->
+                                val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
+                                    questionId = q.id,
+                                    languageCode = activeTargetLang,
+                                    verified = verified
+                                )
+                                val resultEntry = resultQ?.languages?.get(activeTargetLang)
+                                val msg = when {
+                                    verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
+                                        resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
+                                    verified -> "${targetLangInfo.nativeLabel} approved & live!"
+                                    else -> "Marked as pending"
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
-                        },
-                        onToggleVerify = { q, verified ->
-                            val resultQ = MultilingualExamManager.verifyTranslationForQuestion(
-                                questionId = q.id,
-                                languageCode = activeTargetLang,
-                                verified = verified
-                            )
-                            val resultEntry = resultQ?.languages?.get(activeTargetLang)
-                            val msg = when {
-                                verified && resultEntry?.resolvedStatus() == TranslationWorkflowStatus.FAILED ->
-                                    resultEntry.resolvedErrorMessage.ifBlank { "Validation failed for ${targetLangInfo.nativeLabel}" }
-                                verified -> "${targetLangInfo.nativeLabel} approved & live!"
-                                else -> "Marked as pending"
-                            }
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                        }
+                        )
+                    }
+
+                    TranslationPaginationBar(
+                        currentPage = safePage,
+                        totalPages = totalPages,
+                        totalFilteredCount = filteredQuestions.size,
+                        pageStartIndex = pageStartIndex,
+                        pageItemCount = pagedQuestions.size,
+                        onPageSelected = { targetPage -> currentPage = targetPage }
                     )
                 }
             }
@@ -628,7 +754,7 @@ fun AdminManualTranslationStudio(
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = Color.White
+                color = Color(0xFFEAF7F1)
             ) {
                 key(mobileEditingQuestion.id, activeTargetLang) {
                     UnifiedTranslationWorkspacePane(
@@ -639,18 +765,12 @@ fun AdminManualTranslationStudio(
                         totalCount = filteredQuestions.size.coerceAtLeast(1),
                         hasPrev = currentIdx > 0,
                         hasNext = currentIdx in 0 until filteredQuestions.lastIndex,
-                        onPrev = {
-                            filteredQuestions.getOrNull(currentIdx - 1)?.let {
-                                selectedQuestionId = it.id
-                            }
-                        },
-                        onNext = {
-                            filteredQuestions.getOrNull(currentIdx + 1)?.let {
-                                selectedQuestionId = it.id
-                            }
-                        },
+                        unsavedDrafts = unsavedDrafts,
+                        onPrev = { selectGlobalIndex(currentIdx - 1) },
+                        onNext = { selectGlobalIndex(currentIdx + 1) },
                         onClose = { openMobileEditor = false },
                         onReject = { langCode, reason ->
+                            unsavedDrafts.remove("${mobileEditingQuestion.id}_$langCode")
                             MultilingualExamManager.rejectTranslationForQuestion(
                                 questionId = mobileEditingQuestion.id,
                                 languageCode = langCode,
@@ -659,6 +779,7 @@ fun AdminManualTranslationStudio(
                             Toast.makeText(context, "Marked translation Rejected.", Toast.LENGTH_SHORT).show()
                         },
                         onSave = { langCode, updatedContent, markVerified, advanceNext ->
+                            unsavedDrafts.remove("${mobileEditingQuestion.id}_$langCode")
                             val resQ = MultilingualExamManager.verifyTranslationForQuestion(
                                 questionId = mobileEditingQuestion.id,
                                 languageCode = langCode,
@@ -678,7 +799,7 @@ fun AdminManualTranslationStudio(
                             if (advanceNext && approvedOk) {
                                 val nextQ = filteredQuestions.getOrNull(currentIdx + 1)
                                 if (nextQ != null) {
-                                    selectedQuestionId = nextQ.id
+                                    selectGlobalIndex(currentIdx + 1)
                                 } else {
                                     openMobileEditor = false
                                 }
@@ -696,7 +817,7 @@ fun AdminManualTranslationStudio(
     if (showBatchConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showBatchConfirmDialog = false },
-            containerColor = Color.White,
+            containerColor = Color(0xFFEAF7F1),
             title = {
                 Text(
                     text = "Verify All ${targetLangInfo.nativeLabel} Translations?",
@@ -740,6 +861,118 @@ fun AdminManualTranslationStudio(
 }
 
 @Composable
+private fun TranslationPaginationBar(
+    currentPage: Int,
+    totalPages: Int,
+    totalFilteredCount: Int,
+    pageStartIndex: Int,
+    pageItemCount: Int,
+    onPageSelected: (Int) -> Unit
+) {
+    if (totalFilteredCount <= 0) return
+    val visiblePages = remember(currentPage, totalPages) {
+        TranslationPaginationHelper.visiblePageNumbers(currentPage, totalPages)
+    }
+    val startNum = pageStartIndex + 1
+    val endNum = pageStartIndex + pageItemCount
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFF3EEFE),
+        border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("translation_pagination_bar")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Showing $startNum–$endNum of $totalFilteredCount (Max 25/page)",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF312E81),
+                    modifier = Modifier.testTag("translation_pagination_summary")
+                )
+                Text(
+                    text = "Page $currentPage / $totalPages",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF5B21B6)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { if (currentPage > 1) onPageSelected(currentPage - 1) },
+                    enabled = currentPage > 1,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("translation_page_prev_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous page", modifier = Modifier.size(16.dp))
+                    Text("Prev", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+
+                visiblePages.forEachIndexed { idx, p ->
+                    if (idx > 0 && p - visiblePages[idx - 1] > 1) {
+                        Text("…", fontSize = 12.sp, color = Color(0xFF64748B), modifier = Modifier.padding(horizontal = 2.dp))
+                    }
+                    val isCurrent = p == currentPage
+                    Surface(
+                        onClick = { onPageSelected(p) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isCurrent) Color(0xFF5B21B6) else Color(0xFFFAF7FF),
+                        border = BorderStroke(1.dp, if (isCurrent) Color(0xFF4C1D95) else Color(0xFFD8D0FA)),
+                        modifier = Modifier
+                            .sizeIn(minWidth = 34.dp, minHeight = 34.dp)
+                            .testTag("translation_page_num_$p")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(
+                                text = p.toString(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isCurrent) Color.White else Color(0xFF312E81),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { if (currentPage < totalPages) onPageSelected(currentPage + 1) },
+                    enabled = currentPage < totalPages,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("translation_page_next_btn")
+                ) {
+                    Text("Next", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next page", modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StudioStatusFilterChip(
     label: String,
     selected: Boolean,
@@ -749,14 +982,16 @@ private fun StudioStatusFilterChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(8.dp),
-        color = if (selected) activeBg else Color(0xFFF1F5F9),
-        border = BorderStroke(1.dp, if (selected) activeBg else Color(0xFFE2E8F0))
+        color = if (selected) activeBg else Color(0xFFFAF7FF),
+        border = BorderStroke(1.dp, if (selected) activeBg else Color(0xFFD8D0FA))
     ) {
         Text(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected) Color.White else Color(0xFF334155),
+            color = if (selected) Color.White else Color(0xFF312E81),
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
@@ -765,31 +1000,31 @@ private fun StudioStatusFilterChip(
 @Composable
 private fun TranslationQuestionListPane(
     questions: List<Question>,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     activeTargetLang: String,
-    motherLangCode: String,
     filterStatus: String,
     targetLangName: String,
     selectedQuestionId: String?,
     translatingQuestionId: String?,
+    unsavedDrafts: Map<String, EditableTranslationDraft>,
     onSelectOrEdit: (Question) -> Unit,
     onAutoTranslate: (Question) -> Unit,
     onToggleVerify: (Question, Boolean) -> Unit
 ) {
     val targetLangInfo = remember(activeTargetLang) { SupportedLanguageCatalog.findByCode(activeTargetLang) }
-    val motherLangInfo = remember(motherLangCode) { SupportedLanguageCatalog.findByCode(motherLangCode) }
-    val isRtlTarget = remember(activeTargetLang) { isRtlLanguage(activeTargetLang) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().testTag("translation_question_list"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 12.dp)
     ) {
         if (questions.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = Color(0xFFEAF7F1),
+                    border = BorderStroke(1.dp, Color(0xFFB7E4CF)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -806,7 +1041,7 @@ private fun TranslationQuestionListPane(
                             },
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color(0xFF475569)
+                            color = Color(0xFF1E293B)
                         )
                     }
                 }
@@ -814,21 +1049,23 @@ private fun TranslationQuestionListPane(
         } else {
             items(questions, key = { it.id }) { question ->
                 val targetContent = question.languages[activeTargetLang]
-                val targetStatus = targetContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING
-                val isVerified = targetStatus == TranslationWorkflowStatus.APPROVED
+                val draftKey = "${question.id}_$activeTargetLang"
+                val pendingDraft = unsavedDrafts[draftKey]
+                val targetStatus = pendingDraft?.status ?: targetContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING
+                val isVerified = pendingDraft?.isVerified ?: (targetStatus == TranslationWorkflowStatus.APPROVED)
                 val isSelected = selectedQuestionId == question.id
-                val motherContent = question.languages[motherLangCode]
-                val urduContent = question.languages["ur"]
                 val enReady = question.questionText.isNotBlank() || !question.languages["en"]?.question.isNullOrBlank()
+                val displayTargetText = pendingDraft?.question?.ifBlank { null }
+                    ?: targetContent?.question?.takeIf { it.isNotBlank() }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) Color(0xFFF0F7FF) else Color.White,
+                    color = if (isSelected) Color(0xFFE0F2FE) else Color(0xFFF6FAFD),
                     border = BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
                         color = when {
-                            isSelected -> Color(0xFF2563EB)
-                            isVerified -> Color(0xFFA7F3D0)
+                            isSelected -> Color(0xFF0284C7)
+                            isVerified -> Color(0xFF86EFAC)
                             targetStatus == TranslationWorkflowStatus.FAILED || targetStatus == TranslationWorkflowStatus.REJECTED -> Color(0xFFFCA5A5)
                             else -> Color(0xFFFDE68A)
                         }
@@ -842,7 +1079,7 @@ private fun TranslationQuestionListPane(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Top metadata + 3-language status pills
+                        // Top metadata + 2-language status pills
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -855,7 +1092,7 @@ private fun TranslationQuestionListPane(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFF1F5F9)
+                                    color = Color(0xFFE2E8F0)
                                 ) {
                                     Text(
                                         text = question.id,
@@ -871,28 +1108,31 @@ private fun TranslationQuestionListPane(
                                     Text(
                                         text = question.subjectId,
                                         fontSize = 10.5.sp,
-                                        color = Color(0xFF64748B),
+                                        color = Color(0xFF475569),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                if (pendingDraft != null) {
+                                    Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFFFEF3C7)) {
+                                        Text(
+                                            text = "Edited",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF92400E),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
                                 }
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 StudioLangMiniBadge(label = "EN", verified = enReady, hasDraft = enReady)
-                                if (motherLangCode != "en" && motherLangCode != "ur") {
-                                    StudioLangMiniBadge(
-                                        label = motherLangInfo.code.uppercase(Locale.ROOT),
-                                        verified = motherContent?.isVerified == true,
-                                        hasDraft = !motherContent?.question.isNullOrBlank(),
-                                        status = motherContent?.resolvedStatus()
-                                    )
-                                }
                                 StudioLangMiniBadge(
-                                    label = "UR",
-                                    verified = urduContent?.isVerified == true,
-                                    hasDraft = !urduContent?.question.isNullOrBlank(),
-                                    status = urduContent?.resolvedStatus()
+                                    label = targetLangInfo.code.uppercase(Locale.ROOT),
+                                    verified = isVerified,
+                                    hasDraft = !displayTargetText.isNullOrBlank(),
+                                    status = targetStatus
                                 )
                             }
                         }
@@ -903,32 +1143,26 @@ private fun TranslationQuestionListPane(
                                 ?: question.questionText.ifBlank { "(No English text)" },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF1E293B),
+                            color = Color(0xFF0F172A),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             lineHeight = 16.sp
                         )
 
-                        // Active Target Translation Snippet (RTL-aware for Urdu)
-                        CompositionLocalProvider(
-                            LocalLayoutDirection provides if (isRtlTarget) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        // Active Target Translation Snippet
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFEDE9FE),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFF8FAFC),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "${targetLangInfo.nativeLabel}: ${
-                                        targetContent?.question?.takeIf { it.isNotBlank() } ?: "No draft yet"
-                                    }",
-                                    style = applyLanguageTypography(MaterialTheme.typography.bodySmall, activeTargetLang, preferCompactUi = true),
-                                    color = if (targetContent?.question.isNullOrBlank()) Color(0xFF94A3B8) else Color(0xFF0F172A),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
+                            Text(
+                                text = "${targetLangInfo.nativeLabel}: ${displayTargetText ?: "No draft yet"}",
+                                style = applyLanguageTypography(MaterialTheme.typography.bodySmall, activeTargetLang, preferCompactUi = true),
+                                color = if (displayTargetText.isNullOrBlank()) Color(0xFF64748B) else Color(0xFF1E1B4B),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
                         }
 
                         val issueMsg = targetContent?.resolvedErrorMessage?.ifBlank { targetContent.resolvedRejectionReason }.orEmpty()
@@ -952,7 +1186,7 @@ private fun TranslationQuestionListPane(
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .height(34.dp)
                                     .testTag("admin_review_translation_btn_${question.id}")
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
@@ -967,7 +1201,7 @@ private fun TranslationQuestionListPane(
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                 modifier = Modifier
-                                    .height(32.dp)
+                                    .height(34.dp)
                                     .testTag("admin_auto_translate_single_btn_${question.id}")
                             ) {
                                 if (isThisTranslating) {
@@ -993,7 +1227,7 @@ private fun TranslationQuestionListPane(
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(34.dp)
                                         .testTag("admin_verify_single_btn_${question.id}")
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(13.dp))
@@ -1004,7 +1238,7 @@ private fun TranslationQuestionListPane(
                                 TextButton(
                                     onClick = { onToggleVerify(question, false) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    modifier = Modifier.height(34.dp)
                                 ) {
                                     Text("Verified ✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
                                 }
@@ -1029,7 +1263,7 @@ private fun StudioLangMiniBadge(
             Color(0xFFFEE2E2) to Color(0xFF991B1B)
         verified || status == TranslationWorkflowStatus.APPROVED -> Color(0xFFDCFCE7) to Color(0xFF166534)
         hasDraft -> Color(0xFFFEF3C7) to Color(0xFF92400E)
-        else -> Color(0xFFF1F5F9) to Color(0xFF64748B)
+        else -> Color(0xFFE2E8F0) to Color(0xFF475569)
     }
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -1052,7 +1286,7 @@ private fun StudioLangMiniBadge(
 }
 
 /**
- * Shared mobile & desktop workspace editor for all 3 languages (English, Mother Tongue, Urdu RTL).
+ * Shared mobile & desktop workspace editor for the Unified Two-Language Policy (English + State/Hindi).
  */
 @Composable
 fun UnifiedTranslationWorkspacePane(
@@ -1063,6 +1297,7 @@ fun UnifiedTranslationWorkspacePane(
     totalCount: Int,
     hasPrev: Boolean,
     hasNext: Boolean,
+    unsavedDrafts: SnapshotStateMap<String, EditableTranslationDraft>? = null,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onClose: (() -> Unit)?,
@@ -1071,7 +1306,7 @@ fun UnifiedTranslationWorkspacePane(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val editableLangCodes = remember(motherLangCode) {
-        listOf("en", motherLangCode, "ur").distinct()
+        listOf("en", motherLangCode).filter { !LanguagePolicyEngine.isRemovedLegacyLanguage(it) }.distinct()
     }
     var activeLangCode by remember(question.id, initialEditLangCode) {
         mutableStateOf(
@@ -1079,7 +1314,7 @@ fun UnifiedTranslationWorkspacePane(
         )
     }
     val activeLangInfo = remember(activeLangCode) { SupportedLanguageCatalog.findByCode(activeLangCode) }
-    val isRtlActive = remember(activeLangCode) { isRtlLanguage(activeLangCode) }
+    val draftKey = "${question.id}_$activeLangCode"
 
     val existingForLang = remember(question, activeLangCode) {
         question.languages[activeLangCode] ?: if (activeLangCode == "en") {
@@ -1095,20 +1330,51 @@ fun UnifiedTranslationWorkspacePane(
         }
     }
 
-    var draftQuestionText by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.question) }
-    var draftOptionA by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["A"].orEmpty()) }
-    var draftOptionB by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["B"].orEmpty()) }
-    var draftOptionC by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["C"].orEmpty()) }
-    var draftOptionD by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.options["D"].orEmpty()) }
-    var draftExplanation by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.explanation) }
-    var isVerifiedState by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.isVerified) }
-    var statusState by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.resolvedStatus()) }
-    var errorBanner by remember(question.id, activeLangCode) {
+    val initialDraft = remember(draftKey, existingForLang) {
+        unsavedDrafts?.get(draftKey) ?: EditableTranslationDraft(
+            question = existingForLang.question,
+            optionA = existingForLang.options["A"].orEmpty(),
+            optionB = existingForLang.options["B"].orEmpty(),
+            optionC = existingForLang.options["C"].orEmpty(),
+            optionD = existingForLang.options["D"].orEmpty(),
+            explanation = existingForLang.explanation,
+            isVerified = existingForLang.isVerified,
+            status = existingForLang.resolvedStatus(),
+            rejectionReason = existingForLang.resolvedRejectionReason
+        )
+    }
+
+    var draftQuestionText by remember(draftKey) { mutableStateOf(initialDraft.question) }
+    var draftOptionA by remember(draftKey) { mutableStateOf(initialDraft.optionA) }
+    var draftOptionB by remember(draftKey) { mutableStateOf(initialDraft.optionB) }
+    var draftOptionC by remember(draftKey) { mutableStateOf(initialDraft.optionC) }
+    var draftOptionD by remember(draftKey) { mutableStateOf(initialDraft.optionD) }
+    var draftExplanation by remember(draftKey) { mutableStateOf(initialDraft.explanation) }
+    var isVerifiedState by remember(draftKey) { mutableStateOf(initialDraft.isVerified) }
+    var statusState by remember(draftKey) { mutableStateOf(initialDraft.status) }
+    var errorBanner by remember(draftKey) {
         mutableStateOf(existingForLang.resolvedErrorMessage.ifBlank { existingForLang.resolvedRejectionReason }.takeIf { it.isNotBlank() })
     }
-    var rejectionReasonInput by remember(question.id, activeLangCode) { mutableStateOf(existingForLang.resolvedRejectionReason) }
-    var isAutoTranslating by remember(question.id, activeLangCode) { mutableStateOf(false) }
+    var rejectionReasonInput by remember(draftKey) { mutableStateOf(initialDraft.rejectionReason) }
+    var isAutoTranslating by remember(draftKey) { mutableStateOf(false) }
     var showEnglishRef by remember(question.id) { mutableStateOf(true) }
+
+    fun syncDraftBuffer() {
+        unsavedDrafts?.set(
+            draftKey,
+            EditableTranslationDraft(
+                question = draftQuestionText,
+                optionA = draftOptionA,
+                optionB = draftOptionB,
+                optionC = draftOptionC,
+                optionD = draftOptionD,
+                explanation = draftExplanation,
+                isVerified = isVerifiedState,
+                status = statusState,
+                rejectionReason = rejectionReasonInput
+            )
+        )
+    }
 
     fun buildCurrentDraft(verifiedFlag: Boolean, statusOverride: TranslationWorkflowStatus? = null): LocalizedQuestionContent {
         val finalStatus = statusOverride ?: if (verifiedFlag) TranslationWorkflowStatus.APPROVED else statusState
@@ -1136,10 +1402,10 @@ fun UnifiedTranslationWorkspacePane(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1. Sticky Top Bar
+        // 1. Sticky Top Bar (Pastel Lavender Header)
         Surface(
-            color = Color(0xFFF8FAFC),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            color = Color(0xFFEDE9FE),
+            border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1159,7 +1425,7 @@ fun UnifiedTranslationWorkspacePane(
                         if (onClose != null) {
                             IconButton(
                                 onClick = onClose,
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
                             }
@@ -1169,7 +1435,7 @@ fun UnifiedTranslationWorkspacePane(
                                 text = "Q $currentPosition / $totalCount • ${question.id}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF0F172A),
+                                color = Color(0xFF1E1B4B),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1190,21 +1456,21 @@ fun UnifiedTranslationWorkspacePane(
                         FilledTonalIconButton(
                             onClick = onPrev,
                             enabled = hasPrev,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Question", modifier = Modifier.size(20.dp))
                         }
                         FilledTonalIconButton(
                             onClick = onNext,
                             enabled = hasNext,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Question", modifier = Modifier.size(20.dp))
                         }
                     }
                 }
 
-                // 3-Language Switcher Bar (EN | Mother Tongue | اردو)
+                // 2-Language Switcher Bar (English | Official Secondary Language)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1220,14 +1486,14 @@ fun UnifiedTranslationWorkspacePane(
                         Surface(
                             onClick = { activeLangCode = code },
                             shape = RoundedCornerShape(9.dp),
-                            color = if (selected) Color(0xFF2563EB) else Color.White,
-                            border = BorderStroke(1.dp, if (selected) Color(0xFF1D4ED8) else Color(0xFFCBD5E1)),
+                            color = if (selected) Color(0xFF5B21B6) else Color(0xFFFAF7FF),
+                            border = BorderStroke(1.dp, if (selected) Color(0xFF4C1D95) else Color(0xFFC4B5FD)),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("workspace_lang_tab_$code")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1235,7 +1501,7 @@ fun UnifiedTranslationWorkspacePane(
                                     text = if (verified) "${lang.nativeLabel} ✓" else lang.nativeLabel,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color.White else Color(0xFF334155),
+                                    color = if (selected) Color.White else Color(0xFF312E81),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1254,12 +1520,11 @@ fun UnifiedTranslationWorkspacePane(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Collapsible English Reference Card when editing a translation
             if (activeLangCode != "en") {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                    color = Color(0xFFF6FAFD),
+                    border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1274,7 +1539,7 @@ fun UnifiedTranslationWorkspacePane(
                                 text = "English Reference (Ans: ${question.correctOption})",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF475569)
+                                color = Color(0xFF0369A1)
                             )
                             Text(
                                 text = if (showEnglishRef) "Hide ▲" else "Show ▼",
@@ -1300,13 +1565,12 @@ fun UnifiedTranslationWorkspacePane(
                                 }
                             }
                             if (enExp.isNotBlank()) {
-                                Text("Explanation: $enExp", fontSize = 10.5.sp, color = Color(0xFF64748B))
+                                Text("Explanation: $enExp", fontSize = 10.5.sp, color = Color(0xFF475569))
                             }
                         }
                     }
                 }
 
-                // Auto-Translate Helper Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1345,6 +1609,7 @@ fun UnifiedTranslationWorkspacePane(
                                         draftExplanation = draft.explanation
                                         statusState = TranslationWorkflowStatus.PENDING
                                         errorBanner = null
+                                        syncDraftBuffer()
                                     }
                                     isAutoTranslating = false
                                 }
@@ -1354,7 +1619,7 @@ fun UnifiedTranslationWorkspacePane(
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(34.dp)
                             .testTag("admin_dialog_auto_translate_btn")
                     ) {
                         if (isAutoTranslating) {
@@ -1390,130 +1655,89 @@ fun UnifiedTranslationWorkspacePane(
                 }
             }
 
-            // RTL-aware Text Inputs (Urdu gets RTL direction & Nastaliq font automatically)
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (isRtlActive) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ) {
-                val fieldStyle = if (isRtlActive) {
-                    applyLanguageTypography(MaterialTheme.typography.bodyMedium, activeLangCode, preferCompactUi = false)
-                } else {
-                    LocalTextStyle.current
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draftQuestionText,
+                    onValueChange = {
+                        draftQuestionText = it
+                        if (statusState == TranslationWorkflowStatus.FAILED) statusState = TranslationWorkflowStatus.PENDING
+                        errorBanner = null
+                        syncDraftBuffer()
+                    },
+                    label = { Text("Question (${activeLangInfo.nativeLabel})") },
+                    minLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_draft_question_input")
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = draftQuestionText,
-                        onValueChange = {
-                            draftQuestionText = it
-                            if (statusState == TranslationWorkflowStatus.FAILED) statusState = TranslationWorkflowStatus.PENDING
-                            errorBanner = null
-                        },
-                        label = { Text("Question (${activeLangInfo.nativeLabel})") },
-                        textStyle = fieldStyle,
-                        minLines = 2,
+                        value = draftOptionA,
+                        onValueChange = { draftOptionA = it; syncDraftBuffer() },
+                        label = { Text("Option A") },
+                        singleLine = true,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_draft_question_input")
+                            .weight(1f)
+                            .testTag("admin_draft_optA_input")
                     )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = draftOptionA,
-                            onValueChange = { draftOptionA = it },
-                            label = { Text("Option A") },
-                            textStyle = fieldStyle,
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_draft_optA_input")
-                        )
-                        OutlinedTextField(
-                            value = draftOptionB,
-                            onValueChange = { draftOptionB = it },
-                            label = { Text("Option B") },
-                            textStyle = fieldStyle,
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_draft_optB_input")
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = draftOptionC,
-                            onValueChange = { draftOptionC = it },
-                            label = { Text("Option C") },
-                            textStyle = fieldStyle,
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_draft_optC_input")
-                        )
-                        OutlinedTextField(
-                            value = draftOptionD,
-                            onValueChange = { draftOptionD = it },
-                            label = { Text("Option D") },
-                            textStyle = fieldStyle,
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_draft_optD_input")
-                        )
-                    }
-
                     OutlinedTextField(
-                        value = draftExplanation,
-                        onValueChange = { draftExplanation = it },
-                        label = { Text("Explanation (${activeLangInfo.nativeLabel})") },
-                        textStyle = fieldStyle,
-                        minLines = 2,
+                        value = draftOptionB,
+                        onValueChange = { draftOptionB = it; syncDraftBuffer() },
+                        label = { Text("Option B") },
+                        singleLine = true,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_draft_explanation_input")
+                            .weight(1f)
+                            .testTag("admin_draft_optB_input")
                     )
                 }
-            }
 
-            if (isRtlActive && draftQuestionText.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFFAF5FF),
-                    border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
-                    modifier = Modifier.fillMaxWidth().testTag("admin_workspace_urdu_rtl_preview")
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "اردو پیش نظارہ",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = UrduNastaliqFontFamily,
-                                color = Color(0xFF7C3AED)
-                            )
-                            Text(
-                                text = draftQuestionText,
-                                style = applyLanguageTypography(MaterialTheme.typography.bodyLarge, "ur")
-                            )
-                        }
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draftOptionC,
+                        onValueChange = { draftOptionC = it; syncDraftBuffer() },
+                        label = { Text("Option C") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_draft_optC_input")
+                    )
+                    OutlinedTextField(
+                        value = draftOptionD,
+                        onValueChange = { draftOptionD = it; syncDraftBuffer() },
+                        label = { Text("Option D") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_draft_optD_input")
+                    )
                 }
+
+                OutlinedTextField(
+                    value = draftExplanation,
+                    onValueChange = { draftExplanation = it; syncDraftBuffer() },
+                    label = { Text("Explanation (${activeLangInfo.nativeLabel})") },
+                    minLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_draft_explanation_input")
+                )
             }
 
             if (activeLangCode != "en") {
                 OutlinedTextField(
                     value = rejectionReasonInput,
-                    onValueChange = { rejectionReasonInput = it },
+                    onValueChange = { rejectionReasonInput = it; syncDraftBuffer() },
                     label = { Text("Rejection Note (if rejecting)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("admin_workspace_reject_note_input")
                 )
             }
 
-            // Verification Checkbox
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                color = Color(0xFFF3EEFE),
+                border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1523,7 +1747,10 @@ fun UnifiedTranslationWorkspacePane(
                 ) {
                     Checkbox(
                         checked = isVerifiedState,
-                        onCheckedChange = { isVerifiedState = it },
+                        onCheckedChange = {
+                            isVerifiedState = it
+                            syncDraftBuffer()
+                        },
                         modifier = Modifier.testTag("admin_verify_checkbox")
                     )
                     Column {
@@ -1536,7 +1763,7 @@ fun UnifiedTranslationWorkspacePane(
                         Text(
                             text = "Verified translations become immediately visible to students.",
                             fontSize = 10.5.sp,
-                            color = Color(0xFF64748B)
+                            color = Color(0xFF475569)
                         )
                     }
                 }
@@ -1545,8 +1772,8 @@ fun UnifiedTranslationWorkspacePane(
 
         // 3. Sticky Footer Actions
         Surface(
-            color = Color(0xFFF8FAFC),
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            color = Color(0xFFEDE9FE),
+            border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -1562,7 +1789,7 @@ fun UnifiedTranslationWorkspacePane(
                         .weight(0.32f)
                         .testTag("admin_save_draft_unverified_btn")
                 ) {
-                    Text("Draft", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    Text("Draft", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 if (activeLangCode != "en" && onReject != null) {
                     OutlinedButton(
@@ -1578,7 +1805,7 @@ fun UnifiedTranslationWorkspacePane(
                             .weight(0.28f)
                             .testTag("admin_reject_translation_btn")
                     ) {
-                        Text("Reject", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Reject", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
                 Button(
@@ -1614,7 +1841,9 @@ fun UnifiedTranslationWorkspacePane(
                     Text(
                         text = if (hasNext) "Verify & Next" else "Verify & Save",
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -1633,7 +1862,7 @@ fun AdminTranslationReviewDialog(
     onSave: (LocalizedQuestionContent, Boolean) -> Unit
 ) {
     val motherLangCode = remember(question.appId) {
-        MultilingualExamManager.getSecondaryLanguageForExam(question.appId)
+        LanguagePolicyEngine.resolveSecondaryLanguageCode(question.appId)
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -1641,7 +1870,7 @@ fun AdminTranslationReviewDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color.White
+            color = Color(0xFFEAF7F1)
         ) {
             UnifiedTranslationWorkspacePane(
                 question = question,
@@ -1671,3 +1900,4 @@ fun AdminTranslationReviewDialog(
         }
     }
 }
+

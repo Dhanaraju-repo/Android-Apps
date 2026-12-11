@@ -405,22 +405,22 @@ fun AdminTopBarManagerTab() {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .background(Color(0xFFF7F4FB))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // ==========================================
-        // 1. HEADER HERO BANNER
+        // 1. HEADER HERO BANNER (Soft Pastel Lavender-Sky)
         // ==========================================
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B192C)),
-                border = BorderStroke(1.2.dp, Color(0xFFFFD700).copy(alpha = 0.4f)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE9FE)),
+                border = BorderStroke(1.2.dp, Color(0xFFC4B5FD)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
@@ -433,28 +433,27 @@ fun AdminTopBarManagerTab() {
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF1E3E62))
-                                    .border(1.dp, Color(0xFFFFD700), CircleShape),
+                                    .background(Color(0xFF5B21B6)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Default.DashboardCustomize,
                                     contentDescription = null,
-                                    tint = Color(0xFFFFD700),
-                                    modifier = Modifier.size(22.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
                                     text = "Home Screen Top Bar Customizer",
-                                    color = Color.White,
+                                    color = Color(0xFF0F172A),
                                     fontWeight = FontWeight.Black,
-                                    fontSize = 17.sp
+                                    fontSize = 16.sp
                                 )
                                 Text(
-                                    text = "Design studio for titles, typography, icons, luxury gradients & multi-app deployment.",
-                                    color = Color(0xFF94A3B8),
+                                    text = "Design studio for titles, typography, icons, gradients & multi-app deployment.",
+                                    color = Color(0xFF4C1D95),
                                     fontSize = 11.5.sp
                                 )
                             }
@@ -466,27 +465,32 @@ fun AdminTopBarManagerTab() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            color = Color(0xFF132A4A),
+                            color = Color(0xFFE0F2FE),
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, Color(0xFFFFD700).copy(alpha = 0.3f))
+                            border = BorderStroke(1.dp, Color(0xFF93C5FD))
                         ) {
                             Text(
                                 text = "TARGET: ${activeApp.name}",
-                                color = Color(0xFFFFD700),
+                                color = Color(0xFF0369A1),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                         Surface(
-                            color = if (isEnabled) Color(0xFF065F46) else Color(0xFF7F1D1D),
+                            color = if (isEnabled) Color(0xFFE7F9F1) else Color(0xFFFFEBF0),
+                            border = BorderStroke(1.dp, if (isEnabled) Color(0xFFA7E3CA) else Color(0xFFF9B8C9)),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = if (isEnabled) "TOP BAR ACTIVE" else "TOP BAR DISABLED",
-                                color = Color.White,
+                                color = if (isEnabled) Color(0xFF047857) else Color(0xFFBE185D),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -501,8 +505,8 @@ fun AdminTopBarManagerTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.2.dp, Color(0xFFE2E8F0)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE7F9F1)),
+                border = BorderStroke(1.2.dp, Color(0xFFA7E3CA)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1335,16 +1339,17 @@ fun AdminTopBarManagerTab() {
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2FE)),
+                border = BorderStroke(1.2.dp, Color(0xFF93C5FD)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Deployment & Actions",
-                        color = Color.White,
+                        color = Color(0xFF0F172A),
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
@@ -1355,7 +1360,7 @@ fun AdminTopBarManagerTab() {
                     ) {
                         Button(
                             onClick = { applyAndSaveConfig() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1.3f)
@@ -1363,19 +1368,19 @@ fun AdminTopBarManagerTab() {
                         ) {
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save & Publish", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Save & Publish", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                         }
 
                         OutlinedButton(
                             onClick = { discardChanges() },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF94A3B8)),
-                            border = BorderStroke(1.dp, Color(0xFF475569)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF334155)),
+                            border = BorderStroke(1.dp, Color(0xFF93C5FD)),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                         ) {
-                            Text("Discard", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Text("Discard", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                     }
 

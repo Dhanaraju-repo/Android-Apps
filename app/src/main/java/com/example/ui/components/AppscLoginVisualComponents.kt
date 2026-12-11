@@ -914,10 +914,11 @@ fun AuthHeritageCarouselSection(
         culturalItems.take(3).forEach { item ->
             if (item.imageUrl.isNotBlank()) {
                 val resolvedUrl = com.example.util.CdnConfigManager.resolveImageUrl(item.imageUrl) ?: item.imageUrl
+                val cacheKey = "${item.id}_${item.imageUrl.hashCode()}_${item.updatedAt}"
                 val request = ImageRequest.Builder(context)
                     .data(resolvedUrl)
-                    .memoryCacheKey(resolvedUrl)
-                    .diskCacheKey(resolvedUrl)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .allowHardware(true)

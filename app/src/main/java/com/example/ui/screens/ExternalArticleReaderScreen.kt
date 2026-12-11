@@ -42,10 +42,10 @@ import com.example.util.UrlArticleContentEngine
 import kotlinx.coroutines.launch
 
 /**
- * Clean native External Article Reader with 3-Language Switcher (English [default],
- * State Mother Tongue, and Configurable 3rd Language [default Urdu RTL]) and strict Admin
- * translation approval + visibility gates. Renders extracted formatted article content directly
- * inside the app without requiring external WebView panels or browser redirects.
+ * Clean native External Article Reader with Unified 2-Language Switcher (English [default]
+ * and the Exam App's official secondary language) and strict Admin translation approval + visibility gates.
+ * Renders extracted formatted article content directly inside the app with headings, lists, links, images,
+ * and source attribution.
  */
 @Composable
 fun ExternalArticleReaderScreen(
@@ -236,6 +236,7 @@ fun ExternalArticleReaderScreen(
                             Text(
                                 text = listOfNotNull(
                                     displayHost.takeIf { it.isNotBlank() },
+                                    liveArticle.authorName.takeIf { it.isNotBlank() },
                                     liveArticle.category.takeIf { it.isNotBlank() },
                                     "${liveArticle.month} ${liveArticle.year}".trim().takeIf { it.isNotBlank() }
                                 ).joinToString(" • "),
@@ -244,6 +245,15 @@ fun ExternalArticleReaderScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (targetUrl.isNotBlank()) {
+                                Text(
+                                    text = targetUrl,
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF4F46E5),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -303,9 +313,8 @@ fun ExternalArticleReaderScreen(
                         )
                     }
 
-                    val isRtl = effectiveLangSpec.isRtl
                     CompositionLocalProvider(
-                        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        LocalLayoutDirection provides LayoutDirection.Ltr
                     ) {
                         Card(
                             shape = RoundedCornerShape(18.dp),

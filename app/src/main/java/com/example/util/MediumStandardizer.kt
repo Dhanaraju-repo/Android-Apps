@@ -13,7 +13,7 @@ package com.example.util
  *     • Tamil Medium → Tamil
  *     • Malayalam Medium → Malayalam
  *     • Marathi Medium → Marathi
- *     • Urdu Medium → Urdu
+ *     • Bengali Medium → Bengali
  * - Ensure no duplicate entries like "English" and "English Medium" exist simultaneously.
  */
 object MediumStandardizer {
@@ -22,7 +22,6 @@ object MediumStandardizer {
         "English",
         "Telugu",
         "Hindi",
-        "Urdu",
         "Tamil",
         "Kannada",
         "Malayalam",
@@ -92,7 +91,7 @@ object MediumStandardizer {
 
     private fun hasNonEnglishLanguageTag(name: String): Boolean {
         val nonEnglishLanguages = listOf(
-            "Telugu", "Hindi", "Urdu", "Tamil", "Kannada", "Malayalam",
+            "Telugu", "Hindi", "Tamil", "Kannada", "Malayalam",
             "Marathi", "Gujarati", "Bengali", "Odia", "Punjabi", "Assamese",
             "Manipuri", "Mizo", "Nepali"
         )
