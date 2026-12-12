@@ -84,7 +84,13 @@ data class Subject(
     val heroQuote: String = "Explore the Past\nBuild a Better Future",
     val color: String = "from-amber-600 to-orange-700",
     val units: List<UnitModel> = emptyList(),
-    val displayOrder: Int = 0
+    val displayOrder: Int = 0,
+    val localizedNames: Map<String, String> = emptyMap(),
+    val localizedQuotes: Map<String, String> = emptyMap(),
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+    val translationStatuses: Map<String, String> = emptyMap(),
+    val translationErrors: Map<String, String> = emptyMap(),
+    val translationRejectionNotes: Map<String, String> = emptyMap()
 ) {
     /**
      * Resolves all normalized categories assigned to this subject (prelims, mains, general).
@@ -144,6 +150,52 @@ data class Subject(
                 else -> category.uppercase()
             }
         }
+
+    fun resolvedTranslationStatus(languageCode: String): TranslationWorkflowStatus {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return TranslationWorkflowStatus.APPROVED
+        val names = localizedNames as Map<String, String>?
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val statuses = translationStatuses as Map<String, String>?
+        val hasName = !names?.get(norm).isNullOrBlank()
+        val raw = statuses?.get(norm)
+        if (!raw.isNullOrBlank()) {
+            val parsed = TranslationWorkflowStatus.fromString(raw, approvals?.get(norm) == true)
+            if (parsed == TranslationWorkflowStatus.APPROVED && (!hasName || approvals?.get(norm) != true)) {
+                return TranslationWorkflowStatus.PENDING_VERIFICATION
+            }
+            return parsed
+        }
+        return when {
+            approvals?.get(norm) == true && hasName -> TranslationWorkflowStatus.APPROVED
+            !(translationErrors as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.FAILED
+            !(translationRejectionNotes as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.REJECTED
+            hasName -> TranslationWorkflowStatus.PENDING_VERIFICATION
+            else -> TranslationWorkflowStatus.PENDING_TRANSLATION
+        }
+    }
+
+    fun isTranslationApproved(languageCode: String): Boolean {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return true
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val names = localizedNames as Map<String, String>?
+        return approvals?.get(norm) == true &&
+            !names?.get(norm).isNullOrBlank() &&
+            resolvedTranslationStatus(norm) == TranslationWorkflowStatus.APPROVED
+    }
+
+    fun resolveLocalizedName(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val names = localizedNames as Map<String, String>?
+        if (norm == "en") return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        }
+        return names?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: names?.get("en")?.takeIf { it.isNotBlank() }
+            ?: name
+    }
 }
 
 data class UnitModel(
@@ -161,8 +213,71 @@ data class UnitModel(
     val estimatedMcqs: String? = null,
     val completionPercentage: Int? = null,
     val topics: List<TopicModel> = emptyList(),
-    val displayOrder: Int = 0
-)
+    val displayOrder: Int = 0,
+    val localizedNames: Map<String, String> = emptyMap(),
+    val localizedSubtitles: Map<String, String> = emptyMap(),
+    val localizedDescriptions: Map<String, String> = emptyMap(),
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+    val translationStatuses: Map<String, String> = emptyMap(),
+    val translationErrors: Map<String, String> = emptyMap(),
+    val translationRejectionNotes: Map<String, String> = emptyMap()
+) {
+    fun resolvedTranslationStatus(languageCode: String): TranslationWorkflowStatus {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return TranslationWorkflowStatus.APPROVED
+        val names = localizedNames as Map<String, String>?
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val statuses = translationStatuses as Map<String, String>?
+        val hasName = !names?.get(norm).isNullOrBlank()
+        val raw = statuses?.get(norm)
+        if (!raw.isNullOrBlank()) {
+            val parsed = TranslationWorkflowStatus.fromString(raw, approvals?.get(norm) == true)
+            if (parsed == TranslationWorkflowStatus.APPROVED && (!hasName || approvals?.get(norm) != true)) {
+                return TranslationWorkflowStatus.PENDING_VERIFICATION
+            }
+            return parsed
+        }
+        return when {
+            approvals?.get(norm) == true && hasName -> TranslationWorkflowStatus.APPROVED
+            !(translationErrors as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.FAILED
+            !(translationRejectionNotes as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.REJECTED
+            hasName -> TranslationWorkflowStatus.PENDING_VERIFICATION
+            else -> TranslationWorkflowStatus.PENDING_TRANSLATION
+        }
+    }
+
+    fun isTranslationApproved(languageCode: String): Boolean {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return true
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val names = localizedNames as Map<String, String>?
+        return approvals?.get(norm) == true &&
+            !names?.get(norm).isNullOrBlank() &&
+            resolvedTranslationStatus(norm) == TranslationWorkflowStatus.APPROVED
+    }
+
+    fun resolveLocalizedName(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val names = localizedNames as Map<String, String>?
+        if (norm == "en") return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        }
+        return names?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: names?.get("en")?.takeIf { it.isNotBlank() }
+            ?: name
+    }
+
+    fun resolveLocalizedSubtitle(languageCode: String, enforceApproval: Boolean = true): String? {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val subs = localizedSubtitles as Map<String, String>?
+        if (norm == "en") return subs?.get("en")?.takeIf { it.isNotBlank() } ?: subtitle
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return subs?.get("en")?.takeIf { it.isNotBlank() } ?: subtitle
+        }
+        return subs?.get(norm)?.takeIf { it.isNotBlank() } ?: subtitle
+    }
+}
 
 data class TopicModel(
     val id: String,
@@ -179,8 +294,71 @@ data class TopicModel(
     val completionPercentage: Int = 0,
     val notesContent: String? = null,
     val subtopics: List<String> = emptyList(),
-    val displayOrder: Int = 0
-)
+    val displayOrder: Int = 0,
+    val localizedNames: Map<String, String> = emptyMap(),
+    val localizedSubtitles: Map<String, String> = emptyMap(),
+    val localizedDescriptions: Map<String, String> = emptyMap(),
+    val approvedLanguages: Map<String, Boolean> = mapOf("en" to true),
+    val translationStatuses: Map<String, String> = emptyMap(),
+    val translationErrors: Map<String, String> = emptyMap(),
+    val translationRejectionNotes: Map<String, String> = emptyMap()
+) {
+    fun resolvedTranslationStatus(languageCode: String): TranslationWorkflowStatus {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return TranslationWorkflowStatus.APPROVED
+        val names = localizedNames as Map<String, String>?
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val statuses = translationStatuses as Map<String, String>?
+        val hasName = !names?.get(norm).isNullOrBlank()
+        val raw = statuses?.get(norm)
+        if (!raw.isNullOrBlank()) {
+            val parsed = TranslationWorkflowStatus.fromString(raw, approvals?.get(norm) == true)
+            if (parsed == TranslationWorkflowStatus.APPROVED && (!hasName || approvals?.get(norm) != true)) {
+                return TranslationWorkflowStatus.PENDING_VERIFICATION
+            }
+            return parsed
+        }
+        return when {
+            approvals?.get(norm) == true && hasName -> TranslationWorkflowStatus.APPROVED
+            !(translationErrors as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.FAILED
+            !(translationRejectionNotes as Map<String, String>?)?.get(norm).isNullOrBlank() -> TranslationWorkflowStatus.REJECTED
+            hasName -> TranslationWorkflowStatus.PENDING_VERIFICATION
+            else -> TranslationWorkflowStatus.PENDING_TRANSLATION
+        }
+    }
+
+    fun isTranslationApproved(languageCode: String): Boolean {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        if (norm == "en") return true
+        val approvals = approvedLanguages as Map<String, Boolean>?
+        val names = localizedNames as Map<String, String>?
+        return approvals?.get(norm) == true &&
+            !names?.get(norm).isNullOrBlank() &&
+            resolvedTranslationStatus(norm) == TranslationWorkflowStatus.APPROVED
+    }
+
+    fun resolveLocalizedName(languageCode: String, enforceApproval: Boolean = true): String {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val names = localizedNames as Map<String, String>?
+        if (norm == "en") return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return names?.get("en")?.takeIf { it.isNotBlank() } ?: name
+        }
+        return names?.get(norm)?.takeIf { it.isNotBlank() }
+            ?: names?.get("en")?.takeIf { it.isNotBlank() }
+            ?: name
+    }
+
+    fun resolveLocalizedSubtitle(languageCode: String, enforceApproval: Boolean = true): String? {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        val subs = localizedSubtitles as Map<String, String>?
+        if (norm == "en") return subs?.get("en")?.takeIf { it.isNotBlank() } ?: subtitle
+        if (enforceApproval && !isTranslationApproved(norm)) {
+            return subs?.get("en")?.takeIf { it.isNotBlank() } ?: subtitle
+        }
+        return subs?.get(norm)?.takeIf { it.isNotBlank() } ?: subtitle
+    }
+}
 
 data class PdfDocumentModel(
     val id: String = "",
@@ -373,7 +551,9 @@ data class CurrentAffair(
     val articleImages: List<String> = emptyList(),
     val sourceContentHash: String = "",
     val fetchedAt: Long = 0L,
-    val publishedTranslationsAt: Map<String, Long> = emptyMap()
+    val publishedTranslationsAt: Map<String, Long> = emptyMap(),
+    val isPartialExtraction: Boolean = false,
+    val extractionWarning: String = ""
 ) {
     val isExternalArticle: Boolean
         get() = articleType.equals("EXTERNAL", ignoreCase = true)
@@ -408,38 +588,48 @@ data class CurrentAffair(
         val norm = normLang(languageCode)
         if (norm == "en") {
             return if ((approvedLanguages as Map<String, Boolean>?)?.get("en") == false) {
-                TranslationWorkflowStatus.PENDING
+                TranslationWorkflowStatus.PENDING_VERIFICATION
             } else {
                 TranslationWorkflowStatus.APPROVED
             }
         }
         val statuses = translationStatuses as Map<String, String>?
+        val approvals = approvedLanguages as Map<String, Boolean>?
         val raw = statuses?.get(norm)?.trim()?.uppercase(java.util.Locale.ROOT)
         return when (raw) {
-            TranslationWorkflowStatus.FAILED.code -> TranslationWorkflowStatus.FAILED
+            TranslationWorkflowStatus.FAILED.code, "ERROR" -> TranslationWorkflowStatus.FAILED
             TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
-            TranslationWorkflowStatus.APPROVED.code -> {
-                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+            TranslationWorkflowStatus.TRANSLATION_PROCESSING.code -> TranslationWorkflowStatus.TRANSLATION_PROCESSING
+            TranslationWorkflowStatus.PENDING_TRANSLATION.code ->
+                if (hasLocalizedText(norm)) TranslationWorkflowStatus.PENDING_VERIFICATION
+                else TranslationWorkflowStatus.PENDING_TRANSLATION
+            TranslationWorkflowStatus.TRANSLATION_COMPLETED.code ->
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.TRANSLATION_COMPLETED
+            TranslationWorkflowStatus.APPROVED.code, "VERIFIED" -> {
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) {
                     TranslationWorkflowStatus.APPROVED
                 } else {
-                    TranslationWorkflowStatus.PENDING
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
                 }
             }
-            TranslationWorkflowStatus.PENDING.code -> {
-                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+            TranslationWorkflowStatus.PENDING_VERIFICATION.code, "PENDING", "DRAFT" -> {
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) {
                     TranslationWorkflowStatus.APPROVED
                 } else {
-                    TranslationWorkflowStatus.PENDING
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
                 }
             }
             else -> when {
-                (approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm) ->
+                approvals?.get(norm) == true && hasLocalizedText(norm) ->
                     TranslationWorkflowStatus.APPROVED
                 resolvedTranslationError(norm).isNotBlank() ->
                     TranslationWorkflowStatus.FAILED
                 resolvedRejectionNote(norm).isNotBlank() ->
                     TranslationWorkflowStatus.REJECTED
-                else -> TranslationWorkflowStatus.PENDING
+                hasLocalizedText(norm) ->
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
+                else -> TranslationWorkflowStatus.PENDING_TRANSLATION
             }
         }
     }
@@ -1092,7 +1282,9 @@ data class WebUrlContentModel(
     val sourceContentHash: String = "",
     val fetchedAt: Long = 0L,
     val hiddenFromAppIds: List<String> = emptyList(),
-    val publishedTranslationsAt: Map<String, Long> = emptyMap()
+    val publishedTranslationsAt: Map<String, Long> = emptyMap(),
+    val isPartialExtraction: Boolean = false,
+    val extractionWarning: String = ""
 ) {
     val isSubjectLevel: Boolean get() = unitId.isBlank() && topicId.isBlank()
     val isUnitLevel: Boolean get() = unitId.isNotBlank() && topicId.isBlank()
@@ -1141,38 +1333,48 @@ data class WebUrlContentModel(
         val norm = normLang(languageCode)
         if (norm == "en") {
             return if ((approvedLanguages as Map<String, Boolean>?)?.get("en") == false) {
-                TranslationWorkflowStatus.PENDING
+                TranslationWorkflowStatus.PENDING_VERIFICATION
             } else {
                 TranslationWorkflowStatus.APPROVED
             }
         }
         val statuses = translationStatuses as Map<String, String>?
+        val approvals = approvedLanguages as Map<String, Boolean>?
         val raw = statuses?.get(norm)?.trim()?.uppercase(java.util.Locale.ROOT)
         return when (raw) {
-            TranslationWorkflowStatus.FAILED.code -> TranslationWorkflowStatus.FAILED
+            TranslationWorkflowStatus.FAILED.code, "ERROR" -> TranslationWorkflowStatus.FAILED
             TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
-            TranslationWorkflowStatus.APPROVED.code -> {
-                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+            TranslationWorkflowStatus.TRANSLATION_PROCESSING.code -> TranslationWorkflowStatus.TRANSLATION_PROCESSING
+            TranslationWorkflowStatus.PENDING_TRANSLATION.code ->
+                if (hasLocalizedText(norm)) TranslationWorkflowStatus.PENDING_VERIFICATION
+                else TranslationWorkflowStatus.PENDING_TRANSLATION
+            TranslationWorkflowStatus.TRANSLATION_COMPLETED.code ->
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.TRANSLATION_COMPLETED
+            TranslationWorkflowStatus.APPROVED.code, "VERIFIED" -> {
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) {
                     TranslationWorkflowStatus.APPROVED
                 } else {
-                    TranslationWorkflowStatus.PENDING
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
                 }
             }
-            TranslationWorkflowStatus.PENDING.code -> {
-                if ((approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm)) {
+            TranslationWorkflowStatus.PENDING_VERIFICATION.code, "PENDING", "DRAFT" -> {
+                if (approvals?.get(norm) == true && hasLocalizedText(norm)) {
                     TranslationWorkflowStatus.APPROVED
                 } else {
-                    TranslationWorkflowStatus.PENDING
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
                 }
             }
             else -> when {
-                (approvedLanguages as Map<String, Boolean>?)?.get(norm) == true && hasLocalizedText(norm) ->
+                approvals?.get(norm) == true && hasLocalizedText(norm) ->
                     TranslationWorkflowStatus.APPROVED
                 resolvedTranslationError(norm).isNotBlank() ->
                     TranslationWorkflowStatus.FAILED
                 resolvedRejectionNote(norm).isNotBlank() ->
                     TranslationWorkflowStatus.REJECTED
-                else -> TranslationWorkflowStatus.PENDING
+                hasLocalizedText(norm) ->
+                    TranslationWorkflowStatus.PENDING_VERIFICATION
+                else -> TranslationWorkflowStatus.PENDING_TRANSLATION
             }
         }
     }

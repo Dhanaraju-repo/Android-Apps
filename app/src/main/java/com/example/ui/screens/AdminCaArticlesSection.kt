@@ -339,7 +339,7 @@ fun AdminCaArticlesSection() {
         // ARTICLE EDITOR CARD
         Card(
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF7F2)),
             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
         ) {
             Column(
@@ -623,7 +623,7 @@ fun AdminCaArticlesSection() {
         // SEARCH, FILTER & MULTI-SELECT BULK MANAGEMENT
         Card(
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EEFE)),
             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
         ) {
             Column(
@@ -797,11 +797,7 @@ fun AdminCaArticlesSection() {
                                 AdminCaStatusPill(text = "EN: Approved", color = Color(0xFF059669))
                                 AdminCaStatusPill(
                                     text = "${motherLangCode.uppercase()}: ${secStatus.label}",
-                                    color = when (secStatus) {
-                                        TranslationWorkflowStatus.APPROVED -> Color(0xFF0284C7)
-                                        TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFDC2626)
-                                        TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
-                                    }
+                                    color = translationStatusBadgeColors(secStatus).second
                                 )
                             }
                             if (secStatus == TranslationWorkflowStatus.FAILED && secErr.isNotBlank()) {
@@ -1154,11 +1150,7 @@ private fun InternalArticleTranslationReviewDialog(
                             text = "${motherLang.englishName} (${motherLang.nativeLabel}) • ${motherStatus.label}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = when (motherStatus) {
-                                TranslationWorkflowStatus.APPROVED -> Color(0xFF059669)
-                                TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFDC2626)
-                                TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
-                            }
+                            color = translationStatusBadgeColors(motherStatus).second
                         )
                         OutlinedButton(
                             onClick = {

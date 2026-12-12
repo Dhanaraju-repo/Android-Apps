@@ -1148,7 +1148,12 @@ fun SavedQuestionCard(
             val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
             val visibilityConfig by com.example.util.MultilingualExamManager.visibilityConfig.collectAsState()
             val resolvedSavedMcq = remember(question.id, question.updatedAt, selectedLangCode, visibilityConfig) {
-                com.example.util.MultilingualExamManager.resolveLocalizedMcq(question, selectedLangCode)
+                com.example.util.MultilingualExamManager.resolveLocalizedMcq(
+                    question = question,
+                    requestedLanguageCode = selectedLangCode,
+                    requireVerified = true,
+                    bypassVisibilityCheck = false
+                )
             }
             val isRtlSaved = false
             val localizedExplanation = resolvedSavedMcq.explanation.orEmpty().ifBlank { question.explanation.orEmpty() }

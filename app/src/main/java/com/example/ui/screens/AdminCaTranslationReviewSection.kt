@@ -41,6 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -113,16 +115,20 @@ fun AdminCaTranslationReviewSection(
     }
 
     var statusFilter by remember { mutableStateOf("ALL") } // ALL, PENDING, APPROVED, REJECTED, FAILED
+    var currentPage by remember(selectedReviewAppId, selectedEditionId, selectedLangCode, statusFilter) { mutableIntStateOf(1) }
     var isBusy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
+    val unsavedCaDrafts = remember(selectedReviewAppId, selectedEditionId, selectedLangCode) {
+        mutableStateMapOf<String, EditableTranslationDraft>()
+    }
     var editingTarget by remember { mutableStateOf<CaReviewQuestionRef?>(null) }
     var rejectingTarget by remember { mutableStateOf<CaReviewQuestionRef?>(null) }
     var rejectionReasonInput by remember { mutableStateOf("") }
 
     Card(
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF7F2)),
         border = BorderStroke(1.dp, Color(0xFFD8B4FE)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
@@ -387,7 +393,7 @@ fun AdminCaTranslationReviewSection(
                     }
                 }
 
-                // 5. Question Translation Review Cards
+                // 5. Question Translation Review Cards (Paginated Max 25 per Page)
                 val flattenedQuestions = remember(activeEdition, selectedLangCode, statusFilter) {
                     var idxCounter = 0
                     activeEdition.sets.flatMap { set ->
@@ -396,14 +402,65 @@ fun AdminCaTranslationReviewSection(
                         }
                     }.filter { ref ->
                         val entry = ref.question.languages[selectedLangCode]
+                        val ws = entry?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING_TRANSLATION
                         val st = when {
                             entry == null -> "FAILED"
-                            entry.resolvedStatus() == TranslationWorkflowStatus.REJECTED -> "REJECTED"
-                            entry.resolvedStatus() == TranslationWorkflowStatus.FAILED -> "FAILED"
-                            entry.isVerified || entry.resolvedStatus() == TranslationWorkflowStatus.APPROVED -> "APPROVED"
+                            ws == TranslationWorkflowStatus.REJECTED -> "REJECTED"
+                            ws == TranslationWorkflowStatus.FAILED -> "FAILED"
+                            entry.isVerified || ws == TranslationWorkflowStatus.APPROVED -> "APPROVED"
                             else -> "PENDING"
                         }
                         statusFilter == "ALL" || statusFilter == st
+                    }
+                }
+                val totalCaPages = TranslationPaginationHelper.totalPagesFor(flattenedQuestions.size)
+                val safeCaPage = currentPage.coerceIn(1, totalCaPages)
+                val pagedCaRefs = remember(flattenedQuestions, safeCaPage) {
+                    val start = (safeCaPage - 1) * TranslationPaginationHelper.MAX_PAGE_SIZE
+                    val end = (start + TranslationPaginationHelper.MAX_PAGE_SIZE).coerceAtMost(flattenedQuestions.size)
+                    if (start >= flattenedQuestions.size) emptyList() else flattenedQuestions.subList(start, end)
+                }
+
+                if (pagedCaRefs.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Page $safeCaPage/$totalCaPages (${flattenedQuestions.size} total, max 25/page)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4338CA),
+                            modifier = Modifier.testTag("ca_pagination_summary")
+                        )
+                        OutlinedButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                scope.launch {
+                                    isBusy = true
+                                    try {
+                                        val res = CurrentAffairsTranslationManager.approveQuestionsPageForAppEdition(
+                                            appId = selectedReviewAppId,
+                                            editionId = activeEdition.id,
+                                            languageCode = selectedLangCode,
+                                            questionIds = pagedCaRefs.map { it.question.id }
+                                        )
+                                        statusMessage = res.fold(
+                                            onSuccess = { sum -> "Approved ${sum.approvedCount} question(s) on Page $safeCaPage (${sum.skippedCount} skipped)." },
+                                            onFailure = { err -> "Approve page failed: ${err.message}" }
+                                        )
+                                    } finally {
+                                        isBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.heightIn(min = 40.dp).testTag("ca_approve_page_btn")
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Approve Page", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
@@ -415,28 +472,21 @@ fun AdminCaTranslationReviewSection(
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 } else {
-                    flattenedQuestions.forEach { ref ->
+                    pagedCaRefs.forEach { ref ->
                         val q = ref.question
                         val entry = q.languages[selectedLangCode]
+                        val draftEntry = unsavedCaDrafts["${q.id}_$selectedLangCode"]
                         val workflowStatus = when {
+                            draftEntry != null -> draftEntry.status
                             entry == null -> TranslationWorkflowStatus.FAILED
-                            entry.resolvedStatus() == TranslationWorkflowStatus.REJECTED -> TranslationWorkflowStatus.REJECTED
-                            entry.resolvedStatus() == TranslationWorkflowStatus.FAILED -> TranslationWorkflowStatus.FAILED
-                            entry.isVerified || entry.resolvedStatus() == TranslationWorkflowStatus.APPROVED -> TranslationWorkflowStatus.APPROVED
-                            else -> TranslationWorkflowStatus.PENDING
+                            else -> entry.resolvedStatus()
                         }
-
-                        val (badgeBg, badgeInk, badgeLabel) = when (workflowStatus) {
-                            TranslationWorkflowStatus.APPROVED -> Triple(Color(0xFFDCFCE7), Color(0xFF166534), "APPROVED (LIVE)")
-                            TranslationWorkflowStatus.REJECTED -> Triple(Color(0xFFFEE2E2), Color(0xFF991B1B), "REJECTED (HIDDEN)")
-                            TranslationWorkflowStatus.FAILED -> Triple(Color(0xFFFFEDD5), Color(0xFF9A3412), "MISSING / FAILED")
-                            TranslationWorkflowStatus.PENDING -> Triple(Color(0xFFFEF3C7), Color(0xFF92400E), "PENDING APPROVAL")
-                        }
+                        val (badgeBg, badgeInk, badgeLabel) = translationStatusBadgeColors(workflowStatus)
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            color = Color(0xFFF3EEFE),
+                            border = BorderStroke(1.dp, Color(0xFFD8D0FA)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("ca_translation_card_${q.id}")
@@ -615,6 +665,34 @@ fun AdminCaTranslationReviewSection(
                             }
                         }
                     }
+
+                    if (totalCaPages > 1) {
+                        val visibleCaPages = TranslationPaginationHelper.visiblePageNumbers(safeCaPage, totalCaPages)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                enabled = safeCaPage > 1,
+                                onClick = { currentPage = (safeCaPage - 1).coerceAtLeast(1) },
+                                modifier = Modifier.heightIn(min = 40.dp).testTag("ca_page_prev_btn")
+                            ) { Text("Prev", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            visibleCaPages.forEach { p ->
+                                FilterChip(
+                                    selected = p == safeCaPage,
+                                    onClick = { currentPage = p },
+                                    label = { Text("$p", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.testTag("ca_page_num_$p")
+                                )
+                            }
+                            OutlinedButton(
+                                enabled = safeCaPage < totalCaPages,
+                                onClick = { currentPage = (safeCaPage + 1).coerceAtMost(totalCaPages) },
+                                modifier = Modifier.heightIn(min = 40.dp).testTag("ca_page_next_btn")
+                            ) { Text("Next", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
                 }
             }
         }
@@ -625,16 +703,35 @@ fun AdminCaTranslationReviewSection(
     val editRef = editingTarget
     if (activeEd != null && editRef != null) {
         val currentEntry = editRef.question.languages[selectedLangCode] ?: LocalizedQuestionContent()
-        var qText by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.question) }
-        var optA by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.options["A"].orEmpty()) }
-        var optB by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.options["B"].orEmpty()) }
-        var optC by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.options["C"].orEmpty()) }
-        var optD by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.options["D"].orEmpty()) }
-        var explanation by remember(editRef.question.id, selectedLangCode) { mutableStateOf(currentEntry.explanation) }
+        val caDraftKey = "${editRef.question.id}_$selectedLangCode"
+        val existingDraft = unsavedCaDrafts[caDraftKey]
+        var qText by remember(caDraftKey) { mutableStateOf(existingDraft?.question ?: currentEntry.question) }
+        var optA by remember(caDraftKey) { mutableStateOf(existingDraft?.optionA ?: currentEntry.options["A"].orEmpty()) }
+        var optB by remember(caDraftKey) { mutableStateOf(existingDraft?.optionB ?: currentEntry.options["B"].orEmpty()) }
+        var optC by remember(caDraftKey) { mutableStateOf(existingDraft?.optionC ?: currentEntry.options["C"].orEmpty()) }
+        var optD by remember(caDraftKey) { mutableStateOf(existingDraft?.optionD ?: currentEntry.options["D"].orEmpty()) }
+        var explanation by remember(caDraftKey) { mutableStateOf(existingDraft?.explanation ?: currentEntry.explanation) }
+        fun bufferCaDraft() {
+            unsavedCaDrafts[caDraftKey] = EditableTranslationDraft(
+                question = qText,
+                optionA = optA,
+                optionB = optB,
+                optionC = optC,
+                optionD = optD,
+                explanation = explanation,
+                isVerified = false,
+                status = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                rejectionReason = ""
+            )
+        }
 
         val langName = SupportedLanguageCatalog.findByCode(selectedLangCode).nativeLabel
         AlertDialog(
-            onDismissRequest = { editingTarget = null },
+            onDismissRequest = {
+                bufferCaDraft()
+                editingTarget = null
+            },
+            containerColor = Color(0xFFFAF7F2),
             title = { Text("Edit $langName Translation (Q${editRef.indexInEdition})", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -646,17 +743,18 @@ fun AdminCaTranslationReviewSection(
                         fontSize = 11.5.sp,
                         color = Color(0xFF475569)
                     )
-                    OutlinedTextField(value = qText, onValueChange = { qText = it }, label = { Text("Translated Question *") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optA, onValueChange = { optA = it }, label = { Text("Option A *") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optB, onValueChange = { optB = it }, label = { Text("Option B *") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optC, onValueChange = { optC = it }, label = { Text("Option C *") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = optD, onValueChange = { optD = it }, label = { Text("Option D *") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = explanation, onValueChange = { explanation = it }, label = { Text("Explanation") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = qText, onValueChange = { qText = it; bufferCaDraft() }, label = { Text("Translated Question *") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = optA, onValueChange = { optA = it; bufferCaDraft() }, label = { Text("Option A *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = optB, onValueChange = { optB = it; bufferCaDraft() }, label = { Text("Option B *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = optC, onValueChange = { optC = it; bufferCaDraft() }, label = { Text("Option C *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = optD, onValueChange = { optD = it; bufferCaDraft() }, label = { Text("Option D *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = explanation, onValueChange = { explanation = it; bufferCaDraft() }, label = { Text("Explanation") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
+                        unsavedCaDrafts.remove(caDraftKey)
                         val draft = LocalizedQuestionContent(
                             question = qText.trim(),
                             options = linkedMapOf("A" to optA.trim(), "B" to optB.trim(), "C" to optC.trim(), "D" to optD.trim()),
@@ -687,6 +785,7 @@ fun AdminCaTranslationReviewSection(
                     Button(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
                         onClick = {
+                            unsavedCaDrafts.remove(caDraftKey)
                             val updated = LocalizedQuestionContent(
                                 question = qText.trim(),
                                 options = linkedMapOf("A" to optA.trim(), "B" to optB.trim(), "C" to optC.trim(), "D" to optD.trim()),

@@ -131,6 +131,15 @@ fun AdminUrlArticleTranslationDialog(
         is UrlReviewTarget.WebUrl -> t.model.normalizedUrl.ifBlank { t.model.url }
         is UrlReviewTarget.ExternalCa -> t.article.externalUrl.ifBlank { t.article.sourceUrl.orEmpty() }
     }
+    val itemId = when (val t = target) {
+        is UrlReviewTarget.WebUrl -> t.model.id
+        is UrlReviewTarget.ExternalCa -> t.article.id
+    }
+    val itemHistoryType = when (target) {
+        is UrlReviewTarget.WebUrl -> com.example.model.TranslationContentType.URL_ARTICLE
+        is UrlReviewTarget.ExternalCa -> com.example.model.TranslationContentType.CA_ARTICLE
+    }
+    var showHistoryDialog by remember(itemId) { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = { if (!isFetching) onDismiss() },
@@ -275,11 +284,7 @@ fun AdminUrlArticleTranslationDialog(
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = when (st) {
-                                            TranslationWorkflowStatus.APPROVED -> Color(0xFFDCFCE7)
-                                            TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFFEE2E2)
-                                            TranslationWorkflowStatus.PENDING -> Color(0xFFFEF3C7)
-                                        }
+                                        selectedContainerColor = translationStatusBadgeColors(st).first
                                     ),
                                     modifier = Modifier.testTag("url_dialog_lang_${lang.code}")
                                 )
@@ -369,6 +374,25 @@ fun AdminUrlArticleTranslationDialog(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                        val (isPartial, extWarn) = when (val t = target) {
+                                            is UrlReviewTarget.WebUrl -> t.model.isPartialExtraction to t.model.extractionWarning
+                                            is UrlReviewTarget.ExternalCa -> t.article.isPartialExtraction to t.article.extractionWarning
+                                        }
+                                        if (isPartial || extWarn.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFFFF7ED),
+                                                border = BorderStroke(1.dp, Color(0xFFFDBA74)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = extWarn.ifBlank { "Partial web extraction — verify/paste missing content before approving." },
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF9A3412),
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
                                         }
                                         heroImages.firstOrNull()?.let { imgUrl ->
                                             AppFhdImage(
@@ -517,6 +541,15 @@ fun AdminUrlArticleTranslationDialog(
                                 ) {
                                     Text("Verify Script", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
+                            }
+
+                            OutlinedButton(
+                                onClick = { showHistoryDialog = true },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("url_dialog_history_btn")
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Version History & Restore (${activeLangMeta.code.uppercase()})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
 
                             Button(
@@ -724,5 +757,29 @@ fun AdminUrlArticleTranslationDialog(
                 }
             }
         }
+    }
+
+    if (showHistoryDialog) {
+        TranslationVersionHistoryDialog(
+            contentType = itemHistoryType,
+            contentId = itemId,
+            languageCode = activeLangCode,
+            onDismiss = { showHistoryDialog = false },
+            onRestored = {
+                when (val t = target) {
+                    is UrlReviewTarget.WebUrl -> {
+                        SampleData.webUrlContentsState.find { it.id == t.model.id }?.let {
+                            target = t.copy(model = it)
+                        }
+                    }
+                    is UrlReviewTarget.ExternalCa -> {
+                        SampleData.currentAffairsState.find { it.id == t.article.id }?.let {
+                            target = t.copy(article = it)
+                        }
+                    }
+                }
+                onUpdated()
+            }
+        )
     }
 }

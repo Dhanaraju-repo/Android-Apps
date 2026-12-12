@@ -46,7 +46,9 @@ fun AdminMultilingualStudioTab() {
     var subTab by remember { mutableIntStateOf(0) }
     val subTabs = listOf(
         "Translate & Verify",
+        "Syllabus Nodes",
         "URL Articles",
+        "Queue & TM",
         "MCQs & JSON",
         "Exams",
         "Visibility",
@@ -146,11 +148,13 @@ fun AdminMultilingualStudioTab() {
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (subTab) {
-                0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 2 })
-                1 -> AdminUrlArticleTranslationSection()
-                2 -> AdminMultilingualMcqPanel()
-                3 -> AdminUnifiedExamsPanel()
-                4 -> AdminTranslationVisibilityPanel()
+                0 -> AdminManualTranslationStudio(onOpenMcqManager = { subTab = 4 })
+                1 -> AdminSyllabusNodeTranslationPanel()
+                2 -> AdminUrlArticleTranslationSection()
+                3 -> AdminTranslationQueueAndOpsPanel()
+                4 -> AdminMultilingualMcqPanel()
+                5 -> AdminUnifiedExamsPanel()
+                6 -> AdminTranslationVisibilityPanel()
                 else -> AdminLocalizedAlertsPanel()
             }
         }

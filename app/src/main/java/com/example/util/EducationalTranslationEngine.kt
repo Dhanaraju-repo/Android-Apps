@@ -39,6 +39,16 @@ data class ArticleTranslationOutcome(
             (title.isNotBlank() || content.isNotBlank() || summary.isNotBlank())
 }
 
+data class NodeTranslationOutcome(
+    val localizedName: String,
+    val localizedSubtitle: String,
+    val status: TranslationWorkflowStatus,
+    val errorMessage: String = ""
+) {
+    val isSuccess: Boolean
+        get() = status != TranslationWorkflowStatus.FAILED && localizedName.isNotBlank()
+}
+
 /**
  * World-Class Neural Educational Translation Engine for Indian Competitive Exams (UPSC, TSPSC, APPSC, SSC).
  * - Implements state-of-the-art contextual semantic translation preserving SOV syntax, domain terminology,
@@ -542,6 +552,7 @@ object EducationalTranslationEngine {
         val prefix: String,
         val tokenBody: String,
         val preservedUrls: List<String>,
+        val protectedCodes: List<String> = emptyList(),
         val needsTranslation: Boolean
     )
 
@@ -566,32 +577,130 @@ object EducationalTranslationEngine {
         }
     }
 
+    private fun protectSpecialTokens(
+        text: String,
+        preservedLinks: MutableList<String>
+    ): Pair<String, List<String>> {
+        val protectedCodes = mutableListOf<String>()
+        val linkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
+        var out = linkRegex.replace(text) { m ->
+            val urlIdx = preservedLinks.size
+            preservedLinks.add(m.groupValues[2])
+            "[${m.groupValues[1]}](LNKTOK${urlIdx}END)"
+        }
+        // Protect inline chemical formulas, backtick expressions, and bare URLs (e.g. CO2, H2O, NaCl, `a^2 + b^2`)
+        val tokenRegex = Regex("`[^`]+`|https?://\\S+|\\b[A-Z][a-z]?\\d+(?:[A-Z][a-z]?\\d*)*\\b")
+        out = tokenRegex.replace(out) { m ->
+            val idx = protectedCodes.size
+            protectedCodes.add(m.value)
+            "CODTOK${idx}END"
+        }
+        return out to protectedCodes
+    }
+
+    private fun restoreProtectedTokens(
+        text: String,
+        preservedUrls: List<String>,
+        protectedCodes: List<String>
+    ): String {
+        var out = restorePreservedLinks(text, preservedUrls)
+        if (protectedCodes.isNotEmpty()) {
+            protectedCodes.forEachIndexed { idx, exactToken ->
+                out = out.replace(
+                    Regex("\\bCODTOK${idx}END\\b", RegexOption.IGNORE_CASE),
+                    Regex.escapeReplacement(exactToken)
+                )
+            }
+        }
+        return out
+    }
+
     suspend fun translateTextCheckedAsync(
         text: String,
         targetLanguageCode: String,
-        maxRetries: Int = 2
+        maxRetries: Int = 2,
+        subjectScope: String = "",
+        examAppId: String = "",
+        useTranslationMemory: Boolean = true
     ): TranslationOutcome = withContext(Dispatchers.IO) {
         val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
         val trimmed = text.trim()
         if (trimmed.isBlank()) {
-            return@withContext TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+            return@withContext TranslationOutcome("", TranslationWorkflowStatus.PENDING_VERIFICATION, "")
         }
         if (normLang == "en") {
             return@withContext TranslationOutcome(trimmed, TranslationWorkflowStatus.APPROVED, "")
         }
 
+        val scopeKey = listOf(examAppId.trim(), subjectScope.trim()).filter { it.isNotBlank() }.joinToString(":")
+        if (useTranslationMemory) {
+            val tmHit = TranslationMemoryAndGlossaryManager.lookupMemory(trimmed, normLang, scopeKey)
+            if (tmHit != null && validateTranslationOutput(normLang, tmHit.translatedText, trimmed).isValid) {
+                val glossaried = TranslationMemoryAndGlossaryManager.applyGlossaryEnforcement(
+                    sourceText = trimmed,
+                    translatedText = tmHit.translatedText,
+                    targetLanguageCode = normLang,
+                    subjectScope = subjectScope,
+                    examAppId = examAppId
+                )
+                return@withContext TranslationOutcome(
+                    translatedText = glossaried,
+                    status = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                    errorMessage = ""
+                )
+            }
+        }
+
         val apiLang = normalizeTranslateApiCode(normLang)
         val lines = text.replace("\r\n", "\n").split("\n")
-        val linkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
         val bareUrlRegex = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+        val tableSeparatorRegex = Regex("^\\|\\s*:?-{2,}:?(\\s*\\|\\s*:?-{2,}:?)*\\s*\\|?$")
 
+        // Pre-handle markdown table rows & lines cleanly
+        val tableRowTranslated = mutableMapOf<Int, String>()
         val prepared = lines.mapIndexed { idx, rawLine ->
             val lineTrimmed = rawLine.trim()
+            val isTableDivider = tableSeparatorRegex.matches(lineTrimmed)
             if (lineTrimmed.isBlank() ||
+                isTableDivider ||
                 (lineTrimmed.startsWith("![") && lineTrimmed.contains("](http", ignoreCase = true)) ||
                 bareUrlRegex.matches(lineTrimmed)
             ) {
                 PreparedLine(idx, rawLine, "", "", emptyList(), needsTranslation = false)
+            } else if (lineTrimmed.startsWith("|") && lineTrimmed.endsWith("|") && lineTrimmed.count { it == '|' } >= 2) {
+                // Translate each table cell preserving Markdown column alignment pipes
+                val rawCells = lineTrimmed.trim('|').split("|")
+                val translatedCells = ArrayList<String>(rawCells.size)
+                var cellFailed = false
+                for (cell in rawCells) {
+                    val cellTrim = cell.trim()
+                    if (cellTrim.isBlank() || !cellTrim.any { it.isLetter() }) {
+                        translatedCells.add(cellTrim)
+                    } else {
+                        val segRes = translateSingleSegmentRemote(cellTrim, apiLang, maxRetries = maxRetries)
+                        if (segRes.isFailure) {
+                            cellFailed = true
+                            break
+                        }
+                        translatedCells.add(
+                            TranslationMemoryAndGlossaryManager.applyGlossaryEnforcement(
+                                cellTrim,
+                                segRes.getOrThrow().replace("|", "\\|"),
+                                normLang,
+                                subjectScope,
+                                examAppId
+                            )
+                        )
+                    }
+                }
+                if (!cellFailed && translatedCells.size == rawCells.size) {
+                    tableRowTranslated[idx] = "| ${translatedCells.joinToString(" | ")} |"
+                    PreparedLine(idx, rawLine, "", "", emptyList(), needsTranslation = false)
+                } else {
+                    val preservedUrls = mutableListOf<String>()
+                    val (tokenized, codes) = protectSpecialTokens(lineTrimmed, preservedUrls)
+                    PreparedLine(idx, rawLine, "", tokenized, preservedUrls, codes, needsTranslation = true)
+                }
             } else {
                 val markerMatch = MARKDOWN_LINE_REGEX.matchEntire(rawLine.trimStart())
                 val prefix = markerMatch?.groupValues?.getOrNull(1).orEmpty()
@@ -601,22 +710,23 @@ object EducationalTranslationEngine {
                     PreparedLine(idx, rawLine, prefix, bodyText, emptyList(), needsTranslation = false)
                 } else {
                     val preservedUrls = mutableListOf<String>()
-                    val tokenNormalizedBody = linkRegex.replace(bodyText) { m ->
-                        val urlIdx = preservedUrls.size
-                        preservedUrls.add(m.groupValues[2])
-                        "[${m.groupValues[1]}](LNKTOK${urlIdx}END)"
-                    }
-                    PreparedLine(idx, rawLine, prefix, tokenNormalizedBody, preservedUrls, needsTranslation = true)
+                    val (tokenNormalizedBody, codes) = protectSpecialTokens(bodyText, preservedUrls)
+                    PreparedLine(idx, rawLine, prefix, tokenNormalizedBody, preservedUrls, codes, needsTranslation = true)
                 }
             }
         }
 
-        val translatedLines = Array(lines.size) { lines[it] }
+        val translatedLines = Array(lines.size) { idx -> tableRowTranslated[idx] ?: lines[idx] }
         val translatable = prepared.filter { it.needsTranslation }
         if (translatable.isEmpty()) {
+            val outText = if (tableRowTranslated.isNotEmpty()) {
+                translatedLines.joinToString("\n").trim()
+            } else {
+                text.trim()
+            }
             return@withContext TranslationOutcome(
-                translatedText = text.trim(),
-                status = TranslationWorkflowStatus.PENDING,
+                translatedText = outText,
+                status = TranslationWorkflowStatus.PENDING_VERIFICATION,
                 errorMessage = ""
             )
         }
@@ -635,7 +745,7 @@ object EducationalTranslationEngine {
                 }
                 translatedParts.add(res.getOrThrow())
             }
-            val joinedBody = restorePreservedLinks(translatedParts.joinToString(" ").trim(), item.preservedUrls)
+            val joinedBody = restoreProtectedTokens(translatedParts.joinToString(" ").trim(), item.preservedUrls, item.protectedCodes)
             translatedLines[item.index] = if (item.prefix.isNotBlank()) "${item.prefix}$joinedBody" else joinedBody
             return true
         }
@@ -687,7 +797,7 @@ object EducationalTranslationEngine {
                 val outLines = batchOut?.split("\n")
                 if (batchRes.isSuccess && outLines != null && outLines.size == batch.size) {
                     batch.forEachIndexed { bIdx, item ->
-                        val restored = restorePreservedLinks(outLines[bIdx].trim(), item.preservedUrls)
+                        val restored = restoreProtectedTokens(outLines[bIdx].trim(), item.preservedUrls, item.protectedCodes)
                         translatedLines[item.index] = if (item.prefix.isNotBlank()) "${item.prefix}$restored" else restored
                         succeededCount++
                     }
@@ -713,7 +823,14 @@ object EducationalTranslationEngine {
             )
         }
 
-        val assembled = translatedLines.joinToString("\n").trim()
+        val rawAssembled = translatedLines.joinToString("\n").trim()
+        val assembled = TranslationMemoryAndGlossaryManager.applyGlossaryEnforcement(
+            sourceText = trimmed,
+            translatedText = rawAssembled,
+            targetLanguageCode = normLang,
+            subjectScope = subjectScope,
+            examAppId = examAppId
+        )
         val validation = validateTranslationOutput(normLang, assembled, trimmed)
         if (!validation.isValid) {
             return@withContext TranslationOutcome(
@@ -723,9 +840,19 @@ object EducationalTranslationEngine {
             )
         }
 
+        if (useTranslationMemory) {
+            TranslationMemoryAndGlossaryManager.recordMemory(
+                sourceText = trimmed,
+                translatedText = assembled,
+                targetLanguageCode = normLang,
+                scopeKey = scopeKey,
+                isAdminApproved = false
+            )
+        }
+
         TranslationOutcome(
             translatedText = assembled,
-            status = TranslationWorkflowStatus.PENDING,
+            status = TranslationWorkflowStatus.PENDING_VERIFICATION,
             errorMessage = ""
         )
     }
@@ -753,12 +880,55 @@ object EducationalTranslationEngine {
         ""
     }
 
+    suspend fun translateSyllabusNodeAsync(
+        name: String,
+        subtitleOrDesc: String = "",
+        subjectScope: String = "",
+        targetLanguageCode: String,
+        examAppId: String = ""
+    ): NodeTranslationOutcome = withContext(Dispatchers.IO) {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en") {
+            return@withContext NodeTranslationOutcome(name.trim(), subtitleOrDesc.trim(), TranslationWorkflowStatus.APPROVED)
+        }
+        if (name.isBlank()) {
+            return@withContext NodeTranslationOutcome("", "", TranslationWorkflowStatus.FAILED, "Source name is empty.")
+        }
+        val nameRes = translateTextCheckedAsync(
+            text = name,
+            targetLanguageCode = normLang,
+            subjectScope = subjectScope,
+            examAppId = examAppId
+        )
+        if (!nameRes.isSuccess) {
+            return@withContext NodeTranslationOutcome("", "", TranslationWorkflowStatus.FAILED, nameRes.errorMessage)
+        }
+        val subRes = if (subtitleOrDesc.isNotBlank()) {
+            translateTextCheckedAsync(
+                text = subtitleOrDesc,
+                targetLanguageCode = normLang,
+                subjectScope = subjectScope,
+                examAppId = examAppId
+            )
+        } else {
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING_VERIFICATION)
+        }
+        NodeTranslationOutcome(
+            localizedName = nameRes.translatedText,
+            localizedSubtitle = if (subRes.isSuccess) subRes.translatedText else "",
+            status = TranslationWorkflowStatus.PENDING_VERIFICATION,
+            errorMessage = ""
+        )
+    }
+
     suspend fun translateArticleIntoLanguageAsync(
         title: String,
         summary: String,
         content: String,
         keyPoints: List<String> = emptyList(),
-        targetLanguageCode: String
+        targetLanguageCode: String,
+        subjectScope: String = "Current Affairs",
+        examAppId: String = ""
     ): ArticleTranslationOutcome = withContext(Dispatchers.IO) {
         val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
         if (normLang == "en") {
@@ -783,21 +953,21 @@ object EducationalTranslationEngine {
         }
 
         val titleRes = if (title.isNotBlank()) {
-            translateTextCheckedAsync(title, normLang)
+            translateTextCheckedAsync(title, normLang, subjectScope = subjectScope, examAppId = examAppId)
         } else {
-            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING_VERIFICATION, "")
         }
 
         val summaryRes = if (summary.isNotBlank()) {
-            translateTextCheckedAsync(summary, normLang)
+            translateTextCheckedAsync(summary, normLang, subjectScope = subjectScope, examAppId = examAppId)
         } else {
-            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING_VERIFICATION, "")
         }
 
         val contentRes = if (content.isNotBlank()) {
-            translateTextCheckedAsync(content, normLang)
+            translateTextCheckedAsync(content, normLang, subjectScope = subjectScope, examAppId = examAppId)
         } else {
-            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING_VERIFICATION, "")
         }
 
         val anyFieldSucceeded = (title.isNotBlank() && titleRes.isSuccess) ||
@@ -827,7 +997,7 @@ object EducationalTranslationEngine {
         val translatedPoints = mutableListOf<String>()
         for (kp in keyPoints) {
             if (kp.isBlank()) continue
-            val kpRes = translateTextCheckedAsync(kp, normLang)
+            val kpRes = translateTextCheckedAsync(kp, normLang, subjectScope = subjectScope, examAppId = examAppId)
             if (kpRes.isSuccess) {
                 translatedPoints.add(kpRes.translatedText)
             } else {
@@ -840,7 +1010,7 @@ object EducationalTranslationEngine {
             summary = summaryRes.translatedText.ifBlank { if (summary.isNotBlank()) summary.trim() else "" },
             content = contentRes.translatedText,
             keyPoints = translatedPoints,
-            status = TranslationWorkflowStatus.PENDING,
+            status = TranslationWorkflowStatus.PENDING_VERIFICATION,
             errorMessage = ""
         )
     }
@@ -848,7 +1018,9 @@ object EducationalTranslationEngine {
     suspend fun generateAutoTranslationCheckedAsync(
         enContent: LocalizedQuestionContent,
         targetLanguageCode: String,
-        markVerified: Boolean = false
+        markVerified: Boolean = false,
+        subjectScope: String = "",
+        examAppId: String = ""
     ): LocalizedQuestionContent = withContext(Dispatchers.IO) {
         val targetLang = normalizeTranslationLanguageCode(targetLanguageCode)
         if (targetLang == "en" || targetLang.isBlank()) {
@@ -859,7 +1031,12 @@ object EducationalTranslationEngine {
             )
         }
 
-        val qOutcome = translateTextCheckedAsync(enContent.question, targetLang)
+        val qOutcome = translateTextCheckedAsync(
+            text = enContent.question,
+            targetLanguageCode = targetLang,
+            subjectScope = subjectScope,
+            examAppId = examAppId
+        )
         if (!qOutcome.isSuccess) {
             return@withContext LocalizedQuestionContent(
                 question = "",
@@ -877,7 +1054,12 @@ object EducationalTranslationEngine {
         for (key in orderedKeys) {
             val raw = enContent.options[key].orEmpty()
             if (raw.isNotBlank()) {
-                val optOutcome = translateTextCheckedAsync(raw, targetLang)
+                val optOutcome = translateTextCheckedAsync(
+                    text = raw,
+                    targetLanguageCode = targetLang,
+                    subjectScope = subjectScope,
+                    examAppId = examAppId
+                )
                 if (!optOutcome.isSuccess) {
                     return@withContext LocalizedQuestionContent(
                         question = qOutcome.translatedText,
@@ -894,7 +1076,12 @@ object EducationalTranslationEngine {
         }
 
         val translatedExplanation = if (enContent.explanation.isNotBlank()) {
-            val expOutcome = translateTextCheckedAsync(enContent.explanation, targetLang)
+            val expOutcome = translateTextCheckedAsync(
+                text = enContent.explanation,
+                targetLanguageCode = targetLang,
+                subjectScope = subjectScope,
+                examAppId = examAppId
+            )
             if (!expOutcome.isSuccess) {
                 return@withContext LocalizedQuestionContent(
                     question = qOutcome.translatedText,
@@ -922,7 +1109,7 @@ object EducationalTranslationEngine {
             translationStatus = if (effectiveVerified) {
                 TranslationWorkflowStatus.APPROVED.code
             } else {
-                TranslationWorkflowStatus.PENDING.code
+                TranslationWorkflowStatus.PENDING_VERIFICATION.code
             },
             errorMessage = "",
             rejectionReason = "",

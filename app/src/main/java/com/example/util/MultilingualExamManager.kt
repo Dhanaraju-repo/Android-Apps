@@ -14,6 +14,7 @@ import com.example.model.Question
 import com.example.model.ResolvedLocalizedMcq
 import com.example.model.SupportedLanguage
 import com.example.model.SupportedLanguageCatalog
+import com.example.model.TranslationContentType
 import com.example.model.TranslationVisibilityConfig
 import com.example.model.TranslationVisibilityScope
 import com.example.model.TranslationWorkflowStatus
@@ -138,6 +139,10 @@ object MultilingualExamManager {
             } catch (_: Exception) {
             }
         }
+
+        TranslationMemoryAndGlossaryManager.init(context.applicationContext)
+        TranslationHistoryManager.init(context.applicationContext)
+        TranslationJobQueueManager.init(context.applicationContext)
 
         _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         initialized = true
@@ -739,7 +744,7 @@ object MultilingualExamManager {
             verified -> TranslationWorkflowStatus.APPROVED.code
             draft.resolvedStatus() == TranslationWorkflowStatus.FAILED -> TranslationWorkflowStatus.FAILED.code
             draft.resolvedStatus() == TranslationWorkflowStatus.REJECTED -> TranslationWorkflowStatus.REJECTED.code
-            else -> TranslationWorkflowStatus.PENDING.code
+            else -> TranslationWorkflowStatus.PENDING_VERIFICATION.code
         }
         val finalContent = draft.copy(
             isVerified = verified,
@@ -765,6 +770,32 @@ object MultilingualExamManager {
             updatedAt = System.currentTimeMillis()
         )
         com.example.data.SampleData.updateQuestion(updatedQ)
+
+        if (normalizedLang != "en") {
+            val subjectName = com.example.data.SampleData.subjectsState.firstOrNull { it.id == currentQ.subjectId }?.name.orEmpty()
+            val scopeKey = listOf(currentQ.appId, subjectName).filter { it.isNotBlank() }.joinToString(":")
+            if (verified) {
+                TranslationMemoryAndGlossaryManager.recordMemory(enSource.question, finalContent.question, normalizedLang, scopeKey, isAdminApproved = true)
+                enSource.options.forEach { (k, v) ->
+                    finalContent.options[k]?.let { tv ->
+                        TranslationMemoryAndGlossaryManager.recordMemory(v, tv, normalizedLang, scopeKey, isAdminApproved = true)
+                    }
+                }
+            }
+            TranslationHistoryManager.recordVersion(
+                contentId = updatedQ.id,
+                contentType = TranslationContentType.MCQ,
+                examAppId = updatedQ.appId,
+                targetLang = normalizedLang,
+                titleOrQuestion = finalContent.question,
+                optionsSnapshot = finalContent.options,
+                explanationOrSummary = finalContent.explanation,
+                translationStatus = TranslationWorkflowStatus.fromString(statusCode, verified),
+                approvalStatus = if (verified) "APPROVED" else "PENDING",
+                verifiedBy = if (verified) "Admin" else "",
+                changeSummary = if (verified) "Approved in Admin Studio" else "Manual edit saved"
+            )
+        }
         return updatedQ
     }
 
@@ -789,8 +820,24 @@ object MultilingualExamManager {
             updatedAt = System.currentTimeMillis()
         )
         com.example.data.SampleData.updateQuestion(updatedQ)
+        TranslationHistoryManager.recordVersion(
+            contentId = updatedQ.id,
+            contentType = TranslationContentType.MCQ,
+            examAppId = updatedQ.appId,
+            targetLang = normalizedLang,
+            titleOrQuestion = rejected.question,
+            optionsSnapshot = rejected.options,
+            explanationOrSummary = rejected.explanation,
+            translationStatus = TranslationWorkflowStatus.REJECTED,
+            approvalStatus = "REJECTED",
+            verifiedBy = "Admin",
+            changeSummary = rejected.rejectionReason
+        )
         return updatedQ
     }
+
+    fun approveQuestionsPage(questionIds: List<String>, languageCode: String): Int =
+        batchVerifyTranslations(questionIds, languageCode)
 
     /**
      * Batch verifies translations for multiple questions under a language and persists
@@ -831,6 +878,22 @@ object MultilingualExamManager {
                         updatedAt = System.currentTimeMillis()
                     )
                     com.example.data.SampleData.updateQuestion(updatedQ)
+                    val subjectName = com.example.data.SampleData.subjectsState.firstOrNull { it.id == q.subjectId }?.name.orEmpty()
+                    val scopeKey = listOf(q.appId, subjectName).filter { it.isNotBlank() }.joinToString(":")
+                    TranslationMemoryAndGlossaryManager.recordMemory(enSource.question, currentLangContent.question, normalizedLang, scopeKey, isAdminApproved = true)
+                    TranslationHistoryManager.recordVersion(
+                        contentId = q.id,
+                        contentType = TranslationContentType.MCQ,
+                        examAppId = q.appId,
+                        targetLang = normalizedLang,
+                        titleOrQuestion = currentLangContent.question,
+                        optionsSnapshot = currentLangContent.options,
+                        explanationOrSummary = currentLangContent.explanation,
+                        translationStatus = TranslationWorkflowStatus.APPROVED,
+                        approvalStatus = "APPROVED",
+                        verifiedBy = "Admin",
+                        changeSummary = "Bulk approved"
+                    )
                     count++
                 } else {
                     val failedLanguages = q.languages.toMutableMap().apply {
@@ -846,6 +909,19 @@ object MultilingualExamManager {
                     }
                     com.example.data.SampleData.updateQuestion(
                         q.copy(languages = failedLanguages, updatedAt = System.currentTimeMillis())
+                    )
+                    TranslationHistoryManager.recordVersion(
+                        contentId = q.id,
+                        contentType = TranslationContentType.MCQ,
+                        examAppId = q.appId,
+                        targetLang = normalizedLang,
+                        titleOrQuestion = currentLangContent.question,
+                        optionsSnapshot = currentLangContent.options,
+                        explanationOrSummary = currentLangContent.explanation,
+                        translationStatus = TranslationWorkflowStatus.FAILED,
+                        approvalStatus = "FAILED",
+                        errorMessage = validation.errorMessage,
+                        changeSummary = "Blocked during bulk approval validation"
                     )
                 }
             }
@@ -948,10 +1024,13 @@ object MultilingualExamManager {
         }
 
         return try {
+            val subjectScope = com.example.data.SampleData.subjectsState.firstOrNull { it.id == question.subjectId }?.name.orEmpty()
             val translated = EducationalTranslationEngine.generateAutoTranslationCheckedAsync(
                 enContent = enContent,
                 targetLanguageCode = normalizedTarget,
-                markVerified = markVerified
+                markVerified = markVerified,
+                subjectScope = subjectScope,
+                examAppId = question.appId
             )
 
             val updatedLanguages = question.languages.toMutableMap().apply {
@@ -964,6 +1043,20 @@ object MultilingualExamManager {
                 updatedAt = System.currentTimeMillis()
             )
             com.example.data.SampleData.updateQuestion(updatedQ)
+            val status = translated.resolvedStatus()
+            TranslationHistoryManager.recordVersion(
+                contentId = updatedQ.id,
+                contentType = TranslationContentType.MCQ,
+                examAppId = updatedQ.appId,
+                targetLang = normalizedTarget,
+                titleOrQuestion = translated.question,
+                optionsSnapshot = translated.options,
+                explanationOrSummary = translated.explanation,
+                translationStatus = status,
+                approvalStatus = if (status == TranslationWorkflowStatus.APPROVED) "APPROVED" else status.code,
+                changeSummary = if (status == TranslationWorkflowStatus.FAILED) "Auto-translation failed" else "Auto-translated draft",
+                errorMessage = translated.resolvedErrorMessage
+            )
             updatedQ
         } finally {
             if (acquiredLock) {
@@ -1122,7 +1215,10 @@ object MultilingualExamManager {
             ?: getSecondaryLanguageForExam(examIdOrAppId)
         val langInfo = SupportedLanguageCatalog.findByCode(targetLang)
         var verified = 0
-        var pending = 0
+        var pendingTranslation = 0
+        var processing = 0
+        var completedReview = 0
+        var pendingVerification = 0
         var rejected = 0
         var failed = 0
 
@@ -1132,19 +1228,374 @@ object MultilingualExamManager {
                 TranslationWorkflowStatus.APPROVED -> verified++
                 TranslationWorkflowStatus.REJECTED -> rejected++
                 TranslationWorkflowStatus.FAILED -> failed++
-                else -> pending++
+                TranslationWorkflowStatus.TRANSLATION_PROCESSING -> processing++
+                TranslationWorkflowStatus.TRANSLATION_COMPLETED -> completedReview++
+                TranslationWorkflowStatus.PENDING_TRANSLATION, null -> pendingTranslation++
+                TranslationWorkflowStatus.PENDING_VERIFICATION -> pendingVerification++
             }
         }
+        val awaitingTotal = pendingVerification + pendingTranslation + processing + completedReview
 
         return com.example.model.TranslationVerificationSummary(
             totalCount = questions.size,
             verifiedCount = verified,
-            pendingVerificationCount = pending,
+            pendingVerificationCount = awaitingTotal,
             targetLanguageCode = targetLang,
             targetLanguageName = langInfo.nativeLabel,
             rejectedCount = rejected,
-            failedCount = failed
+            failedCount = failed,
+            pendingTranslationCount = pendingTranslation,
+            processingCount = processing,
+            completedAwaitingReviewCount = completedReview
         )
+    }
+
+    // =========================================================================
+    // SUBJECT / UNIT / TOPIC TRANSLATION ENGINE & APPROVAL WORKFLOW
+    // =========================================================================
+
+    suspend fun autoTranslateSyllabusNodeAndSave(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        examAppId: String,
+        targetLanguageCode: String
+    ): Result<String> {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en" || LanguagePolicyEngine.isRemovedLegacyLanguage(normLang)) {
+            return Result.failure(IllegalArgumentException("Unsupported target language: $targetLanguageCode"))
+        }
+        val (sourceName, sourceSubtitle, subjectScope) = findSyllabusNodeText(nodeType, nodeId)
+            ?: return Result.failure(IllegalStateException("Syllabus node $nodeType ($nodeId) not found"))
+
+        val outcome = EducationalTranslationEngine.translateSyllabusNodeAsync(
+            name = sourceName,
+            subtitleOrDesc = sourceSubtitle,
+            subjectScope = subjectScope,
+            targetLanguageCode = normLang,
+            examAppId = examAppId
+        )
+        if (!outcome.isSuccess) {
+            applySyllabusNodeStatus(
+                nodeType = nodeType,
+                nodeId = nodeId,
+                normLang = normLang,
+                localizedName = null,
+                localizedSubtitle = null,
+                status = TranslationWorkflowStatus.FAILED,
+                approved = false,
+                error = outcome.errorMessage
+            )
+            TranslationHistoryManager.recordVersion(
+                contentId = nodeId,
+                contentType = nodeType,
+                examAppId = examAppId,
+                targetLang = normLang,
+                titleOrQuestion = "",
+                translationStatus = TranslationWorkflowStatus.FAILED,
+                approvalStatus = "FAILED",
+                errorMessage = outcome.errorMessage,
+                changeSummary = "Node auto-translation failed"
+            )
+            return Result.failure(IllegalStateException(outcome.errorMessage.ifBlank { "Translation failed" }))
+        }
+
+        applySyllabusNodeStatus(
+            nodeType = nodeType,
+            nodeId = nodeId,
+            normLang = normLang,
+            localizedName = outcome.localizedName,
+            localizedSubtitle = outcome.localizedSubtitle,
+            status = TranslationWorkflowStatus.PENDING_VERIFICATION,
+            approved = false
+        )
+        TranslationHistoryManager.recordVersion(
+            contentId = nodeId,
+            contentType = nodeType,
+            examAppId = examAppId,
+            targetLang = normLang,
+            titleOrQuestion = outcome.localizedName,
+            explanationOrSummary = outcome.localizedSubtitle,
+            translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
+            approvalStatus = "PENDING",
+            changeSummary = "Auto-translated ${nodeType.displayLabel}"
+        )
+        return Result.success(outcome.localizedName)
+    }
+
+    fun saveManualSyllabusNodeTranslation(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        examAppId: String,
+        targetLanguageCode: String,
+        localizedName: String,
+        localizedSubtitle: String = "",
+        recordHistory: Boolean = true
+    ): Boolean {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en") return false
+        val saved = applySyllabusNodeStatus(
+            nodeType = nodeType,
+            nodeId = nodeId,
+            normLang = normLang,
+            localizedName = localizedName.trim(),
+            localizedSubtitle = localizedSubtitle.trim(),
+            status = TranslationWorkflowStatus.PENDING_VERIFICATION,
+            approved = false
+        )
+        if (saved && recordHistory) {
+            TranslationHistoryManager.recordVersion(
+                contentId = nodeId,
+                contentType = nodeType,
+                examAppId = examAppId,
+                targetLang = normLang,
+                titleOrQuestion = localizedName.trim(),
+                explanationOrSummary = localizedSubtitle.trim(),
+                translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                approvalStatus = "PENDING",
+                verifiedBy = "Admin",
+                changeSummary = "Manual edit saved (awaiting approval)"
+            )
+        }
+        return saved
+    }
+
+    fun approveSyllabusNodeTranslation(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        examAppId: String,
+        targetLanguageCode: String,
+        editedName: String? = null,
+        editedSubtitle: String? = null
+    ): Result<Boolean> {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en") return Result.success(true)
+        val existing = findSyllabusNodeText(nodeType, nodeId, normLang)
+            ?: return Result.failure(IllegalStateException("Syllabus node $nodeType ($nodeId) not found"))
+        val source = findSyllabusNodeText(nodeType, nodeId)
+            ?: return Result.failure(IllegalStateException("Source node not found"))
+        val finalName = (editedName ?: existing.first).trim()
+        val finalSub = (editedSubtitle ?: existing.second).trim()
+
+        val validation = EducationalTranslationEngine.validateTranslationOutput(
+            targetLanguageCode = normLang,
+            translatedText = finalName,
+            sourceText = source.first
+        )
+        if (!validation.isValid) {
+            applySyllabusNodeStatus(
+                nodeType = nodeType,
+                nodeId = nodeId,
+                normLang = normLang,
+                localizedName = finalName,
+                localizedSubtitle = finalSub,
+                status = TranslationWorkflowStatus.FAILED,
+                approved = false,
+                error = validation.errorMessage
+            )
+            return Result.failure(IllegalArgumentException(validation.errorMessage))
+        }
+
+        val ok = applySyllabusNodeStatus(
+            nodeType = nodeType,
+            nodeId = nodeId,
+            normLang = normLang,
+            localizedName = finalName,
+            localizedSubtitle = finalSub,
+            status = TranslationWorkflowStatus.APPROVED,
+            approved = true
+        )
+        if (ok) {
+            TranslationMemoryAndGlossaryManager.recordMemory(
+                sourceText = source.first,
+                translatedText = finalName,
+                targetLanguageCode = normLang,
+                scopeKey = "$examAppId:${source.third}",
+                isAdminApproved = true
+            )
+            TranslationHistoryManager.recordVersion(
+                contentId = nodeId,
+                contentType = nodeType,
+                examAppId = examAppId,
+                targetLang = normLang,
+                titleOrQuestion = finalName,
+                explanationOrSummary = finalSub,
+                translationStatus = TranslationWorkflowStatus.APPROVED,
+                approvalStatus = "APPROVED",
+                verifiedBy = "Admin",
+                changeSummary = "Approved ${nodeType.displayLabel} translation"
+            )
+        }
+        return Result.success(ok)
+    }
+
+    fun rejectSyllabusNodeTranslation(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        examAppId: String,
+        targetLanguageCode: String,
+        reason: String = "Needs revision"
+    ): Boolean {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        if (normLang == "en") return false
+        val ok = applySyllabusNodeStatus(
+            nodeType = nodeType,
+            nodeId = nodeId,
+            normLang = normLang,
+            localizedName = null,
+            localizedSubtitle = null,
+            status = TranslationWorkflowStatus.REJECTED,
+            approved = false,
+            rejectionNote = reason.trim().ifBlank { "Rejected during review" }
+        )
+        if (ok) {
+            TranslationHistoryManager.recordVersion(
+                contentId = nodeId,
+                contentType = nodeType,
+                examAppId = examAppId,
+                targetLang = normLang,
+                titleOrQuestion = findSyllabusNodeText(nodeType, nodeId, normLang)?.first.orEmpty(),
+                translationStatus = TranslationWorkflowStatus.REJECTED,
+                approvalStatus = "REJECTED",
+                verifiedBy = "Admin",
+                changeSummary = reason.ifBlank { "Rejected during review" }
+            )
+        }
+        return ok
+    }
+
+    private fun findSyllabusNodeText(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        languageCode: String = "en"
+    ): Triple<String, String, String>? {
+        val norm = normalizeTranslationLanguageCode(languageCode)
+        com.example.data.SampleData.subjectsState.forEach { subj ->
+            if (nodeType == TranslationContentType.SUBJECT && subj.id == nodeId) {
+                val n = if (norm == "en") subj.name else (subj.localizedNames as Map<String, String>?)?.get(norm).orEmpty()
+                return Triple(n, subj.heroQuote, subj.name)
+            }
+            subj.units.forEach { unit ->
+                if (nodeType == TranslationContentType.UNIT && unit.id == nodeId) {
+                    val n = if (norm == "en") unit.name else (unit.localizedNames as Map<String, String>?)?.get(norm).orEmpty()
+                    val s = if (norm == "en") unit.subtitle.orEmpty() else (unit.localizedSubtitles as Map<String, String>?)?.get(norm).orEmpty()
+                    return Triple(n, s, subj.name)
+                }
+                unit.topics.forEach { topic ->
+                    if (nodeType == TranslationContentType.TOPIC && topic.id == nodeId) {
+                        val n = if (norm == "en") topic.name else (topic.localizedNames as Map<String, String>?)?.get(norm).orEmpty()
+                        val s = if (norm == "en") topic.subtitle.orEmpty() else (topic.localizedSubtitles as Map<String, String>?)?.get(norm).orEmpty()
+                        return Triple(n, s, subj.name)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun applySyllabusNodeStatus(
+        nodeType: TranslationContentType,
+        nodeId: String,
+        normLang: String,
+        localizedName: String?,
+        localizedSubtitle: String?,
+        status: TranslationWorkflowStatus,
+        approved: Boolean,
+        error: String = "",
+        rejectionNote: String = ""
+    ): Boolean {
+        val subjects = com.example.data.SampleData.subjectsState
+        for (sIdx in subjects.indices) {
+            val subj = subjects[sIdx]
+            if (nodeType == TranslationContentType.SUBJECT && subj.id == nodeId) {
+                val names = ((subj.localizedNames as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                names["en"] = subj.name
+                if (localizedName != null) names[normLang] = localizedName
+                val approvals = ((subj.approvedLanguages as Map<String, Boolean>?) ?: mapOf("en" to true)).toMutableMap()
+                approvals[normLang] = approved
+                val statuses = ((subj.translationStatuses as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                statuses[normLang] = status.code
+                val errs = ((subj.translationErrors as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                if (error.isNotBlank()) errs[normLang] = error else errs.remove(normLang)
+                val rejs = ((subj.translationRejectionNotes as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                if (rejectionNote.isNotBlank()) rejs[normLang] = rejectionNote else rejs.remove(normLang)
+                subjects[sIdx] = subj.copy(
+                    localizedNames = names,
+                    approvedLanguages = approvals,
+                    translationStatuses = statuses,
+                    translationErrors = errs,
+                    translationRejectionNotes = rejs
+                )
+                com.example.data.SampleData.subjectUpdateRevision.intValue += 1
+                return true
+            }
+            var unitModified = false
+            val updatedUnits = subj.units.map { unit ->
+                if (nodeType == TranslationContentType.UNIT && unit.id == nodeId) {
+                    unitModified = true
+                    val names = ((unit.localizedNames as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                    names["en"] = unit.name
+                    if (localizedName != null) names[normLang] = localizedName
+                    val subs = ((unit.localizedSubtitles as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                    unit.subtitle?.let { subs["en"] = it }
+                    if (localizedSubtitle != null && localizedSubtitle.isNotBlank()) subs[normLang] = localizedSubtitle
+                    val approvals = ((unit.approvedLanguages as Map<String, Boolean>?) ?: mapOf("en" to true)).toMutableMap()
+                    approvals[normLang] = approved
+                    val statuses = ((unit.translationStatuses as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                    statuses[normLang] = status.code
+                    val errs = ((unit.translationErrors as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                    if (error.isNotBlank()) errs[normLang] = error else errs.remove(normLang)
+                    val rejs = ((unit.translationRejectionNotes as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                    if (rejectionNote.isNotBlank()) rejs[normLang] = rejectionNote else rejs.remove(normLang)
+                    unit.copy(
+                        localizedNames = names,
+                        localizedSubtitles = subs,
+                        approvedLanguages = approvals,
+                        translationStatuses = statuses,
+                        translationErrors = errs,
+                        translationRejectionNotes = rejs
+                    )
+                } else {
+                    var topicModified = false
+                    val updatedTopics = unit.topics.map { topic ->
+                        if (nodeType == TranslationContentType.TOPIC && topic.id == nodeId) {
+                            topicModified = true
+                            val names = ((topic.localizedNames as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                            names["en"] = topic.name
+                            if (localizedName != null) names[normLang] = localizedName
+                            val subs = ((topic.localizedSubtitles as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                            topic.subtitle?.let { subs["en"] = it }
+                            if (localizedSubtitle != null && localizedSubtitle.isNotBlank()) subs[normLang] = localizedSubtitle
+                            val approvals = ((topic.approvedLanguages as Map<String, Boolean>?) ?: mapOf("en" to true)).toMutableMap()
+                            approvals[normLang] = approved
+                            val statuses = ((topic.translationStatuses as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                            statuses[normLang] = status.code
+                            val errs = ((topic.translationErrors as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                            if (error.isNotBlank()) errs[normLang] = error else errs.remove(normLang)
+                            val rejs = ((topic.translationRejectionNotes as Map<String, String>?) ?: emptyMap()).toMutableMap()
+                            if (rejectionNote.isNotBlank()) rejs[normLang] = rejectionNote else rejs.remove(normLang)
+                            topic.copy(
+                                localizedNames = names,
+                                localizedSubtitles = subs,
+                                approvedLanguages = approvals,
+                                translationStatuses = statuses,
+                                translationErrors = errs,
+                                translationRejectionNotes = rejs
+                            )
+                        } else topic
+                    }
+                    if (topicModified) {
+                        unitModified = true
+                        unit.copy(topics = updatedTopics)
+                    } else unit
+                }
+            }
+            if (unitModified) {
+                subjects[sIdx] = subj.copy(units = updatedUnits)
+                com.example.data.SampleData.subjectUpdateRevision.intValue += 1
+                return true
+            }
+        }
+        return false
     }
 
     // =========================================================================

@@ -170,9 +170,12 @@ fun AdminManualTranslationStudio(
     val filteredQuestions = remember(examQuestions, activeTargetLang, filterStatus, searchQuery) {
         examQuestions.filter { q ->
             val langContent = q.languages[activeTargetLang]
-            val workflowStatus = langContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING
+            val workflowStatus = langContent?.resolvedStatus() ?: TranslationWorkflowStatus.PENDING_TRANSLATION
             val statusMatches = when (filterStatus) {
-                "PENDING" -> workflowStatus == TranslationWorkflowStatus.PENDING
+                "PENDING_TRANSLATION" -> workflowStatus == TranslationWorkflowStatus.PENDING_TRANSLATION
+                "PROCESSING" -> workflowStatus == TranslationWorkflowStatus.TRANSLATION_PROCESSING
+                "COMPLETED" -> workflowStatus == TranslationWorkflowStatus.TRANSLATION_COMPLETED
+                "PENDING" -> workflowStatus.isAwaitingReview
                 "VERIFIED" -> workflowStatus == TranslationWorkflowStatus.APPROVED
                 "REJECTED" -> workflowStatus == TranslationWorkflowStatus.REJECTED
                 "FAILED" -> workflowStatus == TranslationWorkflowStatus.FAILED
@@ -395,6 +398,12 @@ fun AdminManualTranslationStudio(
                             onClick = { filterStatus = "PENDING"; currentPage = 1 }
                         )
                         StudioStatusFilterChip(
+                            label = "Need Auto ${summary.pendingTranslationCount}",
+                            selected = filterStatus == "PENDING_TRANSLATION",
+                            activeBg = Color(0xFF3730A3),
+                            onClick = { filterStatus = "PENDING_TRANSLATION"; currentPage = 1 }
+                        )
+                        StudioStatusFilterChip(
                             label = "Approved ${summary.verifiedCount}",
                             selected = filterStatus == "VERIFIED",
                             activeBg = Color(0xFF059669),
@@ -469,6 +478,32 @@ fun AdminManualTranslationStudio(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                        }
+
+                        if (pagedQuestions.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = {
+                                    val approvedPageCount = MultilingualExamManager.approveQuestionsPage(
+                                        questionIds = pagedQuestions.map { it.id },
+                                        languageCode = activeTargetLang
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "Approved $approvedPageCount question(s) on Page $safePage (${targetLangInfo.nativeLabel})",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                enabled = !isAutoTranslatingBatch,
+                                shape = RoundedCornerShape(9.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .testTag("admin_approve_page_btn")
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("Approve Page", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
                         }
 
                         if (summary.pendingVerificationCount > 0 || summary.failedCount > 0 || summary.rejectedCount > 0) {
@@ -970,6 +1005,18 @@ private fun TranslationPaginationBar(
             }
         }
     }
+
+    if (showHistoryDialog) {
+        TranslationVersionHistoryDialog(
+            contentType = com.example.model.TranslationContentType.MCQ,
+            contentId = question.id,
+            languageCode = activeLangCode,
+            onDismiss = { showHistoryDialog = false },
+            onRestored = {
+                unsavedDrafts?.remove(draftKey)
+            }
+        )
+    }
 }
 
 @Composable
@@ -1358,6 +1405,7 @@ fun UnifiedTranslationWorkspacePane(
     var rejectionReasonInput by remember(draftKey) { mutableStateOf(initialDraft.rejectionReason) }
     var isAutoTranslating by remember(draftKey) { mutableStateOf(false) }
     var showEnglishRef by remember(question.id) { mutableStateOf(true) }
+    var showHistoryDialog by remember(question.id) { mutableStateOf(false) }
 
     fun syncDraftBuffer() {
         unsavedDrafts?.set(
@@ -1443,16 +1491,18 @@ fun UnifiedTranslationWorkspacePane(
                                 text = "Ans: Option ${question.correctOption} • ${statusState.label}",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = when (statusState) {
-                                    TranslationWorkflowStatus.APPROVED -> Color(0xFF059669)
-                                    TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFDC2626)
-                                    TranslationWorkflowStatus.PENDING -> Color(0xFFB45309)
-                                }
+                                color = translationStatusBadgeColors(statusState).second
                             )
                         }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilledTonalIconButton(
+                            onClick = { showHistoryDialog = true },
+                            modifier = Modifier.size(48.dp).testTag("admin_question_history_btn")
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = "Version History", modifier = Modifier.size(18.dp))
+                        }
                         FilledTonalIconButton(
                             onClick = onPrev,
                             enabled = hasPrev,

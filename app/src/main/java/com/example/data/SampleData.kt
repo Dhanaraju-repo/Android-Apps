@@ -5507,17 +5507,25 @@ object SampleData {
                 }
                 invalidateQuestionIndex()
 
-                // Automatically translate uploaded English MCQs into the app's mother tongue in the background
+                // Automatically enqueue uploaded English MCQs for tracked background translation into the exam's 2nd language
                 val batchForTranslation = (newQuestions + updatedQuestions.values).distinctBy { it.id }
                 if (batchForTranslation.isNotEmpty()) {
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                        runCatching {
-                            com.example.util.MultilingualExamManager.autoTranslateMissingQuestionsForExam(
-                                examIdOrAppId = appId,
-                                questions = batchForTranslation,
-                                includeUntranslatedEnglish = true
-                            )
-                        }
+                    val secondaryLang = com.example.util.MultilingualExamManager.getSecondaryLanguageForExam(appId)
+                    if (secondaryLang != "en") {
+                        com.example.util.TranslationJobQueueManager.enqueueTranslationJob(
+                            examAppId = appId,
+                            contentType = com.example.model.TranslationContentType.MCQ,
+                            targetLang = secondaryLang,
+                            items = batchForTranslation.map { q ->
+                                com.example.model.TranslationJobItem(
+                                    itemId = q.id,
+                                    contentType = com.example.model.TranslationContentType.MCQ.code,
+                                    titlePreview = q.questionText.take(64)
+                                )
+                            },
+                            batchSize = 10,
+                            startImmediately = true
+                        )
                     }
                 }
             }

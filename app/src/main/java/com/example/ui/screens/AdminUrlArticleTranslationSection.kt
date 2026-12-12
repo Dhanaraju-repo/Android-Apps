@@ -429,16 +429,7 @@ private fun AdminUrlArticleSummaryCard(
             ) {
                 langs.forEach { (code, status) ->
                     val meta = SupportedLanguageCatalog.findByCode(code)
-                    val bg = when (status) {
-                        TranslationWorkflowStatus.APPROVED -> Color(0xFFDCFCE7)
-                        TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFFEE2E2)
-                        TranslationWorkflowStatus.PENDING -> Color(0xFFFEF3C7)
-                    }
-                    val fg = when (status) {
-                        TranslationWorkflowStatus.APPROVED -> Color(0xFF15803D)
-                        TranslationWorkflowStatus.REJECTED, TranslationWorkflowStatus.FAILED -> Color(0xFFB91C1C)
-                        TranslationWorkflowStatus.PENDING -> Color(0xFFB45309)
-                    }
+                    val (bg, fg, _) = translationStatusBadgeColors(status)
                     Surface(shape = RoundedCornerShape(6.dp), color = bg) {
                         Text(
                             text = "${meta.code.uppercase()}: ${status.label}",

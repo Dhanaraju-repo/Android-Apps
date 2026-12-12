@@ -3,6 +3,7 @@ package com.example.util
 import android.content.Context
 import com.example.data.SampleData
 import com.example.model.CurrentAffair
+import com.example.model.TranslationContentType
 import com.example.model.TranslationWorkflowStatus
 import com.example.model.WebUrlContentModel
 import com.example.model.normalizeTranslationLanguageCode
@@ -33,7 +34,9 @@ data class ExtractedUrlArticleSnapshot(
     val sourceWebsiteName: String = "",
     val publishedDate: String = "",
     val contentHash: String = "",
-    val fetchedAt: Long = System.currentTimeMillis()
+    val fetchedAt: Long = System.currentTimeMillis(),
+    val isPartialExtraction: Boolean = false,
+    val extractionWarning: String = ""
 )
 
 data class CachedTranslatedArticleSegment(
@@ -51,7 +54,9 @@ data class UrlArticlePrepareResult(
     val preparedLanguages: List<String>,
     val failedLanguages: Map<String, String>,
     val reusedFromCacheCount: Int,
-    val fetchError: String? = null
+    val fetchError: String? = null,
+    val isPartialExtraction: Boolean = false,
+    val extractionWarning: String = ""
 )
 
 /**
@@ -325,7 +330,7 @@ object UrlArticleContentEngine {
 
         val markdownLines = mutableListOf<String>()
         val blockPattern = Regex(
-            "<(h[1-4]|p|li|blockquote|figcaption)([^>]*)>([\\s\\S]*?)</\\1>|<img\\b([^>]*)/?>",
+            "<(h[1-4]|p|li|blockquote|figcaption|table)([^>]*)>([\\s\\S]*?)</\\1>|<img\\b([^>]*)/?>",
             RegexOption.IGNORE_CASE
         )
         blockPattern.findAll(scopeHtml).forEach { match ->
@@ -341,12 +346,17 @@ object UrlArticleContentEngine {
                         .find(attrs)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
                     markdownLines.add("![${alt.ifBlank { "Article figure" }}]($resolvedImg)")
                 }
+            } else if (tag == "table") {
+                val mdTable = extractTableAsMarkdown(match.groupValues[3], sourceUrl)
+                if (mdTable.isNotBlank()) {
+                    markdownLines.add(mdTable)
+                }
             } else {
                 val attrs = match.groupValues[2]
                 val innerRaw = match.groupValues[3]
                 // Extract any nested inline images cleanly
                 Regex("<img\\b([^>]*)/?>", RegexOption.IGNORE_CASE).findAll(innerRaw).forEach { imgM ->
-                    val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+                    val rawSrc = Regex("(?:data-src|src)=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE)
                         .find(imgM.groupValues[1])?.groupValues?.getOrNull(1).orEmpty()
                     val resolvedImg = resolveHttpUrl(sourceUrl, rawSrc)
                     if (resolvedImg.isNotBlank() && !isNoiseImageUrl(resolvedImg)) {
@@ -380,10 +390,11 @@ object UrlArticleContentEngine {
 
         val textLineCount = markdownLines.count { !it.startsWith("![") }
         val jsonLdBody = formatPlainBodyToMarkdown(jsonLd.articleBody)
+        var usedSummaryOnlyFallback = false
         val finalMarkdown = if (textLineCount >= 2) {
             markdownLines.joinToString("\n").trim()
         } else {
-            markdownLines.joinToString("\n").trim()
+            val inlineFallback = markdownLines.joinToString("\n").trim()
                 .takeIf { it.isNotBlank() && jsonLdBody.length <= it.length }
                 ?: jsonLdBody.ifBlank {
                     cleanInlineTextPreservingFormatting(scopeHtml, sourceUrl)
@@ -391,14 +402,43 @@ object UrlArticleContentEngine {
                         .filter { it.trim().length > 12 }
                         .joinToString("\n")
                 }
-                .ifBlank { summary }
+            if (inlineFallback.isBlank() && summary.isNotBlank()) {
+                usedSummaryOnlyFallback = true
+                summary
+            } else {
+                inlineFallback
+            }
         }
+
+        val lowerHtml = rawHtml.lowercase(Locale.US)
+        val looksLikeSpaShell = (lowerHtml.contains("id=\"root\"") ||
+            lowerHtml.contains("id='root'") ||
+            lowerHtml.contains("id=\"__next\"") ||
+            lowerHtml.contains("<app-root") ||
+            lowerHtml.contains("enable javascript")) &&
+            finalMarkdown.length < 180
+        val looksBlocked = lowerHtml.contains("cf-browser-verification") ||
+            lowerHtml.contains("just a moment") ||
+            lowerHtml.contains("access denied") ||
+            lowerHtml.contains("subscribe to continue reading")
+        val extractionWarning = when {
+            finalMarkdown.isBlank() ->
+                "Unable to extract readable article body from URL (page may be empty or inaccessible)."
+            looksBlocked && finalMarkdown.length < 300 ->
+                "Source page appears protected by a paywall or bot check; only limited preview was extracted."
+            looksLikeSpaShell ->
+                "Source page appears to be a client-rendered JavaScript app (SPA); full body text was not available in static HTML."
+            usedSummaryOnlyFallback || (textLineCount < 2 && finalMarkdown.length < 140) ->
+                "Partial extraction: only a short summary snippet was extracted from the URL rather than a complete article."
+            else -> ""
+        }
+        val isPartial = extractionWarning.isNotBlank()
 
         val finalSummary = summary.ifBlank {
             finalMarkdown.lines()
                 .firstOrNull { line ->
                     val t = line.trim()
-                    t.length > 20 && !t.startsWith("#") && !t.startsWith("![")
+                    t.length > 20 && !t.startsWith("#") && !t.startsWith("![") && !t.startsWith("|")
                 }?.take(280).orEmpty()
         }
 
@@ -414,8 +454,32 @@ object UrlArticleContentEngine {
             sourceWebsiteName = siteName,
             publishedDate = publishedDate,
             contentHash = hash,
-            fetchedAt = System.currentTimeMillis()
+            fetchedAt = System.currentTimeMillis(),
+            isPartialExtraction = isPartial,
+            extractionWarning = extractionWarning
         )
+    }
+
+    private fun extractTableAsMarkdown(tableHtml: String, baseUrl: String): String {
+        val rowRegex = Regex("<tr\\b[^>]*>([\\s\\S]*?)</tr>", RegexOption.IGNORE_CASE)
+        val cellRegex = Regex("<(th|td)\\b[^>]*>([\\s\\S]*?)</\\1>", RegexOption.IGNORE_CASE)
+        val rows = rowRegex.findAll(tableHtml).mapNotNull { rowMatch ->
+            val cells = cellRegex.findAll(rowMatch.groupValues[1]).map { cellMatch ->
+                cleanInlineTextPreservingFormatting(cellMatch.groupValues[2], baseUrl)
+                    .replace("|", "\\|")
+                    .ifBlank { "-" }
+            }.toList()
+            cells.takeIf { it.isNotEmpty() }
+        }.toList()
+        if (rows.isEmpty()) return ""
+        val colCount = rows.maxOf { it.size }.coerceAtLeast(1)
+        val normalizedRows = rows.map { row ->
+            if (row.size == colCount) row else row + List(colCount - row.size) { "-" }
+        }
+        val header = "| ${normalizedRows.first().joinToString(" | ")} |"
+        val separator = "| ${List(colCount) { "---" }.joinToString(" | ")} |"
+        val body = normalizedRows.drop(1).joinToString("\n") { "| ${it.joinToString(" | ")} |" }
+        return if (body.isBlank()) "$header\n$separator" else "$header\n$separator\n$body"
     }
 
     private data class JsonLdArticleMetadata(
@@ -855,6 +919,15 @@ object UrlArticleContentEngine {
         val mergedImages = ((article.articleImages as List<String>?).orEmpty() + snap?.imageUrls.orEmpty())
             .filter { ExternalArticleUtils.isValidHttpUrl(it) }
             .distinct()
+        val effectiveWarning = when {
+            snap?.extractionWarning?.isNotBlank() == true -> snap.extractionWarning
+            !fetchErr.isNullOrBlank() && effectiveContent.isBlank() -> fetchErr
+            else -> article.extractionWarning
+        }.orEmpty()
+        val effectivePartial = (snap?.isPartialExtraction == true) ||
+            (!fetchErr.isNullOrBlank() && effectiveContent.isBlank()) ||
+            article.isPartialExtraction
+
         val updated = article.copy(
             title = effectiveTitle,
             summary = effectiveSummary,
@@ -870,7 +943,9 @@ object UrlArticleContentEngine {
             translationRejectionNotes = rejections,
             sourceContentHash = newHash,
             fetchedAt = snap?.fetchedAt ?: article.fetchedAt,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            isPartialExtraction = effectivePartial,
+            extractionWarning = effectiveWarning
         )
         if (persistToStore) {
             persistCurrentAffair(updated)
@@ -879,7 +954,9 @@ object UrlArticleContentEngine {
             preparedLanguages = prepared,
             failedLanguages = failed,
             reusedFromCacheCount = cacheHits,
-            fetchError = fetchErr
+            fetchError = fetchErr,
+            isPartialExtraction = effectivePartial,
+            extractionWarning = effectiveWarning
         )
     }
 
@@ -1010,6 +1087,15 @@ object UrlArticleContentEngine {
         val mergedImages = ((urlModel.articleImages as List<String>?).orEmpty() + snap?.imageUrls.orEmpty())
             .filter { ExternalArticleUtils.isValidHttpUrl(it) }
             .distinct()
+        val effectiveWarning = when {
+            snap?.extractionWarning?.isNotBlank() == true -> snap.extractionWarning
+            !fetchErr.isNullOrBlank() && effectiveContent.isBlank() -> fetchErr
+            else -> urlModel.extractionWarning
+        }.orEmpty()
+        val effectivePartial = (snap?.isPartialExtraction == true) ||
+            (!fetchErr.isNullOrBlank() && effectiveContent.isBlank()) ||
+            urlModel.isPartialExtraction
+
         val updated = urlModel.copy(
             title = effectiveTitle,
             summary = effectiveSummary,
@@ -1027,7 +1113,9 @@ object UrlArticleContentEngine {
             translationRejectionNotes = rejections,
             sourceContentHash = newHash,
             fetchedAt = snap?.fetchedAt ?: urlModel.fetchedAt,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            isPartialExtraction = effectivePartial,
+            extractionWarning = effectiveWarning
         )
         val persisted = if (persistToStore && !urlModel.id.startsWith("linked_article_")) {
             persistWebUrl(context, updated, isUniversalCa)
@@ -1038,7 +1126,9 @@ object UrlArticleContentEngine {
             preparedLanguages = prepared,
             failedLanguages = failed,
             reusedFromCacheCount = cacheHits,
-            fetchError = fetchErr
+            fetchError = fetchErr,
+            isPartialExtraction = effectivePartial,
+            extractionWarning = effectiveWarning
         )
     }
 
@@ -1089,6 +1179,21 @@ object UrlArticleContentEngine {
             updatedAt = System.currentTimeMillis()
         )
         persistCurrentAffair(updated)
+        if (norm != "en") {
+            TranslationHistoryManager.recordVersion(
+                contentId = updated.id,
+                contentType = TranslationContentType.CA_ARTICLE,
+                examAppId = updated.appId,
+                targetLang = norm,
+                titleOrQuestion = title.trim(),
+                explanationOrSummary = summary.trim(),
+                bodyContent = content.trim(),
+                translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                approvalStatus = "PENDING",
+                verifiedBy = "Admin",
+                changeSummary = "Manual CA article translation edit saved"
+            )
+        }
         return updated
     }
 
@@ -1168,6 +1273,28 @@ object UrlArticleContentEngine {
             updatedAt = System.currentTimeMillis()
         )
         persistCurrentAffair(updated)
+        if (norm != "en") {
+            TranslationMemoryAndGlossaryManager.recordMemory(
+                article.resolveLocalizedTitle("en"),
+                finalTitle,
+                norm,
+                "${article.appId}:${article.category}",
+                isAdminApproved = true
+            )
+            TranslationHistoryManager.recordVersion(
+                contentId = updated.id,
+                contentType = TranslationContentType.CA_ARTICLE,
+                examAppId = updated.appId,
+                targetLang = norm,
+                titleOrQuestion = finalTitle,
+                explanationOrSummary = finalSummary,
+                bodyContent = finalContent,
+                translationStatus = TranslationWorkflowStatus.APPROVED,
+                approvalStatus = "APPROVED",
+                verifiedBy = "Admin",
+                changeSummary = "Approved CA article translation"
+            )
+        }
         return updated to TranslationValidationResult(true)
     }
 
@@ -1195,6 +1322,19 @@ object UrlArticleContentEngine {
             updatedAt = System.currentTimeMillis()
         )
         persistCurrentAffair(updated)
+        TranslationHistoryManager.recordVersion(
+            contentId = updated.id,
+            contentType = TranslationContentType.CA_ARTICLE,
+            examAppId = updated.appId,
+            targetLang = norm,
+            titleOrQuestion = updated.resolveLocalizedTitle(norm, enforceApproval = false),
+            explanationOrSummary = updated.resolveLocalizedSummary(norm, enforceApproval = false),
+            bodyContent = updated.resolveLocalizedContent(norm, enforceApproval = false),
+            translationStatus = TranslationWorkflowStatus.REJECTED,
+            approvalStatus = "REJECTED",
+            verifiedBy = "Admin",
+            changeSummary = rejections[norm].orEmpty()
+        )
         return updated
     }
 
@@ -1209,6 +1349,21 @@ object UrlArticleContentEngine {
             updatedAt = System.currentTimeMillis()
         )
         persistCurrentAffair(updated)
+        if (norm != "en") {
+            TranslationHistoryManager.recordVersion(
+                contentId = updated.id,
+                contentType = TranslationContentType.CA_ARTICLE,
+                examAppId = updated.appId.ifBlank { SampleData.currentActiveAppId.value },
+                targetLang = norm,
+                titleOrQuestion = title.trim(),
+                explanationOrSummary = summary.trim(),
+                bodyContent = content.trim(),
+                translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                approvalStatus = "PENDING",
+                verifiedBy = "Admin",
+                changeSummary = "Manual CA article translation edit (pending verification)"
+            )
+        }
         return updated
     }
 
@@ -1255,7 +1410,23 @@ object UrlArticleContentEngine {
             translationRejectionNotes = rejections,
             updatedAt = System.currentTimeMillis()
         )
-        return persistWebUrl(context, updated, isUniversalCa)
+        val savedManual = persistWebUrl(context, updated, isUniversalCa)
+        if (norm != "en") {
+            TranslationHistoryManager.recordVersion(
+                contentId = savedManual.id,
+                contentType = TranslationContentType.URL_ARTICLE,
+                examAppId = savedManual.appId,
+                targetLang = norm,
+                titleOrQuestion = title.trim(),
+                explanationOrSummary = summary.trim(),
+                bodyContent = content.trim(),
+                translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
+                approvalStatus = "PENDING",
+                verifiedBy = "Admin",
+                changeSummary = "Manual URL article edit saved"
+            )
+        }
+        return savedManual
     }
 
     fun verifyAndApproveWebUrlTranslation(
@@ -1342,6 +1513,28 @@ object UrlArticleContentEngine {
             ),
             isUniversalCa
         )
+        if (norm != "en") {
+            TranslationMemoryAndGlossaryManager.recordMemory(
+                urlModel.resolveLocalizedTitle("en"),
+                finalTitle,
+                norm,
+                urlModel.appId,
+                isAdminApproved = true
+            )
+            TranslationHistoryManager.recordVersion(
+                contentId = saved.id,
+                contentType = TranslationContentType.URL_ARTICLE,
+                examAppId = saved.appId,
+                targetLang = norm,
+                titleOrQuestion = finalTitle,
+                explanationOrSummary = finalSummary,
+                bodyContent = finalContent,
+                translationStatus = TranslationWorkflowStatus.APPROVED,
+                approvalStatus = "APPROVED",
+                verifiedBy = "Admin",
+                changeSummary = "Approved URL article translation"
+            )
+        }
         return saved to TranslationValidationResult(true)
     }
 
@@ -1362,7 +1555,7 @@ object UrlArticleContentEngine {
         statuses[norm] = TranslationWorkflowStatus.REJECTED.code
         rejections[norm] = rejectionNote.trim().ifBlank { "Rejected during Admin review" }
         errors.remove(norm)
-        return persistWebUrl(
+        val saved = persistWebUrl(
             context,
             urlModel.copy(
                 approvedLanguages = approvals,
@@ -1373,6 +1566,20 @@ object UrlArticleContentEngine {
             ),
             isUniversalCa
         )
+        TranslationHistoryManager.recordVersion(
+            contentId = saved.id,
+            contentType = TranslationContentType.URL_ARTICLE,
+            examAppId = saved.appId,
+            targetLang = norm,
+            titleOrQuestion = saved.resolveLocalizedTitle(norm, enforceApproval = false),
+            explanationOrSummary = saved.resolveLocalizedSummary(norm, enforceApproval = false),
+            bodyContent = saved.resolveLocalizedContent(norm, enforceApproval = false),
+            translationStatus = TranslationWorkflowStatus.REJECTED,
+            approvalStatus = "REJECTED",
+            verifiedBy = "Admin",
+            changeSummary = rejections[norm].orEmpty()
+        )
+        return saved
     }
 
     fun setWebUrlTranslationVisibility(

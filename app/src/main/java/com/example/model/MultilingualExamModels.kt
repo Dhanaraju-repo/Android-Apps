@@ -37,19 +37,34 @@ fun normalizeTranslationLanguageCode(code: String?): String {
 fun isRtlLanguage(@Suppress("UNUSED_PARAMETER") code: String): Boolean = false
 
 enum class TranslationWorkflowStatus(val code: String, val label: String) {
-    PENDING("PENDING", "Pending"),
+    PENDING_TRANSLATION("PENDING_TRANSLATION", "Pending Translation"),
+    TRANSLATION_PROCESSING("TRANSLATION_PROCESSING", "Translation Processing"),
+    TRANSLATION_COMPLETED("TRANSLATION_COMPLETED", "Translation Completed"),
+    PENDING_VERIFICATION("PENDING_VERIFICATION", "Pending Verification"),
     APPROVED("APPROVED", "Approved"),
     REJECTED("REJECTED", "Rejected"),
     FAILED("FAILED", "Failed");
 
+    val isAwaitingReview: Boolean
+        get() = this == PENDING_VERIFICATION || this == TRANSLATION_COMPLETED || this == PENDING_TRANSLATION
+
+    val isInProgress: Boolean
+        get() = this == TRANSLATION_PROCESSING
+
     companion object {
+        /** Backward-compatible alias for PENDING_VERIFICATION. */
+        val PENDING: TranslationWorkflowStatus get() = PENDING_VERIFICATION
+
         fun fromString(raw: String?, fallbackApproved: Boolean = false): TranslationWorkflowStatus {
             return when (raw?.trim()?.uppercase(java.util.Locale.ROOT)) {
+                "PENDING_TRANSLATION", "NOT_TRANSLATED", "UNTRANSLATED" -> PENDING_TRANSLATION
+                "TRANSLATION_PROCESSING", "PROCESSING", "IN_PROGRESS" -> TRANSLATION_PROCESSING
+                "TRANSLATION_COMPLETED", "TRANSLATED" -> TRANSLATION_COMPLETED
+                "PENDING_VERIFICATION", "PENDING", "DRAFT" -> PENDING_VERIFICATION
                 "APPROVED", "VERIFIED" -> APPROVED
                 "REJECTED" -> REJECTED
                 "FAILED", "ERROR" -> FAILED
-                "PENDING", "DRAFT" -> PENDING
-                else -> if (fallbackApproved) APPROVED else PENDING
+                else -> if (fallbackApproved) APPROVED else PENDING_VERIFICATION
             }
         }
     }
@@ -109,7 +124,7 @@ data class LocalizedQuestionContent(
     val options: Map<String, String> = emptyMap(), // Keys: "A", "B", "C", "D"
     val explanation: String = "",
     val isVerified: Boolean = false,
-    val translationStatus: String = if (isVerified) TranslationWorkflowStatus.APPROVED.code else TranslationWorkflowStatus.PENDING.code,
+    val translationStatus: String = if (isVerified) TranslationWorkflowStatus.APPROVED.code else TranslationWorkflowStatus.PENDING_VERIFICATION.code,
     val errorMessage: String = "",
     val rejectionReason: String = "",
     val updatedAt: Long = System.currentTimeMillis()
@@ -135,20 +150,32 @@ data class LocalizedQuestionContent(
 
     fun resolvedStatus(): TranslationWorkflowStatus {
         val raw = (translationStatus as String?).orEmpty().trim().uppercase(java.util.Locale.ROOT)
-        return when {
-            raw == TranslationWorkflowStatus.FAILED.code || raw == "ERROR" -> TranslationWorkflowStatus.FAILED
-            raw == TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
-            raw == TranslationWorkflowStatus.APPROVED.code || raw == "VERIFIED" -> {
-                if (question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
-                else TranslationWorkflowStatus.PENDING
-            }
-            raw == TranslationWorkflowStatus.PENDING.code -> {
+        return when (raw) {
+            TranslationWorkflowStatus.FAILED.code, "ERROR" -> TranslationWorkflowStatus.FAILED
+            TranslationWorkflowStatus.REJECTED.code -> TranslationWorkflowStatus.REJECTED
+            TranslationWorkflowStatus.TRANSLATION_PROCESSING.code, "PROCESSING", "IN_PROGRESS" ->
+                TranslationWorkflowStatus.TRANSLATION_PROCESSING
+            TranslationWorkflowStatus.PENDING_TRANSLATION.code, "NOT_TRANSLATED", "UNTRANSLATED" ->
+                if (question.isNotBlank() && options.isNotEmpty()) {
+                    if (isVerified) TranslationWorkflowStatus.APPROVED else TranslationWorkflowStatus.PENDING_VERIFICATION
+                } else {
+                    TranslationWorkflowStatus.PENDING_TRANSLATION
+                }
+            TranslationWorkflowStatus.TRANSLATION_COMPLETED.code, "TRANSLATED" ->
                 if (isVerified && question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
-                else TranslationWorkflowStatus.PENDING
+                else TranslationWorkflowStatus.TRANSLATION_COMPLETED
+            TranslationWorkflowStatus.APPROVED.code, "VERIFIED" ->
+                if (question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.PENDING_VERIFICATION
+            TranslationWorkflowStatus.PENDING_VERIFICATION.code, "PENDING", "DRAFT" ->
+                if (isVerified && question.isNotBlank() && options.isNotEmpty()) TranslationWorkflowStatus.APPROVED
+                else TranslationWorkflowStatus.PENDING_VERIFICATION
+            else -> when {
+                isVerified && question.isNotBlank() && options.isNotEmpty() -> TranslationWorkflowStatus.APPROVED
+                resolvedErrorMessage.isNotBlank() -> TranslationWorkflowStatus.FAILED
+                question.isBlank() && options.isEmpty() -> TranslationWorkflowStatus.PENDING_TRANSLATION
+                else -> TranslationWorkflowStatus.PENDING_VERIFICATION
             }
-            isVerified && question.isNotBlank() && options.isNotEmpty() -> TranslationWorkflowStatus.APPROVED
-            resolvedErrorMessage.isNotBlank() -> TranslationWorkflowStatus.FAILED
-            else -> TranslationWorkflowStatus.PENDING
         }
     }
 }
@@ -289,8 +316,130 @@ data class TranslationVerificationSummary(
     val targetLanguageCode: String,
     val targetLanguageName: String,
     val rejectedCount: Int = 0,
-    val failedCount: Int = 0
+    val failedCount: Int = 0,
+    val pendingTranslationCount: Int = 0,
+    val processingCount: Int = 0,
+    val completedAwaitingReviewCount: Int = 0
 )
+
+enum class TranslationContentType(val code: String, val displayLabel: String) {
+    MCQ("MCQ", "Syllabus MCQ"),
+    SUBJECT("SUBJECT", "Subject"),
+    UNIT("UNIT", "Unit"),
+    TOPIC("TOPIC", "Topic"),
+    CA_MCQ("CA_MCQ", "Current Affairs MCQ"),
+    CA_ARTICLE("CA_ARTICLE", "Current Affairs Article"),
+    URL_ARTICLE("URL_ARTICLE", "URL Article")
+}
+
+data class TerminologyGlossaryEntry(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val sourceTerm: String,
+    val targetTerm: String,
+    val targetLanguageCode: String,
+    val subjectScope: String = "", // Blank = global, or e.g. "Polity", "Economy", "AP History"
+    val examAppId: String = "",    // Blank = all exams, or specific examAppId
+    val notes: String = "",
+    val isActive: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class TranslationMemoryEntry(
+    val key: String,
+    val normalizedSourceHash: String,
+    val sourceText: String,
+    val translatedText: String,
+    val sourceLang: String = "en",
+    val targetLang: String,
+    val scopeKey: String = "",     // subject/exam context hint
+    val isAdminApproved: Boolean = false,
+    val hitCount: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class TranslationVersionRecord(
+    val versionId: String = java.util.UUID.randomUUID().toString(),
+    val contentId: String,
+    val contentType: String = TranslationContentType.MCQ.code,
+    val examAppId: String,
+    val sourceLang: String = "en",
+    val targetLang: String,
+    val originalVersion: Int = 1,
+    val translationVersion: Int = 1,
+    val titleOrQuestion: String = "",
+    val optionsSnapshot: Map<String, String> = emptyMap(),
+    val explanationOrSummary: String = "",
+    val bodyContent: String = "",
+    val translationStatus: String = TranslationWorkflowStatus.PENDING_VERIFICATION.code,
+    val approvalStatus: String = "PENDING", // "PENDING", "APPROVED", "REJECTED", "FAILED"
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val verifiedBy: String = "",
+    val changeSummary: String = "",
+    val errorMessage: String = ""
+)
+
+enum class TranslationJobStatus(val code: String, val label: String) {
+    QUEUED("QUEUED", "Queued"),
+    RUNNING("RUNNING", "Running"),
+    PAUSED("PAUSED", "Paused"),
+    COMPLETED("COMPLETED", "Completed"),
+    CANCELLED("CANCELLED", "Cancelled"),
+    FAILED("FAILED", "Completed With Errors")
+}
+
+enum class TranslationJobItemStatus(val code: String) {
+    PENDING("PENDING"),
+    PROCESSING("PROCESSING"),
+    COMPLETED("COMPLETED"),
+    FAILED("FAILED"),
+    SKIPPED("SKIPPED")
+}
+
+data class TranslationJobItem(
+    val itemId: String,
+    val contentType: String,
+    val titlePreview: String = "",
+    val status: String = TranslationJobItemStatus.PENDING.code,
+    val attempts: Int = 0,
+    val errorMessage: String = ""
+)
+
+data class TranslationJobRecord(
+    val jobId: String = java.util.UUID.randomUUID().toString(),
+    val signatureKey: String = "",
+    val examAppId: String,
+    val contentType: String,
+    val sourceLang: String = "en",
+    val targetLang: String,
+    val batchSize: Int = 10,
+    val status: String = TranslationJobStatus.QUEUED.code,
+    val totalItems: Int = 0,
+    val completedItems: Int = 0,
+    val failedItems: Int = 0,
+    val skippedItems: Int = 0,
+    val items: List<TranslationJobItem> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val lastError: String = ""
+) {
+    val processedItems: Int
+        get() = completedItems + failedItems + skippedItems
+
+    val progressFraction: Float
+        get() = if (totalItems <= 0) 0f else (processedItems.toFloat() / totalItems.toFloat()).coerceIn(0f, 1f)
+
+    val isTerminal: Boolean
+        get() = status == TranslationJobStatus.COMPLETED.code ||
+            status == TranslationJobStatus.CANCELLED.code ||
+            status == TranslationJobStatus.FAILED.code
+
+    val canPublish: Boolean
+        get() = status == TranslationJobStatus.COMPLETED.code &&
+            failedItems == 0 &&
+            completedItems + skippedItems == totalItems
+}
+
 
 /**
  * Standardized catalog of supported Indian and English examination languages.

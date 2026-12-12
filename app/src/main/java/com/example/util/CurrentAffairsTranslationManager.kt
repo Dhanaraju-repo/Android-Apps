@@ -6,6 +6,7 @@ import com.example.model.MonthlyCurrentAffairsModel
 import com.example.model.MonthlyMcqSetModel
 import com.example.model.Question
 import com.example.model.SupportedLanguage
+import com.example.model.TranslationContentType
 import com.example.model.TranslationWorkflowStatus
 import com.example.model.normalizeTranslationLanguageCode
 import org.json.JSONArray
@@ -982,6 +983,117 @@ object CurrentAffairsTranslationManager {
         return Result.success(BatchApproveSummary(approvedCount, skippedCount, errors))
     }
 
+    suspend fun approveQuestionsPageForAppEdition(
+        appId: String,
+        editionId: String,
+        questionIds: List<String>,
+        languageCode: String,
+        syncToCloud: Boolean = true
+    ): Result<BatchApproveSummary> {
+        val idSet = questionIds.toSet()
+        if (idSet.isEmpty()) return Result.success(BatchApproveSummary(0, 0))
+        val normLang = normalizeTranslationLanguageCode(languageCode)
+        val source = SampleData.monthlyCurrentAffairsState.firstOrNull { it.id == editionId }
+            ?: return Result.failure(IllegalArgumentException("Edition '$editionId' not found."))
+        val edition = materializeIndependentEditionForApp(appId, source)
+
+        var approvedCount = 0
+        var skippedCount = 0
+        val errors = mutableListOf<String>()
+
+        val updatedSets = edition.sets.map { set ->
+            val updatedQuestions = set.questions.map { q ->
+                if (q.id !in idSet) return@map q
+                val enSource = q.languages["en"] ?: LocalizedQuestionContent(
+                    question = q.questionText,
+                    options = q.options,
+                    explanation = q.explanation.orEmpty(),
+                    isVerified = true,
+                    translationStatus = TranslationWorkflowStatus.APPROVED.code
+                )
+                val entry = q.languages[normLang]
+                if (entry == null || entry.question.isBlank()) {
+                    skippedCount++
+                    q
+                } else if (entry.resolvedStatus() == TranslationWorkflowStatus.APPROVED && entry.isVerified) {
+                    q
+                } else {
+                    val check = MultilingualExamManager.validateLocalizedQuestionEntry(normLang, entry, enSource)
+                    if (!check.isValid) {
+                        skippedCount++
+                        errors.add("${q.id}: ${check.errorMessage}")
+                        q
+                    } else {
+                        approvedCount++
+                        val nextMap = LinkedHashMap(q.languages)
+                        nextMap["en"] = enSource
+                        nextMap[normLang] = entry.copy(
+                            isVerified = true,
+                            translationStatus = TranslationWorkflowStatus.APPROVED.code,
+                            errorMessage = "",
+                            rejectionReason = "",
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        TranslationMemoryAndGlossaryManager.recordMemory(
+                            enSource.question,
+                            entry.question,
+                            normLang,
+                            "${edition.appId}:Current Affairs",
+                            isAdminApproved = true
+                        )
+                        TranslationHistoryManager.recordVersion(
+                            contentId = q.id,
+                            contentType = TranslationContentType.CA_MCQ,
+                            examAppId = edition.appId,
+                            targetLang = normLang,
+                            titleOrQuestion = entry.question,
+                            optionsSnapshot = entry.options,
+                            explanationOrSummary = entry.explanation,
+                            translationStatus = TranslationWorkflowStatus.APPROVED,
+                            approvalStatus = "APPROVED",
+                            verifiedBy = "Admin",
+                            changeSummary = "Page bulk approval"
+                        )
+                        q.copy(languages = nextMap, updatedAt = System.currentTimeMillis())
+                    }
+                }
+            }
+            set.copy(questions = updatedQuestions)
+        }
+
+        val updatedEdition = edition.copy(sets = updatedSets, updatedAt = System.currentTimeMillis())
+        persistEdition(updatedEdition, syncToCloud, "PAGE_APPROVE_CA_TRANSLATION", "Approved $approvedCount $normLang translations on page")
+        return Result.success(BatchApproveSummary(approvedCount, skippedCount, errors))
+    }
+
+    suspend fun autoTranslateCaQuestionAndSave(
+        questionId: String,
+        targetLanguageCode: String,
+        syncToCloud: Boolean = true
+    ): Result<Question> {
+        val normLang = normalizeTranslationLanguageCode(targetLanguageCode)
+        val edition = SampleData.monthlyCurrentAffairsState.firstOrNull { ed ->
+            ed.sets.any { set -> set.questions.any { it.id == questionId } }
+        } ?: return Result.failure(IllegalArgumentException("CA question '$questionId' not found"))
+        val set = edition.sets.first { s -> s.questions.any { it.id == questionId } }
+        val res = retranslateQuestionForApp(
+            appId = edition.appId,
+            editionId = edition.id,
+            setId = set.id,
+            questionId = questionId,
+            languageCode = normLang,
+            syncToCloud = syncToCloud
+        )
+        return res.mapCatching { updatedEd ->
+            val updatedQ = updatedEd.sets.flatMap { it.questions }.first { it.id == questionId }
+            val entry = updatedQ.languages[normLang]
+            if (entry?.resolvedStatus() == TranslationWorkflowStatus.FAILED) {
+                throw IllegalStateException(entry.resolvedErrorMessage.ifBlank { "Translation failed" })
+            }
+            updatedQ
+        }
+    }
+
     private suspend fun updateQuestionEntryInEdition(
         edition: MonthlyCurrentAffairsModel,
         setId: String,
@@ -1017,6 +1129,32 @@ object CurrentAffairsTranslationManager {
                                 languages = nextMap,
                                 updatedAt = System.currentTimeMillis()
                             )
+                            if (languageCode != "en") {
+                                val status = newEntry.resolvedStatus()
+                                if (status == TranslationWorkflowStatus.APPROVED) {
+                                    TranslationMemoryAndGlossaryManager.recordMemory(
+                                        enEntry.question,
+                                        newEntry.question,
+                                        languageCode,
+                                        "${edition.appId}:Current Affairs",
+                                        isAdminApproved = true
+                                    )
+                                }
+                                TranslationHistoryManager.recordVersion(
+                                    contentId = q.id,
+                                    contentType = TranslationContentType.CA_MCQ,
+                                    examAppId = edition.appId,
+                                    targetLang = languageCode,
+                                    titleOrQuestion = newEntry.question,
+                                    optionsSnapshot = newEntry.options,
+                                    explanationOrSummary = newEntry.explanation,
+                                    translationStatus = status,
+                                    approvalStatus = if (status == TranslationWorkflowStatus.APPROVED) "APPROVED" else status.code,
+                                    verifiedBy = if (auditAction.contains("APPROVE") || auditAction.contains("EDIT") || auditAction.contains("REJECT")) "Admin" else "",
+                                    changeSummary = details,
+                                    errorMessage = newEntry.resolvedErrorMessage
+                                )
+                            }
                             if (languageCode == "en") {
                                 updatedQ.copy(
                                     questionText = newEntry.question,
@@ -1115,7 +1253,7 @@ object CurrentAffairsTranslationManager {
         if (status == TranslationWorkflowStatus.REJECTED || status == TranslationWorkflowStatus.FAILED) {
             return false
         }
-        if (status == TranslationWorkflowStatus.PENDING && !entry.isVerified) {
+        if (status.isAwaitingReview && !entry.isVerified) {
             return false
         }
         return (entry.isVerified || status == TranslationWorkflowStatus.APPROVED) &&

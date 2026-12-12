@@ -114,7 +114,9 @@ fun ExternalArticleReaderScreen(
                         sourceWebsiteName = liveArticle.sourceWebsiteName.ifBlank { snap.sourceWebsiteName },
                         sourceContentHash = snap.contentHash.ifBlank { liveArticle.sourceContentHash },
                         fetchedAt = snap.fetchedAt,
-                        updatedAt = System.currentTimeMillis()
+                        updatedAt = System.currentTimeMillis(),
+                        isPartialExtraction = snap.isPartialExtraction || liveArticle.isPartialExtraction,
+                        extractionWarning = snap.extractionWarning.ifBlank { liveArticle.extractionWarning }
                     )
                     localFetchedOverride = updated
                     if (SampleData.currentAffairsState.any { it.id == updated.id }) {
@@ -133,53 +135,26 @@ fun ExternalArticleReaderScreen(
     val readerLanguages = remember(effectiveAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
     }
-    // Ensure external URL articles support 2-language translation just like regular articles
-    val availableLanguages = readerLanguages
-    var selectedLangCode by remember(liveArticle.id) { mutableStateOf("en") }
-    var isTranslatingArticle by remember(liveArticle.id, selectedLangCode) { mutableStateOf(false) }
-    var translationError by remember(liveArticle.id, selectedLangCode) { mutableStateOf<String?>(null) }
-    var translationRetryNonce by remember(liveArticle.id, selectedLangCode) { mutableIntStateOf(0) }
-
-    // Auto-translate external article on-demand after any initial body fetch finishes
-    LaunchedEffect(liveArticle.id, selectedLangCode, liveArticle.content, isFetchingBody, translationRetryNonce) {
-        if (selectedLangCode == "en") {
-            isTranslatingArticle = false
-            translationError = null
-            return@LaunchedEffect
+    val approvedLanguages = remember(liveArticle, readerLanguages, effectiveAppId, visibilityConfig) {
+        readerLanguages.filter { lang ->
+            lang.code == "en" || (
+                liveArticle.isTranslationApproved(lang.code) &&
+                    MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, lang.code) &&
+                    liveArticle.hasLocalizedText(lang.code) &&
+                    (liveArticle.content.isBlank() || !liveArticle.localizedContents[lang.code].isNullOrBlank())
+                )
         }
-        if (isFetchingBody) return@LaunchedEffect
-
-        val needsBodyTranslation = liveArticle.content.isNotBlank() &&
-            liveArticle.localizedContents[selectedLangCode].isNullOrBlank()
-        val needsTitleTranslation = liveArticle.title.isNotBlank() &&
-            liveArticle.localizedTitles[selectedLangCode].isNullOrBlank()
-        val needsAnyTranslation = !liveArticle.hasLocalizedText(selectedLangCode)
-        if (needsBodyTranslation || needsTitleTranslation || needsAnyTranslation) {
-            isTranslatingArticle = true
-            translationError = null
-            val existsInStore = SampleData.currentAffairsState.any { it.id == liveArticle.id }
-            val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForCurrentAffair(
-                context = context,
-                article = liveArticle,
-                targetLanguageCodes = listOf(selectedLangCode),
-                forceRefresh = translationRetryNonce > 0,
-                persistToStore = existsInStore
-            )
-            isTranslatingArticle = false
-            val bodyComplete = updated.content.isBlank() ||
-                !updated.localizedContents[selectedLangCode].isNullOrBlank()
-            if ((res.preparedLanguages.contains(selectedLangCode) || updated.hasLocalizedText(selectedLangCode)) && bodyComplete) {
-                val stamped = updated.copy(updatedAt = maxOf(updated.updatedAt, System.currentTimeMillis()))
-                localFetchedOverride = stamped
-                if (existsInStore) {
-                    SampleData.upsertCurrentAffairLocalOnly(stamped)
-                }
+    }
+    val availableLanguages = approvedLanguages
+    val globalSelectedLang by MultilingualExamManager.selectedLanguageCode.collectAsState()
+    var selectedLangCode by remember(liveArticle.id) {
+        mutableStateOf(
+            if (availableLanguages.any { it.code.equals(globalSelectedLang, ignoreCase = true) }) {
+                globalSelectedLang
             } else {
-                translationError = res.failedLanguages[selectedLangCode]
-                    ?: res.fetchError
-                    ?: "Unable to translate article right now. Tap Retry."
+                "en"
             }
-        }
+        )
     }
     LaunchedEffect(availableLanguages) {
         if (availableLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
@@ -187,12 +162,14 @@ fun ExternalArticleReaderScreen(
         }
     }
 
-    val hasLocalizedForSelected = remember(liveArticle, selectedLangCode) {
+    val isApprovedForSelected = remember(liveArticle, selectedLangCode, effectiveAppId, visibilityConfig) {
         selectedLangCode != "en" &&
+            liveArticle.isTranslationApproved(selectedLangCode) &&
+            MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, selectedLangCode) &&
             liveArticle.hasLocalizedText(selectedLangCode) &&
             (liveArticle.content.isBlank() || !liveArticle.localizedContents[selectedLangCode].isNullOrBlank())
     }
-    val displayLangCode = if (selectedLangCode != "en" && hasLocalizedForSelected) selectedLangCode else "en"
+    val displayLangCode = if (selectedLangCode != "en" && isApprovedForSelected) selectedLangCode else "en"
     val isApprovedTranslation = remember(liveArticle, displayLangCode) {
         displayLangCode == "en" || liveArticle.isTranslationApproved(displayLangCode)
     }
@@ -410,54 +387,41 @@ fun ExternalArticleReaderScreen(
                                 modifier = Modifier.testTag("ca_external_language_switcher")
                             )
                         }
-                    }
-
-                    if (isTranslatingArticle) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    } else if (readerLanguages.size > 1) {
+                        val pendingLang = readerLanguages.firstOrNull { it.code != "en" }
+                        if (pendingLang != null && MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, pendingLang.code)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFEF9C3),
+                                border = BorderStroke(1.dp, Color(0xFFFDE047)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF16A34A))
                                 Text(
-                                    text = "Translating article into ${SupportedLanguageCatalog.findByCode(selectedLangCode).englishName}...",
-                                    fontSize = 11.5.sp,
+                                    text = "${pendingLang.englishName} translation pending Admin approval • Showing English",
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF15803D)
+                                    color = Color(0xFF854D0E),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
-                    } else if (!translationError.isNullOrBlank() && selectedLangCode != "en") {
+                    }
+
+                    if (liveArticle.isPartialExtraction || !fetchBodyError.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                            color = Color(0xFFFFF7ED),
+                            border = BorderStroke(1.dp, Color(0xFFFDBA74)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = translationError.orEmpty(),
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFFB91C1C),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { translationRetryNonce++ },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text("Retry", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3730A3))
-                                }
-                            }
+                            Text(
+                                text = liveArticle.extractionWarning.ifBlank {
+                                    fetchBodyError ?: "Partial article extraction detected. Open original link for complete page."
+                                },
+                                fontSize = 11.sp,
+                                color = Color(0xFF9A3412),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }

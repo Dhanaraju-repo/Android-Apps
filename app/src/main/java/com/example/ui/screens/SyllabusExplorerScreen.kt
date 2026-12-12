@@ -960,8 +960,12 @@ private fun SyllabusUnitCardItem(
         category = "UNIT",
         configuredHex = unitAppearance.borderColorHex
     )
+    val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
     val hasUploadedUnitImage = com.example.ui.theme.hasUploadedImageUrl(unit.imageUrl)
-    val unitFormattedTitle = SampleData.formatUnitTitle(unit.unitNumber, unit.name)
+    val localizedUnitName = remember(unit, selectedLangCode) {
+        unit.resolveLocalizedName(selectedLangCode, enforceApproval = true)
+    }
+    val unitFormattedTitle = SampleData.formatUnitTitle(unit.unitNumber, localizedUnitName)
     val isUnitDownloaded = com.example.util.OfflineSyncManager.isUnitDownloaded(currentSubject.id, unit.id)
     val onDownloadUnitClick = {
         val profile = SampleData.userProfileState.value
@@ -1162,6 +1166,13 @@ private fun UnitTopicCardItem(
         category = "TOPIC",
         configuredHex = topicAppearance.borderColorHex
     )
+    val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+    val localizedTopicName = remember(topic, selectedLangCode) {
+        topic.resolveLocalizedName(selectedLangCode, enforceApproval = true)
+    }
+    val localizedTopicSubtitle = remember(topic, selectedLangCode) {
+        topic.resolveLocalizedSubtitle(selectedLangCode, enforceApproval = true)
+    }
     val hasUploadedTopicImage = com.example.ui.theme.hasUploadedImageUrl(topic.imageUrl)
     val isUnitDownloaded = com.example.util.OfflineSyncManager.isUnitDownloaded(currentSubject.id, currentUnit.id)
     val onDownloadTopicClick = {
@@ -1215,7 +1226,7 @@ private fun UnitTopicCardItem(
             if (hasUploadedTopicImage) {
                 UploadedEntityCardLayout(
                     imageUrl = topic.imageUrl,
-                    contentDescription = topic.name,
+                    contentDescription = localizedTopicName,
                     cacheBustKey = "topic_${topic.id}",
                     isLocked = isTopicLocked,
                     isDownloaded = isUnitDownloaded,
@@ -1235,7 +1246,7 @@ private fun UnitTopicCardItem(
             } else {
                 UniqueSolidEntityContainer(
                     entityId = topic.id,
-                    entityName = topic.name,
+                    entityName = localizedTopicName,
                     modifier = Modifier.matchParentSize()
                 )
 
@@ -1266,8 +1277,8 @@ private fun UnitTopicCardItem(
                             }
 
                             CardTitleBadge(
-                                text = topic.name,
-                                subtitle = topic.subtitle,
+                                text = localizedTopicName,
+                                subtitle = localizedTopicSubtitle,
                                 appearance = topicAppearance.copy(
                                     fontColorHex = "#FFFFFF",
                                     titleBackgroundEnabled = false,

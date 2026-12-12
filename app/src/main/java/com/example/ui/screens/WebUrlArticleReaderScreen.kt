@@ -129,10 +129,27 @@ fun WebUrlArticleReaderScreen(
     val examReaderLangs = remember(effectiveAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
     }
-    // Ensure URL articles support 2-language translation just like regular articles
-    val availableLangs = examReaderLangs
-
-    var selectedLangCode by remember(activeUrlDoc.id) { mutableStateOf("en") }
+    val approvedAvailableLangs = remember(activeUrlDoc, examReaderLangs, effectiveAppId, visibilityConfig) {
+        examReaderLangs.filter { lang ->
+            lang.code == "en" || (
+                activeUrlDoc.isTranslationApproved(lang.code) &&
+                    MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, lang.code) &&
+                    activeUrlDoc.hasLocalizedText(lang.code) &&
+                    (activeUrlDoc.content.isBlank() || !activeUrlDoc.localizedContents[lang.code].isNullOrBlank())
+                )
+        }
+    }
+    val availableLangs = approvedAvailableLangs
+    val globalSelectedLang by MultilingualExamManager.selectedLanguageCode.collectAsState()
+    var selectedLangCode by remember(activeUrlDoc.id) {
+        mutableStateOf(
+            if (availableLangs.any { it.code.equals(globalSelectedLang, ignoreCase = true) }) {
+                globalSelectedLang
+            } else {
+                "en"
+            }
+        )
+    }
     LaunchedEffect(availableLangs) {
         if (availableLangs.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
             selectedLangCode = "en"
@@ -141,9 +158,6 @@ fun WebUrlArticleReaderScreen(
 
     var isFetchingBody by remember(activeUrlDoc.id) { mutableStateOf(false) }
     var fetchNotice by remember(activeUrlDoc.id) { mutableStateOf<String?>(null) }
-    var isTranslating by remember(activeUrlDoc.id, selectedLangCode) { mutableStateOf(false) }
-    var translationError by remember(activeUrlDoc.id, selectedLangCode) { mutableStateOf<String?>(null) }
-    var translationRetryNonce by remember(activeUrlDoc.id, selectedLangCode) { mutableIntStateOf(0) }
 
     LaunchedEffect(activeUrlDoc.id, targetUrl) {
         if (activeUrlDoc.content.isBlank() && targetUrl.isNotBlank()) {
@@ -171,7 +185,9 @@ fun WebUrlArticleReaderScreen(
                         sourceWebsiteName = activeUrlDoc.sourceWebsiteName.ifBlank { snap.sourceWebsiteName },
                         sourceContentHash = snap.contentHash.ifBlank { activeUrlDoc.sourceContentHash },
                         fetchedAt = snap.fetchedAt,
-                        updatedAt = System.currentTimeMillis()
+                        updatedAt = System.currentTimeMillis(),
+                        isPartialExtraction = snap.isPartialExtraction || activeUrlDoc.isPartialExtraction,
+                        extractionWarning = snap.extractionWarning.ifBlank { activeUrlDoc.extractionWarning }
                     )
                     localFetchedDoc = merged
                     if (!isEphemeralLinkedDoc) {
@@ -188,58 +204,14 @@ fun WebUrlArticleReaderScreen(
         }
     }
 
-    // Auto-translate URL article on-demand after any initial body fetch finishes
-    LaunchedEffect(activeUrlDoc.id, selectedLangCode, activeUrlDoc.content, isFetchingBody, translationRetryNonce) {
-        if (selectedLangCode == "en") {
-            isTranslating = false
-            translationError = null
-            return@LaunchedEffect
-        }
-        if (isFetchingBody) return@LaunchedEffect
-
-        val needsBodyTranslation = activeUrlDoc.content.isNotBlank() &&
-            activeUrlDoc.localizedContents[selectedLangCode].isNullOrBlank()
-        val needsTitleTranslation = activeUrlDoc.title.isNotBlank() &&
-            activeUrlDoc.localizedTitles[selectedLangCode].isNullOrBlank()
-        val needsAnyTranslation = !activeUrlDoc.hasLocalizedText(selectedLangCode)
-        if (needsBodyTranslation || needsTitleTranslation || needsAnyTranslation) {
-            isTranslating = true
-            translationError = null
-            val (updatedDoc, prepRes) = UrlArticleContentEngine.fetchAndPrepareTranslationsForWebUrl(
-                context = context,
-                urlModel = activeUrlDoc,
-                targetLanguageCodes = listOf(selectedLangCode),
-                isUniversalCa = isUniversalCa,
-                forceRefresh = translationRetryNonce > 0,
-                persistToStore = !isEphemeralLinkedDoc
-            )
-            isTranslating = false
-            val bodyComplete = updatedDoc.content.isBlank() ||
-                !updatedDoc.localizedContents[selectedLangCode].isNullOrBlank()
-            if ((prepRes.preparedLanguages.contains(selectedLangCode) || updatedDoc.hasLocalizedText(selectedLangCode)) && bodyComplete) {
-                val stamped = updatedDoc.copy(updatedAt = maxOf(updatedDoc.updatedAt, System.currentTimeMillis()))
-                localFetchedDoc = stamped
-                if (!isEphemeralLinkedDoc) {
-                    if (isUniversalCa) {
-                        UniversalCurrentAffairsManager.upsertCurrentAffairsWebsiteUrl(context, stamped, syncToCloud = false)
-                    } else {
-                        SampleData.updateWebUrlContentInPlace(stamped)
-                    }
-                }
-            } else {
-                translationError = prepRes.failedLanguages[selectedLangCode]
-                    ?: prepRes.fetchError
-                    ?: "Unable to translate article right now. Tap Retry."
-            }
-        }
-    }
-
-    val hasLocalizedForSelected = remember(activeUrlDoc, selectedLangCode) {
+    val isApprovedSelection = remember(activeUrlDoc, selectedLangCode, effectiveAppId, visibilityConfig) {
         selectedLangCode != "en" &&
+            activeUrlDoc.isTranslationApproved(selectedLangCode) &&
+            MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, selectedLangCode) &&
             activeUrlDoc.hasLocalizedText(selectedLangCode) &&
             (activeUrlDoc.content.isBlank() || !activeUrlDoc.localizedContents[selectedLangCode].isNullOrBlank())
     }
-    val displayLangCode = if (selectedLangCode != "en" && hasLocalizedForSelected) selectedLangCode else "en"
+    val displayLangCode = if (selectedLangCode != "en" && isApprovedSelection) selectedLangCode else "en"
     val isApprovedTranslation = remember(activeUrlDoc, displayLangCode) {
         displayLangCode == "en" || activeUrlDoc.isTranslationApproved(displayLangCode)
     }
@@ -432,53 +404,40 @@ fun WebUrlArticleReaderScreen(
                                 modifier = Modifier.testTag("web_url_language_switcher")
                             )
                         }
-                    }
-                    if (isTranslating) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    } else if (examReaderLangs.size > 1) {
+                        val pendingLang = examReaderLangs.firstOrNull { it.code != "en" }
+                        if (pendingLang != null && MultilingualExamManager.isLanguageVisibleForStudent(effectiveAppId, pendingLang.code)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFEF9C3),
+                                border = BorderStroke(1.dp, Color(0xFFFDE047)),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF16A34A))
                                 Text(
-                                    text = "Translating article into ${SupportedLanguageCatalog.findByCode(selectedLangCode).englishName}...",
-                                    fontSize = 11.5.sp,
+                                    text = "${pendingLang.englishName} translation pending Admin approval • Showing English",
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF15803D)
+                                    color = Color(0xFF854D0E),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
-                    } else if (!translationError.isNullOrBlank() && selectedLangCode != "en") {
+                    }
+                    if (activeUrlDoc.isPartialExtraction || !fetchNotice.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFEF2F2),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                            color = Color(0xFFFFF7ED),
+                            border = BorderStroke(1.dp, Color(0xFFFDBA74)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = translationError.orEmpty(),
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFFB91C1C),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { translationRetryNonce++ },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text("Retry", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3730A3))
-                                }
-                            }
+                            Text(
+                                text = activeUrlDoc.extractionWarning.ifBlank {
+                                    fetchNotice ?: "Partial web extraction detected. Use Open Original to view full page."
+                                },
+                                fontSize = 11.sp,
+                                color = Color(0xFF9A3412),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }

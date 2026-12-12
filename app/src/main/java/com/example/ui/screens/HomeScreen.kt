@@ -931,6 +931,10 @@ private fun HomeSubjectCardItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+    val displaySubjectName = remember(subject, selectedLangCode) {
+        subject.resolveLocalizedName(selectedLangCode, enforceApproval = true)
+    }
     val questionsCountSignature = SampleData.activeQuestionSignature()
     val subtopicsCountSignature = SampleData.dynamicSubtopicCounts.size
 
@@ -1073,7 +1077,7 @@ private fun HomeSubjectCardItem(
             if (hasUploadedSubjectImage) {
                 com.example.ui.components.UploadedEntityCardLayout(
                     imageUrl = subject.imageUrl,
-                    contentDescription = subject.name,
+                    contentDescription = displaySubjectName,
                     cacheBustKey = "subj_${subject.id}",
                     isLocked = !hasAccess && !isFirstSubjectFree,
                     isDownloaded = isSubjectDownloaded,
@@ -1094,7 +1098,7 @@ private fun HomeSubjectCardItem(
             } else {
                 com.example.ui.components.UniqueSolidEntityContainer(
                     entityId = subject.id,
-                    entityName = subject.name,
+                    entityName = displaySubjectName,
                     modifier = Modifier.matchParentSize()
                 )
 
@@ -1186,7 +1190,7 @@ private fun HomeSubjectCardItem(
                             }
 
                             com.example.ui.components.CardTitleBadge(
-                                text = subject.name,
+                                text = displaySubjectName,
                                 appearance = subjectAppearance.copy(
                                     fontColorHex = "#FFFFFF",
                                     titleBackgroundEnabled = false,
@@ -2009,7 +2013,11 @@ fun HomeUnitPreviewCard(
         configuredHex = unitAppearance.borderColorHex
     )
     val hasUploadedUnitImage = com.example.ui.theme.hasUploadedImageUrl(unit.imageUrl)
-    val unitFormattedName = com.example.data.SampleData.formatUnitTitle(unit.unitNumber, unit.name)
+    val selectedLangCode by com.example.util.MultilingualExamManager.selectedLanguageCode.collectAsState()
+    val localizedUnitRawName = remember(unit, selectedLangCode) {
+        unit.resolveLocalizedName(selectedLangCode, enforceApproval = true)
+    }
+    val unitFormattedName = com.example.data.SampleData.formatUnitTitle(unit.unitNumber, localizedUnitRawName)
 
     Card(
         shape = unitCardShape,
@@ -2206,6 +2214,12 @@ fun HomeUnitPreviewCard(
                                 configuredHex = topicAppearance.borderColorHex
                             )
                             val hasUploadedTopicImage = com.example.ui.theme.hasUploadedImageUrl(topic.imageUrl)
+                            val localizedTopicName = remember(topic, selectedLangCode) {
+                                topic.resolveLocalizedName(selectedLangCode, enforceApproval = true)
+                            }
+                            val localizedTopicSubtitle = remember(topic, selectedLangCode) {
+                                topic.resolveLocalizedSubtitle(selectedLangCode, enforceApproval = true)
+                            }
                             val activeQuestionSig = SampleData.activeQuestionSignature()
                             val topicSubtopicsCount = remember(topic.id, topic.subtopics.size, SampleData.dynamicSubtopicCounts.size) {
                                 SampleData.getSubtopicCount(subject.appId, topic.id, topic.subtopics)
@@ -2266,7 +2280,7 @@ fun HomeUnitPreviewCard(
                                         if (hasUploadedTopicImage) {
                                             com.example.ui.components.UploadedEntityCardLayout(
                                                 imageUrl = topic.imageUrl,
-                                                contentDescription = topic.name,
+                                                contentDescription = localizedTopicName,
                                                 cacheBustKey = "topic_${topic.id}",
                                                 isLocked = isTopicLocked,
                                                 isDownloaded = false,
@@ -2283,7 +2297,7 @@ fun HomeUnitPreviewCard(
                                         } else {
                                             com.example.ui.components.UniqueSolidEntityContainer(
                                                 entityId = topic.id,
-                                                entityName = topic.name,
+                                                entityName = localizedTopicName,
                                                 modifier = Modifier.matchParentSize()
                                             )
                                             Column(modifier = Modifier.fillMaxSize()) {
@@ -2312,8 +2326,8 @@ fun HomeUnitPreviewCard(
                                                         }
 
                                                         com.example.ui.components.CardTitleBadge(
-                                                            text = topic.name,
-                                                            subtitle = topic.subtitle,
+                                                            text = localizedTopicName,
+                                                            subtitle = localizedTopicSubtitle,
                                                             appearance = topicAppearance.copy(
                                                                 fontColorHex = "#FFFFFF",
                                                                 titleBackgroundEnabled = false,
