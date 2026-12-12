@@ -743,7 +743,7 @@ data class TopBarConfig(
 
 data class CardTypeAppearanceConfig(
     val fontFamily: String = "Cinzel",
-    val fontSizeSp: Float = 14.5f,
+    val fontSizeSp: Float = 17.5f,
     val fontWeight: String = "BOLD",
     val isBold: Boolean = true,
     val isItalic: Boolean = false,

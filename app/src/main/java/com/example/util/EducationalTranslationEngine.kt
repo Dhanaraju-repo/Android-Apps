@@ -55,6 +55,7 @@ object EducationalTranslationEngine {
     private const val MAX_CHUNK_CHARS = 700
     private val MARKDOWN_LINE_REGEX = Regex("^((?:#{1,6}\\s+|>\\s+|[-*•]\\s+|\\d+[.)]\\s+))(.*)$")
     private val SENTENCE_SPLIT_REGEX = Regex("(?<=[.!?۔؟])\\s+")
+    private val BOLD_INNER_SPACE_REGEX = Regex("\\*\\*\\s*([^*\\n]+?)\\s*\\*\\*")
 
     // Comprehensive examination question patterns in Telugu
     private val teluguQuestionPhrases = listOf(
@@ -545,15 +546,24 @@ object EducationalTranslationEngine {
     )
 
     private fun restorePreservedLinks(text: String, preservedUrls: List<String>): String {
-        if (preservedUrls.isEmpty()) return text
         var out = text
-        preservedUrls.forEachIndexed { idx, exactUrl ->
-            out = out.replace(
-                Regex("\\]\\s*\\(\\s*LNKTOK${idx}END\\s*\\)", RegexOption.IGNORE_CASE),
-                "]($exactUrl)"
-            )
+        if (preservedUrls.isNotEmpty()) {
+            preservedUrls.forEachIndexed { idx, exactUrl ->
+                out = out.replace(
+                    Regex("\\]\\s*\\(\\s*LNKTOK${idx}END\\s*\\)", RegexOption.IGNORE_CASE),
+                    "]($exactUrl)"
+                )
+            }
         }
-        return out
+        return normalizeRestoredMarkdownLine(out)
+    }
+
+    private fun normalizeRestoredMarkdownLine(text: String): String {
+        if (!text.contains("**")) return text
+        return BOLD_INNER_SPACE_REGEX.replace(text) { m ->
+            val inner = m.groupValues[1].trim()
+            if (inner.isBlank()) "" else "**$inner**"
+        }
     }
 
     suspend fun translateTextCheckedAsync(
@@ -794,7 +804,13 @@ object EducationalTranslationEngine {
             (summary.isNotBlank() && summaryRes.isSuccess) ||
             (content.isNotBlank() && contentRes.isSuccess)
 
-        if (!anyFieldSucceeded || (content.isNotBlank() && !contentRes.isSuccess && !titleRes.isSuccess)) {
+        val missingRequiredBody = content.isNotBlank() &&
+            (!contentRes.isSuccess || contentRes.translatedText.isBlank())
+        val missingRequiredTitleOnly = content.isBlank() &&
+            title.isNotBlank() &&
+            (!titleRes.isSuccess || titleRes.translatedText.isBlank())
+
+        if (!anyFieldSucceeded || missingRequiredBody || missingRequiredTitleOnly) {
             val err = listOf(contentRes.errorMessage, titleRes.errorMessage, summaryRes.errorMessage)
                 .firstOrNull { it.isNotBlank() }
                 ?: "Article translation failed."

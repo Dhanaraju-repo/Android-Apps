@@ -39,6 +39,7 @@ import com.example.ui.components.LightStatusBarIcons
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.ContentStatisticsEngine
 import com.example.util.MultilingualExamManager
+import com.example.util.TenantAuthManager
 import com.example.util.UniversalCurrentAffairsManager
 import com.example.util.UrlArticleContentEngine
 import kotlinx.coroutines.launch
@@ -122,7 +123,9 @@ fun WebUrlArticleReaderScreen(
     val targetUrl = remember(activeUrlDoc.id, activeUrlDoc.normalizedUrl, activeUrlDoc.url) {
         activeUrlDoc.normalizedUrl.ifBlank { activeUrlDoc.url }.trim()
     }
-    val effectiveAppId = activeAppId.ifBlank { activeUrlDoc.appId.ifBlank { "APPSC_GROUP_2" } }
+    val effectiveAppId = TenantAuthManager.normalizeInternalAppId(
+        activeAppId.ifBlank { activeUrlDoc.appId.ifBlank { "APPSC_GROUP_2" } }
+    ).ifBlank { "APPSC_GROUP_2" }
     val examReaderLangs = remember(effectiveAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
     }
@@ -185,47 +188,56 @@ fun WebUrlArticleReaderScreen(
         }
     }
 
-    // Auto-translate URL article on-demand when user switches language
-    LaunchedEffect(activeUrlDoc.id, selectedLangCode, activeUrlDoc.content, translationRetryNonce) {
-        if (selectedLangCode != "en") {
-            val needsBodyTranslation = activeUrlDoc.content.isNotBlank() &&
-                activeUrlDoc.localizedContents[selectedLangCode].isNullOrBlank()
-            val needsAnyTranslation = !activeUrlDoc.hasLocalizedText(selectedLangCode)
-            if (needsBodyTranslation || needsAnyTranslation) {
-                isTranslating = true
-                translationError = null
-                val (updatedDoc, prepRes) = UrlArticleContentEngine.fetchAndPrepareTranslationsForWebUrl(
-                    context = context,
-                    urlModel = activeUrlDoc,
-                    targetLanguageCodes = listOf(selectedLangCode),
-                    isUniversalCa = isUniversalCa,
-                    forceRefresh = translationRetryNonce > 0,
-                    persistToStore = !isEphemeralLinkedDoc
-                )
-                isTranslating = false
-                if (prepRes.preparedLanguages.contains(selectedLangCode) || updatedDoc.hasLocalizedText(selectedLangCode)) {
-                    val stamped = updatedDoc.copy(updatedAt = maxOf(updatedDoc.updatedAt, System.currentTimeMillis()))
-                    localFetchedDoc = stamped
-                    if (!isEphemeralLinkedDoc) {
-                        if (isUniversalCa) {
-                            UniversalCurrentAffairsManager.upsertCurrentAffairsWebsiteUrl(context, stamped, syncToCloud = false)
-                        } else {
-                            SampleData.updateWebUrlContentInPlace(stamped)
-                        }
-                    }
-                } else {
-                    translationError = prepRes.failedLanguages[selectedLangCode]
-                        ?: prepRes.fetchError
-                        ?: "Unable to translate article right now. Tap Retry."
-                }
-            }
-        } else {
+    // Auto-translate URL article on-demand after any initial body fetch finishes
+    LaunchedEffect(activeUrlDoc.id, selectedLangCode, activeUrlDoc.content, isFetchingBody, translationRetryNonce) {
+        if (selectedLangCode == "en") {
+            isTranslating = false
             translationError = null
+            return@LaunchedEffect
+        }
+        if (isFetchingBody) return@LaunchedEffect
+
+        val needsBodyTranslation = activeUrlDoc.content.isNotBlank() &&
+            activeUrlDoc.localizedContents[selectedLangCode].isNullOrBlank()
+        val needsTitleTranslation = activeUrlDoc.title.isNotBlank() &&
+            activeUrlDoc.localizedTitles[selectedLangCode].isNullOrBlank()
+        val needsAnyTranslation = !activeUrlDoc.hasLocalizedText(selectedLangCode)
+        if (needsBodyTranslation || needsTitleTranslation || needsAnyTranslation) {
+            isTranslating = true
+            translationError = null
+            val (updatedDoc, prepRes) = UrlArticleContentEngine.fetchAndPrepareTranslationsForWebUrl(
+                context = context,
+                urlModel = activeUrlDoc,
+                targetLanguageCodes = listOf(selectedLangCode),
+                isUniversalCa = isUniversalCa,
+                forceRefresh = translationRetryNonce > 0,
+                persistToStore = !isEphemeralLinkedDoc
+            )
+            isTranslating = false
+            val bodyComplete = updatedDoc.content.isBlank() ||
+                !updatedDoc.localizedContents[selectedLangCode].isNullOrBlank()
+            if ((prepRes.preparedLanguages.contains(selectedLangCode) || updatedDoc.hasLocalizedText(selectedLangCode)) && bodyComplete) {
+                val stamped = updatedDoc.copy(updatedAt = maxOf(updatedDoc.updatedAt, System.currentTimeMillis()))
+                localFetchedDoc = stamped
+                if (!isEphemeralLinkedDoc) {
+                    if (isUniversalCa) {
+                        UniversalCurrentAffairsManager.upsertCurrentAffairsWebsiteUrl(context, stamped, syncToCloud = false)
+                    } else {
+                        SampleData.updateWebUrlContentInPlace(stamped)
+                    }
+                }
+            } else {
+                translationError = prepRes.failedLanguages[selectedLangCode]
+                    ?: prepRes.fetchError
+                    ?: "Unable to translate article right now. Tap Retry."
+            }
         }
     }
 
     val hasLocalizedForSelected = remember(activeUrlDoc, selectedLangCode) {
-        selectedLangCode != "en" && activeUrlDoc.hasLocalizedText(selectedLangCode)
+        selectedLangCode != "en" &&
+            activeUrlDoc.hasLocalizedText(selectedLangCode) &&
+            (activeUrlDoc.content.isBlank() || !activeUrlDoc.localizedContents[selectedLangCode].isNullOrBlank())
     }
     val displayLangCode = if (selectedLangCode != "en" && hasLocalizedForSelected) selectedLangCode else "en"
     val isApprovedTranslation = remember(activeUrlDoc, displayLangCode) {

@@ -3083,8 +3083,9 @@ object SampleData {
                 item.appId.trim().equals(cleanAppId, ignoreCase = true)
             val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
+            val notLinkedOnly = isAdmin || !item.id.startsWith("linked_article_", ignoreCase = true)
             val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
-            matchApp && matchSubject && item.isSubjectLevel && matchPublished && notDeleted
+            matchApp && matchSubject && item.isSubjectLevel && matchPublished && notLinkedOnly && notDeleted
         }
     }
 
@@ -3106,8 +3107,9 @@ object SampleData {
             val matchSubject = item.subjectId.trim().equals(cleanSubjId, ignoreCase = true)
             val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
+            val notLinkedOnly = isAdmin || !item.id.startsWith("linked_article_", ignoreCase = true)
             val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
-            matchApp && matchSubject && matchUnit && item.isUnitLevel && matchPublished && notDeleted
+            matchApp && matchSubject && matchUnit && item.isUnitLevel && matchPublished && notLinkedOnly && notDeleted
         }
     }
 
@@ -3132,8 +3134,9 @@ object SampleData {
             val matchUnit = item.unitId.trim().equals(cleanUnitId, ignoreCase = true)
             val matchTopic = item.topicId.trim().equals(cleanTopicId, ignoreCase = true)
             val matchPublished = item.isPublished || isAdmin
+            val notLinkedOnly = isAdmin || !item.id.startsWith("linked_article_", ignoreCase = true)
             val notDeleted = !com.example.util.ContentFileRegistryEngine.isTombstoned(item.id, appContext)
-            matchApp && matchSubject && matchUnit && matchTopic && item.isTopicLevel && matchPublished && notDeleted
+            matchApp && matchSubject && matchUnit && matchTopic && item.isTopicLevel && matchPublished && notLinkedOnly && notDeleted
         }
     }
 

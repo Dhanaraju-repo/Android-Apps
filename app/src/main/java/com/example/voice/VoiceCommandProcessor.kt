@@ -65,12 +65,6 @@ object VoiceCommandProcessor {
             containsAny(cleaned, listOf("repeat question", "read again", "say again", "repeat")) ->
                 VoiceCommandIntent(VoiceCommandType.REPEAT_QUESTION, rawTranscript, 0.92f)
 
-            containsAny(cleaned, listOf("start revision", "smart revision", "revise mistakes", "revise bookmarks")) ->
-                VoiceCommandIntent(VoiceCommandType.START_SMART_REVISION, rawTranscript, 0.92f)
-
-            containsAny(cleaned, listOf("record note", "voice note", "save note", "make a note")) ->
-                VoiceCommandIntent(VoiceCommandType.RECORD_VOICE_NOTE, rawTranscript, 0.90f)
-
             containsAny(cleaned, listOf("ask tutor", "ai tutor", "ask ai", "have a doubt")) ->
                 VoiceCommandIntent(VoiceCommandType.ASK_AI_TUTOR, rawTranscript, 0.90f)
 

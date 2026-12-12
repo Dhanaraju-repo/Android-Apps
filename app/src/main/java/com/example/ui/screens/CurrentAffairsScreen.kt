@@ -258,7 +258,7 @@ fun CurrentAffairsScreen(
                     onBack = { pop() },
                     onHome = onNavigateToHome,
                     onOpenAttachmentPdf = { title, url -> onNavigateToPdf(url, title) },
-                    onListenArticle = { onNavigateToVoiceCa(listOf(article)) }
+                    onListenArticle = null
                 )
             } else {
                 pop()
@@ -266,7 +266,8 @@ fun CurrentAffairsScreen(
         }
 
         is CaDestination.ExternalArticleReader -> {
-            val article = allPublishedArticles.find { it.id == dest.articleId }
+            val article = standaloneArticles.find { it.id == dest.articleId }
+                ?: liveEditions.asSequence().flatMap { it.articles.asSequence() }.find { it.id == dest.articleId }
             if (article != null) {
                 ExternalArticleReaderScreen(
                     article = article,
@@ -512,34 +513,6 @@ private fun CurrentAffairsHomeContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        Surface(
-                            onClick = onListenCaDigest,
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF3ECFF),
-                            border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("ca_listen_digest_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Headphones,
-                                    contentDescription = "Listen Current Affairs",
-                                    tint = Color(0xFF7C3AED),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Listen",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF5B21B6)
-                                )
-                            }
                         }
                     }
                     HorizontalDivider(color = CaPalette.SubtleGoldBorder.copy(alpha = 0.65f), thickness = 1.dp)

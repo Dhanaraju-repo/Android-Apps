@@ -38,6 +38,7 @@ import com.example.R
 import com.example.data.SampleData
 import com.example.model.SupportFaq
 import com.example.ui.components.LightStatusBarIcons
+import com.example.ui.components.UnifiedLuxuryScreenTopBar
 import com.example.util.ContactSupportManager
 import kotlinx.coroutines.launch
 
@@ -51,6 +52,7 @@ enum class HelpSupportTab(val title: String) {
 @Composable
 fun HelpSupportScreen(
     onBack: () -> Unit,
+    onNavigateToHome: () -> Unit = {},
     initialTab: HelpSupportTab = HelpSupportTab.CONTACT
 ) {
     LightStatusBarIcons()
@@ -100,42 +102,28 @@ fun HelpSupportScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Help & Support",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 19.sp,
-                            color = purplePrimary
-                        )
-                        Text(
-                            text = "${activeApp.name} • 24/7 Candidate Desk",
-                            fontSize = 11.sp,
-                            color = goldAccent,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = purplePrimary
-                        )
-                    }
-                },
-                actions = {
+            UnifiedLuxuryScreenTopBar(
+                title = "Help & Support",
+                subtitle = "${activeApp.name} • 24/7 Candidate Desk",
+                emblemIcon = Icons.Default.SupportAgent,
+                emblemBgColor = Color(0xFFFFF0CE),
+                emblemBorderColor = Color(0xFFE7C47C),
+                emblemTintColor = Color(0xFFD97706),
+                titleColor = Color(0xFF2B1E28),
+                subtitleColor = Color(0xFF6B5363),
+                topBarBgColor = Color(0xFFFFF6EC),
+                topBarBorderColor = Color(0xFFEBD7C2),
+                onBack = onBack,
+                onNavigateToHome = onNavigateToHome,
+                trailingContent = {
                     IconButton(onClick = copyAppName) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy App Name",
-                            tint = purplePrimary
+                            tint = Color(0xFF2B1E28)
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ivoryBackground)
+                }
             )
         },
         containerColor = ivoryBackground

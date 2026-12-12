@@ -50,6 +50,66 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private data class MockTestPastelTone(
+    val gradientStart: Color,
+    val gradientEnd: Color,
+    val border: Color,
+    val accent: Color,
+    val pillBg: Color,
+    val statsBg: Color
+)
+
+private val MockTestPastelPalette = listOf(
+    MockTestPastelTone(
+        gradientStart = Color(0xFFEEF6FF),
+        gradientEnd = Color(0xFFE0EFFF),
+        border = Color(0xFF93C5FD),
+        accent = Color(0xFF1D4ED8),
+        pillBg = Color(0xFFDBEAFE),
+        statsBg = Color(0xFFF8FBFF)
+    ),
+    MockTestPastelTone(
+        gradientStart = Color(0xFFECFDF5),
+        gradientEnd = Color(0xFFD9FBE9),
+        border = Color(0xFF6EE7B7),
+        accent = Color(0xFF047857),
+        pillBg = Color(0xFFD1FAE5),
+        statsBg = Color(0xFFF7FEFA)
+    ),
+    MockTestPastelTone(
+        gradientStart = Color(0xFFF6F1FF),
+        gradientEnd = Color(0xFFEDE4FF),
+        border = Color(0xFFC4B5FD),
+        accent = Color(0xFF6D28D9),
+        pillBg = Color(0xFFEDE9FE),
+        statsBg = Color(0xFFFAF7FF)
+    ),
+    MockTestPastelTone(
+        gradientStart = Color(0xFFFFF6EB),
+        gradientEnd = Color(0xFFFFEAD5),
+        border = Color(0xFFFDBA74),
+        accent = Color(0xFFC2410C),
+        pillBg = Color(0xFFFFEDD5),
+        statsBg = Color(0xFFFFFAF4)
+    ),
+    MockTestPastelTone(
+        gradientStart = Color(0xFFFDF2F8),
+        gradientEnd = Color(0xFFFBE2F0),
+        border = Color(0xFFF9A8D4),
+        accent = Color(0xFFBE185D),
+        pillBg = Color(0xFFFCE7F3),
+        statsBg = Color(0xFFFFF7FB)
+    ),
+    MockTestPastelTone(
+        gradientStart = Color(0xFFFFFAEA),
+        gradientEnd = Color(0xFFFEF0C7),
+        border = Color(0xFFFCD34D),
+        accent = Color(0xFFB45309),
+        pillBg = Color(0xFFFEF3C7),
+        statsBg = Color(0xFFFFFDF5)
+    )
+)
+
 @Composable
 fun AvailableMockTestsScreen(
     onNavigateBack: () -> Unit,
@@ -199,19 +259,19 @@ fun AvailableMockTestsScreen(
             .fillMaxSize()
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFFF8FAFC), Color(0xFFF1F5F9), Color(0xFFEFF6FF))
+                    listOf(Color(0xFFFAF5FF), Color(0xFFF2F7FF), Color(0xFFFFF8F0))
                 )
             )
     ) {
-        // Ambient background glowing orbs
+        // Subtle soft pastel ambient accents
         Box(
             modifier = Modifier
-                .size(380.dp)
+                .size(360.dp)
                 .align(Alignment.TopEnd)
                 .offset(x = 120.dp, y = (-80).dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0xFFDBEAFE).copy(alpha = 0.45f), Color.Transparent)
+                        listOf(Color(0xFFE0E7FF).copy(alpha = 0.50f), Color.Transparent)
                     )
                 )
         )
@@ -222,7 +282,7 @@ fun AvailableMockTestsScreen(
                 .offset(x = (-100).dp, y = 100.dp)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0xFFEDE9FE).copy(alpha = 0.4f), Color.Transparent)
+                        listOf(Color(0xFFFCE7F3).copy(alpha = 0.45f), Color.Transparent)
                     )
                 )
         )
@@ -308,10 +368,21 @@ private fun TopMockTestsAppBar(
     }
 
     Surface(
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0xFFD6CCF7)),
         shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color(0xFFF4ECFF),
+                        Color(0xFFE9F2FF),
+                        Color(0xFFFFF1E6)
+                    )
+                )
+            )
+            .testTag("available_mock_tests_top_bar")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -322,100 +393,125 @@ private fun TopMockTestsAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color(0xFF0F172A),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onNavigateToHome,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Home,
-                        contentDescription = "Home",
-                        tint = Color(0xFF2563EB),
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = titleText,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitleText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF64748B),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Create Test Button
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Transparent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF2563EB), Color(0xFF4F46E5))
-                        )
-                    )
-                    .clickable { onNavigateToGenerator() }
-            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Create",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Surface(
+                        onClick = onNavigateBack,
+                        shape = CircleShape,
+                        color = Color(0xFFEDE9FE),
+                        border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("mock_tests_back_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color(0xFF312E81),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Surface(
+                        onClick = onNavigateToHome,
+                        shape = CircleShape,
+                        color = Color(0xFFDBEAFE),
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD)),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("mock_tests_home_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Home,
+                                contentDescription = "Home",
+                                tint = Color(0xFF1D4ED8),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = titleText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1E1B4B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitleText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF5B21B6),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Create Test Button
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .heightIn(min = 42.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF4F46E5), Color(0xFF7C3AED))
+                            )
+                        )
+                        .clickable { onNavigateToGenerator() }
+                        .testTag("mock_tests_create_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Create Mock Test",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Create",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+private data class CategoryCardSpec(
+    val mode: MockTestMode,
+    val title: String,
+    val count: Int,
+    val description: String,
+    val icon: ImageVector,
+    val tone: MockTestPastelTone
+)
+
 /**
- * Screen 1: Shows ONLY the 3 Main Categories:
- * 1. Full-Length Mock Tests
- * 2. Unit-Wise Mock Tests
- * 3. Topic-Wise Mock Tests
+ * Screen 1: Categories Overview with colourful pastel luxury cards & responsive grid
  */
 @Composable
 private fun MockTestCategoriesHomeScreen(
@@ -430,119 +526,139 @@ private fun MockTestCategoriesHomeScreen(
     val mockTestCards = remember(activeAppId, cardRev) {
         SampleData.getCardImagesForAppAndType(activeAppId, "MOCK_TEST").filter { it.imageUrl.isNotBlank() }
     }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    val categorySpecs = listOf(
+        CategoryCardSpec(
+            mode = MockTestMode.FULL_LENGTH,
+            title = "FULL-LENGTH MOCK TESTS",
+            count = fullLengthCount,
+            description = "Complete syllabus mock tests aligned with actual exam pattern, multi-subject weightage, and negative marking.",
+            icon = Icons.Default.Assignment,
+            tone = MockTestPastelPalette[0]
+        ),
+        CategoryCardSpec(
+            mode = MockTestMode.SUBJECT_WISE,
+            title = "SUBJECT-WISE MOCK TESTS",
+            count = subjectWiseCount,
+            description = "Comprehensive practice focused on individual subjects with deep coverage and balanced question distribution.",
+            icon = Icons.Default.MenuBook,
+            tone = MockTestPastelPalette[4]
+        ),
+        CategoryCardSpec(
+            mode = MockTestMode.UNIT_WISE,
+            title = "UNIT-WISE MOCK TESTS",
+            count = unitWiseCount,
+            description = "Targeted assessments focusing on core syllabus units to strengthen conceptual mastery and unit-level accuracy.",
+            icon = Icons.Default.AccountTree,
+            tone = MockTestPastelPalette[1]
+        ),
+        CategoryCardSpec(
+            mode = MockTestMode.TOPIC_WISE,
+            title = "TOPIC-WISE MOCK TESTS",
+            count = topicWiseCount,
+            description = "High-precision practice dedicated to specific topics and key subtopics for pinpoint problem solving.",
+            icon = Icons.Default.Psychology,
+            tone = MockTestPastelPalette[2]
+        )
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        if (mockTestCards.isNotEmpty()) {
-            item(key = "admin_mock_test_cards") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    mockTestCards.forEach { cardItem ->
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("student_mock_test_card_${cardItem.id}")
-                        ) {
-                            Column {
-                                com.example.ui.components.AppFhdImage(
-                                    imageUrl = cardItem.imageUrl,
-                                    contentDescription = cardItem.cardTitle,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                                    preserveAspectRatio = true,
-                                    cacheBustKey = "mock_card_${cardItem.id}_${cardRev}_${cardItem.imageUrl.hashCode()}",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(160.dp)
-                                        .background(Color(0xFFF8FAFC))
-                                )
-                                if (cardItem.cardTitle.isNotBlank()) {
-                                    Text(
-                                        text = cardItem.cardTitle,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+        val isWideLayout = maxWidth >= 680.dp
+        LazyColumn(
+            modifier = Modifier
+                .widthIn(max = 1040.dp)
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (mockTestCards.isNotEmpty()) {
+                item(key = "admin_mock_test_cards") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        mockTestCards.forEach { cardItem ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBF4)),
+                                border = BorderStroke(1.2.dp, Color(0xFFE7D7C1)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("student_mock_test_card_${cardItem.id}")
+                            ) {
+                                Column {
+                                    com.example.ui.components.AppFhdImage(
+                                        imageUrl = cardItem.imageUrl,
+                                        contentDescription = cardItem.cardTitle,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        preserveAspectRatio = true,
+                                        cacheBustKey = "mock_card_${cardItem.id}_${cardRev}_${cardItem.imageUrl.hashCode()}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(176.dp)
+                                            .background(Color(0xFFF6F8FF))
                                     )
+                                    if (cardItem.cardTitle.isNotBlank()) {
+                                        Text(
+                                            text = cardItem.cardTitle,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0F172A),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        // 1. FULL-LENGTH MOCK TESTS CARD
-        item {
-            CategorySelectionCard(
-                categoryName = "FULL-LENGTH MOCK TESTS",
-                testCount = fullLengthCount,
-                description = "Complete syllabus mock tests aligned with actual exam pattern, multi-subject weightage, and negative marking.",
-                icon = Icons.Default.Assignment,
-                gradientColors = listOf(Color(0xFF1E3A8A), Color(0xFF2563EB), Color(0xFF3B82F6)),
-                accentColor = Color(0xFF60A5FA),
-                badgeColor = Color(0xFF93C5FD),
-                cardIndex = 0,
-                onClick = { onSelectCategory(MockTestMode.FULL_LENGTH) }
-            )
-        }
 
-        // 2. SUBJECT-WISE MOCK TESTS CARD
-        item {
-            CategorySelectionCard(
-                categoryName = "SUBJECT-WISE MOCK TESTS",
-                testCount = subjectWiseCount,
-                description = "Comprehensive practice focused on individual subjects with deep coverage and balanced question distribution.",
-                icon = Icons.Default.MenuBook,
-                gradientColors = listOf(Color(0xFF831843), Color(0xFFBE185D), Color(0xFFEC4899)),
-                accentColor = Color(0xFFF472B6),
-                badgeColor = Color(0xFFFBCFE8),
-                cardIndex = 1,
-                onClick = { onSelectCategory(MockTestMode.SUBJECT_WISE) }
-            )
-        }
-
-        // 3. UNIT-WISE MOCK TESTS CARD
-        item {
-            CategorySelectionCard(
-                categoryName = "UNIT-WISE MOCK TESTS",
-                testCount = unitWiseCount,
-                description = "Targeted assessments focusing on core syllabus units to strengthen conceptual mastery and unit-level accuracy.",
-                icon = Icons.Default.AccountTree,
-                gradientColors = listOf(Color(0xFF065F46), Color(0xFF059669), Color(0xFF10B981)),
-                accentColor = Color(0xFF34D399),
-                badgeColor = Color(0xFFA7F3D0),
-                cardIndex = 2,
-                onClick = { onSelectCategory(MockTestMode.UNIT_WISE) }
-            )
-        }
-
-        // 4. TOPIC-WISE MOCK TESTS CARD
-        item {
-            CategorySelectionCard(
-                categoryName = "TOPIC-WISE MOCK TESTS",
-                testCount = topicWiseCount,
-                description = "High-precision practice dedicated to specific topics and key subtopics for pinpoint problem solving.",
-                icon = Icons.Default.Psychology,
-                gradientColors = listOf(Color(0xFF581C87), Color(0xFF7E22CE), Color(0xFF9333EA)),
-                accentColor = Color(0xFFC084FC),
-                badgeColor = Color(0xFFE9D5FF),
-                cardIndex = 3,
-                onClick = { onSelectCategory(MockTestMode.TOPIC_WISE) }
-            )
+            if (isWideLayout) {
+                items(categorySpecs.chunked(2)) { rowPair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        rowPair.forEachIndexed { idx, spec ->
+                            CategorySelectionCard(
+                                categoryName = spec.title,
+                                testCount = spec.count,
+                                description = spec.description,
+                                icon = spec.icon,
+                                tone = spec.tone,
+                                cardIndex = idx,
+                                onClick = { onSelectCategory(spec.mode) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowPair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(categorySpecs) { idx, spec ->
+                    CategorySelectionCard(
+                        categoryName = spec.title,
+                        testCount = spec.count,
+                        description = spec.description,
+                        icon = spec.icon,
+                        tone = spec.tone,
+                        cardIndex = idx,
+                        onClick = { onSelectCategory(spec.mode) }
+                    )
+                }
+            }
         }
     }
 }
 
 /**
- * Premium Category Card for the First Screen
+ * Pastel Luxury Category Card for the First Screen
  */
 @Composable
 private fun CategorySelectionCard(
@@ -550,13 +666,11 @@ private fun CategorySelectionCard(
     testCount: Int,
     description: String,
     icon: ImageVector,
-    gradientColors: List<Color>,
-    accentColor: Color,
-    badgeColor: Color,
+    tone: MockTestPastelTone,
     cardIndex: Int = 0,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    // Subtle staggered fade-in and scale-up entrance animation
     val animProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(cardIndex * 50L)
@@ -572,41 +686,27 @@ private fun CategorySelectionCard(
     val animScale = 0.94f + (0.06f * animProgress.value)
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
-        shadowElevation = 6.dp,
-        modifier = Modifier
+        border = BorderStroke(1.3.dp, tone.border),
+        shadowElevation = 3.dp,
+        modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
                 alpha = animAlpha
                 scaleX = animScale
                 scaleY = animScale
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable { onClick() }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(gradientColors))
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .background(Brush.linearGradient(listOf(tone.gradientStart, tone.gradientEnd)))
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
-            // Background subtle ambient light
-            Box(
-                modifier = Modifier
-                    .size(130.dp)
-                    .align(Alignment.TopEnd)
-                    .offset(x = 30.dp, y = (-30).dp)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color.White.copy(alpha = 0.15f), Color.Transparent)
-                        )
-                    )
-            )
-
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Header Row: Category Badge + Test Count
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -614,59 +714,62 @@ private fun CategorySelectionCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.size(36.dp)
+                            shape = RoundedCornerShape(11.dp),
+                            color = tone.pillBg,
+                            border = BorderStroke(1.dp, tone.border),
+                            modifier = Modifier.size(38.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = tone.accent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                         Text(
                             text = categoryName,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            letterSpacing = 0.8.sp
+                            color = Color(0xFF0F172A),
+                            letterSpacing = 0.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    // Dynamic Count Pill
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.22f)
+                        color = tone.accent
                     ) {
                         Text(
                             text = "$testCount Mock Tests",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Description
                 Text(
                     text = description,
                     fontSize = 12.5.sp,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color(0xFF334155),
                     lineHeight = 18.sp
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Action Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -676,20 +779,20 @@ private fun CategorySelectionCard(
                         text = "EXPLORE TESTS",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = accentColor,
+                        color = tone.accent,
                         letterSpacing = 0.6.sp
                     )
 
                     Surface(
                         shape = CircleShape,
-                        color = Color.White,
+                        color = tone.accent,
                         modifier = Modifier.size(32.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = gradientColors.first(),
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -731,180 +834,227 @@ private fun CategoryMockTestListScreen(
         categoryTests.count { it.status != "Completed" && it.status != "In Progress" && it.status != "Continuing" && it.userAnswers.isEmpty() } 
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // STATUS FILTER BAR: [ ALL ] [ COMPLETED ] [ CONTINUING ] [ NOT ATTEMPTED ]
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        val isWideLayout = maxWidth >= 680.dp
+        Column(
+            modifier = Modifier
+                .widthIn(max = 1040.dp)
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
         ) {
-            items(filterTabs) { tab ->
-                val isSelected = selectedStatusFilter == tab
-                val countForTab = when (tab) {
-                    "ALL" -> categoryTests.size
-                    "COMPLETED" -> completedCount
-                    "CONTINUING" -> continuingCount
-                    "NOT ATTEMPTED" -> notAttemptedCount
-                    else -> 0
-                }
+            Spacer(modifier = Modifier.height(12.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) Color(0xFF1E293B) else Color.White,
-                    border = BorderStroke(1.dp, if (isSelected) Color(0xFF0F172A) else Color(0xFFE2E8F0)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectStatusFilter(tab) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // STATUS FILTER BAR: [ ALL ] [ COMPLETED ] [ CONTINUING ] [ NOT ATTEMPTED ]
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(filterTabs) { tab ->
+                    val isSelected = selectedStatusFilter == tab
+                    val countForTab = when (tab) {
+                        "ALL" -> categoryTests.size
+                        "COMPLETED" -> completedCount
+                        "CONTINUING" -> continuingCount
+                        "NOT ATTEMPTED" -> notAttemptedCount
+                        else -> 0
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) Color(0xFF4F46E5) else Color(0xFFF4F1FF),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) Color(0xFF4338CA) else Color(0xFFD6CCF7)
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectStatusFilter(tab) }
                     ) {
-                        Text(
-                            text = tab,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                            color = if (isSelected) Color.White else Color(0xFF475569)
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isSelected) Color.White.copy(alpha = 0.2f) else Color(0xFFF1F5F9)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "$countForTab",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else Color(0xFF64748B),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                text = tab,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                color = if (isSelected) Color.White else Color(0xFF312E81)
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // LIST OF MOCK TESTS OR EMPTY STATE
-        if (filteredTests.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFF1F5F9),
-                            modifier = Modifier.size(60.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = when (selectedStatusFilter) {
-                                        "COMPLETED" -> Icons.Default.CheckCircleOutline
-                                        "CONTINUING" -> Icons.Default.PendingActions
-                                        "NOT ATTEMPTED" -> Icons.Default.HourglassEmpty
-                                        else -> Icons.Default.FolderOpen
-                                    },
-                                    contentDescription = null,
-                                    tint = Color(0xFF64748B),
-                                    modifier = Modifier.size(32.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isSelected) Color.White.copy(alpha = 0.22f) else Color(0xFFE4DDFC)
+                            ) {
+                                Text(
+                                    text = "$countForTab",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color.White else Color(0xFF4338CA),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        val emptyHeading = when (selectedStatusFilter) {
-                            "COMPLETED" -> "No Completed Mock Tests"
-                            "CONTINUING" -> "No Continuing Mock Tests"
-                            "NOT ATTEMPTED" -> "No Not Attempted Mock Tests"
-                            else -> "No Mock Tests Available"
-                        }
-
-                        val emptyDescription = when (selectedStatusFilter) {
-                            "COMPLETED" -> "You haven't completed any mock tests in this category yet. Start a test to see your scores here."
-                            "CONTINUING" -> "You have no mock tests currently in progress. Start a new test or resume an existing one."
-                            "NOT ATTEMPTED" -> "All available mock tests in this category have already been attempted or completed."
-                            else -> "Generate a mock test to see it here."
-                        }
-
-                        Text(
-                            text = emptyHeading,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A),
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = emptyDescription,
-                            fontSize = 12.5.sp,
-                            color = Color(0xFF64748B),
-                            textAlign = TextAlign.Center,
-                            lineHeight = 18.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        Button(
-                            onClick = onNavigateToGenerator,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("CREATE MOCK TEST", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(bottom = 28.dp)
-            ) {
-                itemsIndexed(filteredTests, key = { _, test -> test.id }) { index, test ->
-                    // Calculate stable display sequential index within this category
-                    val sequentialIndex = categoryTests.indexOfFirst { it.id == test.id }.let { if (it >= 0) it + 1 else index + 1 }
-                    
-                    MockTestItemCard(
-                        sequentialNumber = sequentialIndex,
-                        test = test,
-                        onStartTest = { onStartTest(test) },
-                        onResumeTest = { onResumeTest(test) },
-                        onReattemptTest = { onReattemptTest(test) },
-                        onGenerateFreshTest = { onGenerateFreshTest(test) },
-                        onViewResult = { onViewResult(test) },
-                        onDeleteTest = { onDeleteTest(test) },
-                        onViewHistory = { onViewHistory(test) },
-                        onNavigateToGenerator = onNavigateToGenerator,
-                        onNavigateToSubscription = onNavigateToSubscription
-                    )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // LIST OF MOCK TESTS OR EMPTY STATE
+            if (filteredTests.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFF7F4FF),
+                        border = BorderStroke(1.2.dp, Color(0xFFD8D0FA)),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .widthIn(max = 520.dp)
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFEDE9FE),
+                                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
+                                modifier = Modifier.size(60.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = when (selectedStatusFilter) {
+                                            "COMPLETED" -> Icons.Default.CheckCircleOutline
+                                            "CONTINUING" -> Icons.Default.PendingActions
+                                            "NOT ATTEMPTED" -> Icons.Default.HourglassEmpty
+                                            else -> Icons.Default.FolderOpen
+                                        },
+                                        contentDescription = null,
+                                        tint = Color(0xFF5B21B6),
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            val emptyHeading = when (selectedStatusFilter) {
+                                "COMPLETED" -> "No Completed Mock Tests"
+                                "CONTINUING" -> "No Continuing Mock Tests"
+                                "NOT ATTEMPTED" -> "No Not Attempted Mock Tests"
+                                else -> "No Mock Tests Available"
+                            }
+
+                            val emptyDescription = when (selectedStatusFilter) {
+                                "COMPLETED" -> "You haven't completed any mock tests in this category yet. Start a test to see your scores here."
+                                "CONTINUING" -> "You have no mock tests currently in progress. Start a new test or resume an existing one."
+                                "NOT ATTEMPTED" -> "All available mock tests in this category have already been attempted or completed."
+                                else -> "Generate a mock test to see it here."
+                            }
+
+                            Text(
+                                text = emptyHeading,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = emptyDescription,
+                                fontSize = 12.5.sp,
+                                color = Color(0xFF475569),
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(20.dp))
+
+                            Button(
+                                onClick = onNavigateToGenerator,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("CREATE MOCK TEST", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(bottom = 28.dp)
+                ) {
+                    if (isWideLayout) {
+                        val rows = filteredTests.chunked(2)
+                        itemsIndexed(rows) { rowIdx, pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                pair.forEachIndexed { colIdx, test ->
+                                    val fallbackIdx = rowIdx * 2 + colIdx
+                                    val sequentialIndex = categoryTests.indexOfFirst { it.id == test.id }
+                                        .let { if (it >= 0) it + 1 else fallbackIdx + 1 }
+                                    MockTestItemCard(
+                                        sequentialNumber = sequentialIndex,
+                                        test = test,
+                                        onStartTest = { onStartTest(test) },
+                                        onResumeTest = { onResumeTest(test) },
+                                        onReattemptTest = { onReattemptTest(test) },
+                                        onGenerateFreshTest = { onGenerateFreshTest(test) },
+                                        onViewResult = { onViewResult(test) },
+                                        onDeleteTest = { onDeleteTest(test) },
+                                        onViewHistory = { onViewHistory(test) },
+                                        onNavigateToGenerator = onNavigateToGenerator,
+                                        onNavigateToSubscription = onNavigateToSubscription,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    } else {
+                        itemsIndexed(filteredTests, key = { _, test -> test.id }) { index, test ->
+                            val sequentialIndex = categoryTests.indexOfFirst { it.id == test.id }
+                                .let { if (it >= 0) it + 1 else index + 1 }
+                            MockTestItemCard(
+                                sequentialNumber = sequentialIndex,
+                                test = test,
+                                onStartTest = { onStartTest(test) },
+                                onResumeTest = { onResumeTest(test) },
+                                onReattemptTest = { onReattemptTest(test) },
+                                onGenerateFreshTest = { onGenerateFreshTest(test) },
+                                onViewResult = { onViewResult(test) },
+                                onDeleteTest = { onDeleteTest(test) },
+                                onViewHistory = { onViewHistory(test) },
+                                onNavigateToGenerator = onNavigateToGenerator,
+                                onNavigateToSubscription = onNavigateToSubscription
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -912,7 +1062,7 @@ private fun CategoryMockTestListScreen(
 }
 
 /**
- * Premium Card for individual generated mock test
+ * Pastel Luxury Card for individual generated mock tests
  */
 @Composable
 private fun MockTestItemCard(
@@ -926,10 +1076,13 @@ private fun MockTestItemCard(
     onDeleteTest: () -> Unit,
     onViewHistory: () -> Unit,
     onNavigateToGenerator: () -> Unit,
-    onNavigateToSubscription: () -> Unit = {}
+    onNavigateToSubscription: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
+
+    val tone = MockTestPastelPalette[((sequentialNumber - 1).coerceAtLeast(0)) % MockTestPastelPalette.size]
 
     val activeApp = SampleData.getActiveApp()
     val firstGeneratedTestId = remember(SampleData.generatedMockTestsState.size, activeApp.id) {
@@ -941,55 +1094,59 @@ private fun MockTestItemCard(
 
     val isCompleted = test.status == "Completed"
     val isInProgress = test.status == "In Progress" || test.status == "Continuing" || (test.status != "Completed" && test.userAnswers.isNotEmpty())
-    val isNotAttempted = !isCompleted && !isInProgress
 
     val categoryTitle = when (test.testMode) {
         MockTestMode.FULL_LENGTH -> "Full-Length Mock Test"
         MockTestMode.UNIT_WISE -> "Unit-Wise Mock Test"
         MockTestMode.TOPIC_WISE -> "Topic-Wise Mock Test"
-        MockTestMode.SUBJECT_WISE -> "Unit-Wise Mock Test"
+        MockTestMode.SUBJECT_WISE -> "Subject-Wise Mock Test"
     }
 
     val totalMarks = test.totalMarks.let { if (it > 0) it.toInt() else (test.totalQuestions * test.positiveMarks).toInt() }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(
-            1.4.dp,
-            com.example.ui.theme.EntityColorScheme.Tests.border
-        ),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.4.dp, tone.border),
         shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("mock_test_item_card_${test.id}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp)
+                .background(Brush.linearGradient(listOf(tone.gradientStart, tone.gradientEnd)))
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            // ROW 1: Sequential Mock Test Title + Category Badge + More Menu
+            // ROW 1: Sequential Mock Test Title + Category Badge + Access/Status + Menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Mock Test $sequentialNumber",
                         fontSize = 16.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
+                        color = Color(0xFF0F172A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = categoryTitle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF64748B)
+                        color = Color(0xFF334155),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
+                Spacer(modifier = Modifier.width(6.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Access Badge (FREE / PREMIUM / LOCKED)
                     val isPro = SampleData.isUserPremium()
                     val accessLabel = when {
                         isFree -> "FREE"
@@ -997,14 +1154,14 @@ private fun MockTestItemCard(
                         else -> "LOCKED"
                     }
                     val accessColor = when {
-                        isFree -> Color(0xFF16A34A) // Green
-                        isPro -> Color(0xFFD97706) // Amber
-                        else -> Color(0xFFEF4444) // Red
+                        isFree -> Color(0xFF047857)
+                        isPro -> Color(0xFFB45309)
+                        else -> Color(0xFFDC2626)
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = accessColor.copy(alpha = 0.15f),
-                        border = BorderStroke(1.dp, accessColor),
+                        color = accessColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, accessColor.copy(alpha = 0.7f)),
                         modifier = Modifier.padding(end = 6.dp)
                     ) {
                         Row(
@@ -1043,14 +1200,14 @@ private fun MockTestItemCard(
                         color = when {
                             isCompleted -> Color(0xFFDCFCE7)
                             isInProgress -> Color(0xFFFEF3C7)
-                            else -> Color(0xFFF1F5F9)
+                            else -> tone.pillBg
                         },
                         border = BorderStroke(
                             1.dp,
                             when {
-                                isCompleted -> Color(0xFF86EFAC)
+                                isCompleted -> Color(0xFF6EE7B7)
                                 isInProgress -> Color(0xFFFCD34D)
-                                else -> Color(0xFFE2E8F0)
+                                else -> tone.border
                             }
                         )
                     ) {
@@ -1063,12 +1220,12 @@ private fun MockTestItemCard(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = when {
-                                isCompleted -> Color(0xFF15803D)
-                                isInProgress -> Color(0xFFB45309)
-                                else -> Color(0xFF475569)
+                                isCompleted -> Color(0xFF065F46)
+                                isInProgress -> Color(0xFF92400E)
+                                else -> tone.accent
                             },
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            letterSpacing = 0.5.sp
+                            letterSpacing = 0.4.sp
                         )
                     }
 
@@ -1076,12 +1233,12 @@ private fun MockTestItemCard(
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Menu",
-                                tint = Color(0xFF94A3B8),
+                                contentDescription = "More options",
+                                tint = Color(0xFF334155),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1134,8 +1291,8 @@ private fun MockTestItemCard(
             // ROW 2: STATS ROW (Questions | Marks | Duration)
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF8FAFC),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                color = tone.statsBg,
+                border = BorderStroke(1.dp, tone.border.copy(alpha = 0.7f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1149,10 +1306,10 @@ private fun MockTestItemCard(
                         icon = Icons.Default.Quiz,
                         label = "Questions",
                         value = "${test.totalQuestions}",
-                        tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                        tint = tone.accent,
                         customIconContent = {
                             com.example.ui.components.PremiumMcqSheetIcon(
-                                tint = com.example.ui.theme.EntityColorScheme.Mcqs.border,
+                                tint = tone.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1161,23 +1318,25 @@ private fun MockTestItemCard(
                         modifier = Modifier
                             .height(24.dp)
                             .width(1.dp)
-                            .background(Color(0xFFE2E8F0))
+                            .background(tone.border.copy(alpha = 0.6f))
                     )
                     MockTestSpecStat(
                         icon = Icons.Default.Score,
                         label = "Marks",
-                        value = "$totalMarks"
+                        value = "$totalMarks",
+                        tint = tone.accent
                     )
                     Box(
                         modifier = Modifier
                             .height(24.dp)
                             .width(1.dp)
-                            .background(Color(0xFFE2E8F0))
+                            .background(tone.border.copy(alpha = 0.6f))
                     )
                     MockTestSpecStat(
                         icon = Icons.Default.Timer,
                         label = "Duration",
-                        value = "${test.durationMinutes}m"
+                        value = "${test.durationMinutes}m",
+                        tint = tone.accent
                     )
                 }
             }
@@ -1187,7 +1346,6 @@ private fun MockTestItemCard(
             // ROW 3: CONDITIONAL DETAILS & ACTIONS ACCORDING TO STATUS
             when {
                 isCompleted -> {
-                    // COMPLETED STATE: Show Score & Accuracy, View Result + Retest buttons
                     val lastRecord = test.attemptsHistory.lastOrNull()
                     val accuracy = lastRecord?.accuracyStr ?: if (test.correctAnswers + test.wrongAnswers > 0) {
                         val totalAtt = (test.correctAnswers + test.wrongAnswers).coerceAtLeast(1)
@@ -1200,7 +1358,7 @@ private fun MockTestItemCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Score: ${test.score ?: lastRecord?.score ?: 0.0} / $totalMarks",
                                 fontSize = 13.sp,
@@ -1211,33 +1369,31 @@ private fun MockTestItemCard(
                                 text = "Accuracy: $accuracy • Correct: ${test.correctAnswers}",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF16A34A)
+                                color = Color(0xFF047857)
                             )
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // View Result Button
                             Button(
                                 onClick = onViewResult,
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
+                                    containerColor = tone.statsBg,
+                                    contentColor = tone.accent
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                modifier = Modifier.heightIn(min = 42.dp),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp),
+                                border = BorderStroke(1.2.dp, tone.accent)
                             ) {
                                 Text(
                                     text = "VIEW RESULT",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.Black
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = tone.accent
                                 )
                             }
 
-                            // Retest Button
                             Button(
                                 onClick = {
                                     if (!isFree && !SampleData.isUserPremium()) {
@@ -1249,17 +1405,17 @@ private fun MockTestItemCard(
                                 },
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
+                                    containerColor = tone.accent,
+                                    contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
+                                modifier = Modifier.heightIn(min = 42.dp),
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = null,
-                                    tint = Color.Black,
+                                    tint = Color.White,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -1267,7 +1423,7 @@ private fun MockTestItemCard(
                                     text = "RETEST",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.Black
+                                    color = Color.White
                                 )
                             }
                         }
@@ -1275,24 +1431,23 @@ private fun MockTestItemCard(
                 }
 
                 isInProgress -> {
-                    // CONTINUING STATE: Show Progress count + Resume button
                     val answeredCount = test.userAnswers.size
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Progress: $answeredCount/${test.totalQuestions} Questions",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB45309)
+                                color = Color(0xFF92400E)
                             )
                             Text(
                                 text = "Test in progress • Saved state ready",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF64748B)
+                                color = Color(0xFF334155)
                             )
                         }
 
@@ -1307,24 +1462,24 @@ private fun MockTestItemCard(
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color.Black
+                                containerColor = tone.accent,
+                                contentColor = Color.White
                             ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                            modifier = Modifier.height(38.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 42.dp),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                         ) {
                             Text(
                                 text = "RESUME TEST",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Black
+                                color = Color.White
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = Color.White,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1332,17 +1487,16 @@ private fun MockTestItemCard(
                 }
 
                 else -> {
-                    // NOT ATTEMPTED STATE: Show Start Test Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Not started yet",
+                            text = "Ready to attempt",
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF64748B)
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF334155)
                         )
 
                         Button(
@@ -1356,24 +1510,24 @@ private fun MockTestItemCard(
                             },
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color.Black
+                                containerColor = tone.accent,
+                                contentColor = Color.White
                             ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                            modifier = Modifier.height(38.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 42.dp),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                         ) {
                             Text(
                                 text = "START TEST",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Black
+                                color = Color.White
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = Color.Black,
+                                tint = Color.White,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1459,8 +1613,8 @@ private fun MockTestAttemptHistoryDialog(
                     itemsIndexed(test.attemptsHistory) { index, record ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            color = Color(0xFFF6F8FF),
+                            border = BorderStroke(1.dp, Color(0xFFD6CCF7)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onViewAttemptReport(record) }

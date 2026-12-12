@@ -69,8 +69,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SampleData
 import com.example.ui.components.AnimatedVoiceMicOrb
+import com.example.ui.components.LightStatusBarIcons
 import com.example.ui.components.MicrophonePermissionBanner
 import com.example.ui.components.TwoLanguageVoicePillSwitcher
+import com.example.ui.components.UnifiedLuxuryScreenTopBar
 import com.example.ui.components.VoiceOfflineOnlineBadge
 import com.example.ui.components.VoicePastelColors
 import com.example.ui.components.VoicePlayerTransportCard
@@ -87,8 +89,10 @@ fun VoiceLearningScreen(
     initialSubjectId: String? = null,
     initialTopicId: String? = null,
     onBack: () -> Unit,
+    onNavigateToHome: () -> Unit = {},
     onNavigateToSubscription: () -> Unit
 ) {
+    LightStatusBarIcons()
     BackHandler { onBack() }
 
     val context = LocalContext.current
@@ -217,40 +221,27 @@ fun VoiceLearningScreen(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.voice_learning_title),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 18.sp,
-                                color = VoicePastelColors.InkPrimary
-                            )
-                            Text(
-                                text = stringResource(R.string.voice_learning_subtitle),
-                                fontSize = 11.5.sp,
-                                color = VoicePastelColors.InkSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(48.dp).testTag("voice_screen_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = VoicePastelColors.InkPrimary
-                            )
-                        }
-                    },
-                    actions = {
+                UnifiedLuxuryScreenTopBar(
+                    title = stringResource(R.string.voice_learning_title),
+                    subtitle = stringResource(R.string.voice_learning_subtitle),
+                    emblemIcon = Icons.Default.Headphones,
+                    emblemBgColor = Color(0xFFEDE9FE),
+                    emblemBorderColor = Color(0xFFC4B5FD),
+                    emblemTintColor = Color(0xFF6D28D9),
+                    titleColor = Color(0xFF2B1E28),
+                    subtitleColor = Color(0xFF6B5363),
+                    topBarBgColor = Color(0xFFFFF6EC),
+                    topBarBorderColor = Color(0xFFEBD7C2),
+                    onBack = onBack,
+                    onNavigateToHome = onNavigateToHome,
+                    modifier = Modifier.testTag("voice_learning_top_bar"),
+                    trailingContent = {
                         if (playbackState.queue.isNotEmpty() && playbackState.status != VoicePlaybackStatus.IDLE) {
                             IconButton(
                                 onClick = { showFullListeningSheet = true },
-                                modifier = Modifier.size(48.dp).testTag("voice_open_listening_sheet")
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("voice_open_listening_sheet")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Fullscreen,
@@ -259,8 +250,7 @@ fun VoiceLearningScreen(
                                 )
                             }
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                    }
                 )
             }
         ) { innerPadding ->

@@ -1514,11 +1514,17 @@ fun AppNavigationHost() {
                 }
 
                 is AppScreen.ContactUs -> {
-                    HelpSupportScreen(onBack = { goBack() })
+                    HelpSupportScreen(
+                        onBack = { goBack() },
+                        onNavigateToHome = { navigateToHome() }
+                    )
                 }
 
                 is AppScreen.HelpSupport -> {
-                    HelpSupportScreen(onBack = { goBack() })
+                    HelpSupportScreen(
+                        onBack = { goBack() },
+                        onNavigateToHome = { navigateToHome() }
+                    )
                 }
 
 
@@ -1556,15 +1562,7 @@ fun AppNavigationHost() {
                             }
                         },
                         onNavigateToExplore = { navigateToHome() },
-                        onNavigateToVoiceRevision = {
-                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
-                            com.example.voice.VoiceLearningManager.refreshSmartRevisionQueue()
-                            navigateTo(
-                                AppScreen.VoiceLearning(
-                                    moduleName = com.example.voice.model.VoiceModuleType.SMART_AUDIO_REVISION.name
-                                )
-                            )
-                        }
+                        onNavigateToVoiceRevision = {}
                     )
                 }
 
@@ -1600,17 +1598,7 @@ fun AppNavigationHost() {
                                 )
                             )
                         },
-                        onNavigateToVoiceCa = { articles ->
-                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
-                            if (articles.isNotEmpty()) {
-                                com.example.voice.VoiceLearningManager.startCurrentAffairsPlayback(articles, 0)
-                            }
-                            navigateTo(
-                                AppScreen.VoiceLearning(
-                                    moduleName = com.example.voice.model.VoiceModuleType.AUDIO_CURRENT_AFFAIRS.name
-                                )
-                            )
-                        }
+                        onNavigateToVoiceCa = {}
                     )
                 }
 
@@ -2036,6 +2024,7 @@ fun AppNavigationHost() {
                         initialSubjectId = screen.subjectId,
                         initialTopicId = screen.topicId,
                         onBack = { goBack() },
+                        onNavigateToHome = { navigateToHome() },
                         onNavigateToSubscription = { navigateTo(AppScreen.Subscription) }
                     )
                 }
@@ -2098,136 +2087,51 @@ private fun resolveNextNavigation(
     navigateToPractice: (String, String, String, String, String, String, String, List<Question>) -> Unit
 ): Triple<Boolean, String?, (() -> Unit)?> {
     val activeAppId = SampleData.currentActiveAppId.value
-
-    // 1. Current Affairs Result Screen Navigation
-    if (screen.subjectId == "subj-current-affairs" || screen.unitId.startsWith("ca-") || screen.topicId.startsWith("ca-")) {
-        val monthlyCAList = SampleData.getMonthlyCurrentAffairs()
-        val currentMonth = monthlyCAList.find { m ->
-            m.id == screen.unitId || m.id == screen.topicId || m.sets.any { s -> s.id == screen.setId || s.id == screen.topicId || s.title.equals(screen.setName, ignoreCase = true) }
-        } ?: monthlyCAList.firstOrNull()
-
-        if (currentMonth != null) {
-            val setIdx = currentMonth.sets.indexOfFirst { it.id == screen.setId || it.id == screen.topicId || it.title.equals(screen.setName, ignoreCase = true) }
-            if (setIdx != -1 && setIdx < currentMonth.sets.size - 1) {
-                for (sIdx in (setIdx + 1) until currentMonth.sets.size) {
-                    val nextSet = currentMonth.sets[sIdx]
-                    if (nextSet.questions.isNotEmpty()) {
-                        val action = {
-                            navigateToPractice(
-                                "subj-current-affairs",
-                                currentMonth.id,
-                                nextSet.id,
-                                nextSet.title,
-                                nextSet.id,
-                                "",
-                                "",
-                                nextSet.questions
-                            )
-                        }
-                        return Triple(true, "Next →", action)
-                    }
-                }
-            }
-
-            // Move to next available month
-            val monthIdx = monthlyCAList.indexOf(currentMonth)
-            if (monthIdx != -1 && monthIdx < monthlyCAList.size - 1) {
-                for (mIdx in (monthIdx + 1) until monthlyCAList.size) {
-                    val nextMonth = monthlyCAList[mIdx]
-                    val nextSet = nextMonth.sets.firstOrNull()
-                    val nextQs = nextSet?.questions?.ifEmpty { nextMonth.questions } ?: nextMonth.questions
-                    val nextSetId = nextSet?.id ?: nextMonth.id
-                    val nextSetName = nextSet?.title ?: "${nextMonth.month} ${nextMonth.year} Current Affairs"
-                    if (nextQs.isNotEmpty()) {
-                        val action = {
-                            navigateToPractice(
-                                "subj-current-affairs",
-                                nextMonth.id,
-                                nextSetId,
-                                nextSetName,
-                                nextSetId,
-                                "",
-                                "",
-                                nextQs
-                            )
-                        }
-                        return Triple(true, "Next →", action)
-                    }
-                }
-            }
+    val input = com.example.util.PracticeNextNavigationInput(
+        subjectId = screen.subjectId,
+        unitId = screen.unitId,
+        topicId = screen.topicId,
+        setName = screen.setName,
+        setId = screen.setId,
+        subtopicId = screen.subtopicId,
+        subtopicTitle = screen.subtopicTitle,
+        currentQuestions = screen.questions
+    )
+    var resolved = com.example.util.PracticeNextNavigationResolver.resolveFromSampleData(
+        input = input,
+        activeAppId = activeAppId
+    )
+    if (!resolved.hasNextItem && screen.subtopicTitle.isBlank() && screen.subtopicId.isBlank()) {
+        val fallbackSets = SampleData.getSetsForHierarchyLevel(
+            screen.subjectId,
+            screen.unitId,
+            screen.topicId,
+            activeAppId
+        )
+        if (fallbackSets.isNotEmpty()) {
+            resolved = com.example.util.PracticeNextNavigationResolver.resolve(
+                input = input,
+                activeAppId = activeAppId,
+                subjects = SampleData.getSubjectsForApp(activeAppId),
+                allQuestions = emptyList(),
+                fallbackSets = fallbackSets
+            )
         }
+    }
+    if (!resolved.hasNextItem || resolved.questions.isEmpty()) {
         return Triple(false, null, null)
     }
-
-    // 2. Subtopics Result Screen Navigation
-    if (screen.subtopicTitle.isNotBlank() || screen.subtopicId.isNotBlank()) {
-        val subtopics = SampleData.getSubtopics(activeAppId, screen.topicId)
-        val currentSub = screen.subtopicTitle.ifBlank { screen.subtopicId }
-        val currentIdx = subtopics.indexOfFirst { it.equals(currentSub, ignoreCase = true) }
-        if (currentIdx != -1 && currentIdx < subtopics.size - 1) {
-            for (sIdx in (currentIdx + 1) until subtopics.size) {
-                val nextSubTitle = subtopics[sIdx]
-                val nextQs = SampleData.getQuestionsForPractice(screen.subjectId, screen.unitId, screen.topicId, nextSubTitle, activeAppId)
-                if (nextQs.isNotEmpty()) {
-                    val action = {
-                        navigateToPractice(
-                            screen.subjectId,
-                            screen.unitId,
-                            screen.topicId,
-                            nextSubTitle,
-                            screen.setId,
-                            "subtopic-$nextSubTitle",
-                            nextSubTitle,
-                            nextQs
-                        )
-                    }
-                    return Triple(true, "Next Subtopic →", action)
-                }
-            }
-        }
-        return Triple(false, null, null)
+    val action: () -> Unit = {
+        navigateToPractice(
+            resolved.subjectId,
+            resolved.unitId,
+            resolved.topicId,
+            resolved.setName,
+            resolved.setId,
+            resolved.subtopicId,
+            resolved.subtopicTitle,
+            resolved.questions
+        )
     }
-
-    // 3. Sets Result Screen Navigation
-    val sets = SampleData.getSetsForHierarchyLevel(screen.subjectId, screen.unitId, screen.topicId, activeAppId)
-    val currentSetIdx = sets.indexOfFirst { it.title.equals(screen.setName, ignoreCase = true) || it.id == screen.setId }
-    if (currentSetIdx != -1 && currentSetIdx < sets.size - 1) {
-        for (setIdx in (currentSetIdx + 1) until sets.size) {
-            val nextSet = sets[setIdx]
-            if (nextSet.questions.isNotEmpty()) {
-                val action = {
-                    navigateToPractice(
-                        screen.subjectId,
-                        screen.unitId,
-                        screen.topicId,
-                        nextSet.title,
-                        nextSet.id,
-                        "",
-                        "",
-                        nextSet.questions
-                    )
-                }
-                return Triple(true, "Next Set →", action)
-            }
-        }
-    } else if (currentSetIdx == -1 && sets.size > 1) {
-        val nextSet = sets.firstOrNull { !it.title.equals(screen.setName, ignoreCase = true) && it.questions.isNotEmpty() }
-        if (nextSet != null) {
-            val action = {
-                navigateToPractice(
-                    screen.subjectId,
-                    screen.unitId,
-                    screen.topicId,
-                    nextSet.title,
-                    nextSet.id,
-                    "",
-                    "",
-                    nextSet.questions
-                )
-            }
-            return Triple(true, "Next Set →", action)
-        }
-    }
-
-    return Triple(false, null, null)
+    return Triple(true, resolved.nextButtonTitle, action)
 }

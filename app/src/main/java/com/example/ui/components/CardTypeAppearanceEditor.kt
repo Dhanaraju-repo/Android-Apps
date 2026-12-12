@@ -121,7 +121,16 @@ fun CardTitleBadge(
         TypographyStudioManager.resolveFontStyle(it.isItalic)
     } ?: if (appearance.isItalic) FontStyle.Italic else FontStyle.Normal
 
-    val resolvedFontSizeSp = customCategoryStyle?.fontSizeSp ?: appearance.fontSizeSp.coerceIn(10f, 28f)
+    val baseAppearanceSp = if (isCleanEntityTitleCategory && appearance.fontSizeSp <= 15.5f) {
+        appearance.fontSizeSp * 1.2f
+    } else {
+        appearance.fontSizeSp
+    }
+    val resolvedFontSizeSp = customCategoryStyle?.fontSizeSp ?: if (isCleanEntityTitleCategory) {
+        baseAppearanceSp.coerceIn(17.4f, 34f)
+    } else {
+        baseAppearanceSp.coerceIn(10f, 28f)
+    }
     val resolvedLetterSpacingSp = customCategoryStyle?.letterSpacingSp ?: appearance.letterSpacingSp
     val resolvedLineHeightSp = (resolvedFontSizeSp * appearance.lineHeightMultiplier.coerceIn(1.0f, 1.8f)).sp
 
@@ -293,10 +302,15 @@ fun CardTitleBadge(
         modifier = if (titleAlignment == Alignment.CenterStart) modifier else modifier.fillMaxWidth(),
         contentAlignment = titleAlignment
     ) {
+        val effectiveTitleMaxWidthDp = if (isCleanEntityTitleCategory) {
+            appearance.titleMaxWidthDp.coerceAtLeast(360)
+        } else {
+            appearance.titleMaxWidthDp.coerceAtLeast(1)
+        }
         Column(
             modifier = Modifier
                 .wrapContentWidth()
-                .widthIn(max = appearance.titleMaxWidthDp.coerceAtLeast(1).dp)
+                .widthIn(max = effectiveTitleMaxWidthDp.dp)
                 .then(backgroundModifier)
                 .heightIn(min = appearance.titleMinHeightDp.dp)
                 .padding(horizontal = effectiveHorizPad, vertical = effectiveVertPad),

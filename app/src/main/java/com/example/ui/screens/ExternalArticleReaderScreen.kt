@@ -38,6 +38,7 @@ import com.example.ui.components.LightStatusBarIcons
 import com.example.ui.theme.applyLanguageTypography
 import com.example.util.ExternalArticleUtils
 import com.example.util.MultilingualExamManager
+import com.example.util.TenantAuthManager
 import com.example.util.UrlArticleContentEngine
 import kotlinx.coroutines.launch
 
@@ -126,7 +127,9 @@ fun ExternalArticleReaderScreen(
         }
     }
 
-    val effectiveAppId = activeAppId.ifBlank { liveArticle.appId.ifBlank { "APPSC_GROUP_2" } }
+    val effectiveAppId = TenantAuthManager.normalizeInternalAppId(
+        activeAppId.ifBlank { liveArticle.appId.ifBlank { "APPSC_GROUP_2" } }
+    ).ifBlank { "APPSC_GROUP_2" }
     val readerLanguages = remember(effectiveAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
     }
@@ -137,38 +140,45 @@ fun ExternalArticleReaderScreen(
     var translationError by remember(liveArticle.id, selectedLangCode) { mutableStateOf<String?>(null) }
     var translationRetryNonce by remember(liveArticle.id, selectedLangCode) { mutableIntStateOf(0) }
 
-    // Auto-translate external article on-demand when user switches language
-    LaunchedEffect(liveArticle.id, selectedLangCode, liveArticle.content, translationRetryNonce) {
-        if (selectedLangCode != "en") {
-            val needsBodyTranslation = liveArticle.content.isNotBlank() &&
-                liveArticle.localizedContents[selectedLangCode].isNullOrBlank()
-            val needsAnyTranslation = !liveArticle.hasLocalizedText(selectedLangCode)
-            if (needsBodyTranslation || needsAnyTranslation) {
-                isTranslatingArticle = true
-                translationError = null
-                val existsInStore = SampleData.currentAffairsState.any { it.id == liveArticle.id }
-                val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForCurrentAffair(
-                    context = context,
-                    article = liveArticle,
-                    targetLanguageCodes = listOf(selectedLangCode),
-                    forceRefresh = translationRetryNonce > 0,
-                    persistToStore = existsInStore
-                )
-                isTranslatingArticle = false
-                if (res.preparedLanguages.contains(selectedLangCode) || updated.hasLocalizedText(selectedLangCode)) {
-                    val stamped = updated.copy(updatedAt = maxOf(updated.updatedAt, System.currentTimeMillis()))
-                    localFetchedOverride = stamped
-                    if (existsInStore) {
-                        SampleData.upsertCurrentAffairLocalOnly(stamped)
-                    }
-                } else {
-                    translationError = res.failedLanguages[selectedLangCode]
-                        ?: res.fetchError
-                        ?: "Unable to translate article right now. Tap Retry."
-                }
-            }
-        } else {
+    // Auto-translate external article on-demand after any initial body fetch finishes
+    LaunchedEffect(liveArticle.id, selectedLangCode, liveArticle.content, isFetchingBody, translationRetryNonce) {
+        if (selectedLangCode == "en") {
+            isTranslatingArticle = false
             translationError = null
+            return@LaunchedEffect
+        }
+        if (isFetchingBody) return@LaunchedEffect
+
+        val needsBodyTranslation = liveArticle.content.isNotBlank() &&
+            liveArticle.localizedContents[selectedLangCode].isNullOrBlank()
+        val needsTitleTranslation = liveArticle.title.isNotBlank() &&
+            liveArticle.localizedTitles[selectedLangCode].isNullOrBlank()
+        val needsAnyTranslation = !liveArticle.hasLocalizedText(selectedLangCode)
+        if (needsBodyTranslation || needsTitleTranslation || needsAnyTranslation) {
+            isTranslatingArticle = true
+            translationError = null
+            val existsInStore = SampleData.currentAffairsState.any { it.id == liveArticle.id }
+            val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForCurrentAffair(
+                context = context,
+                article = liveArticle,
+                targetLanguageCodes = listOf(selectedLangCode),
+                forceRefresh = translationRetryNonce > 0,
+                persistToStore = existsInStore
+            )
+            isTranslatingArticle = false
+            val bodyComplete = updated.content.isBlank() ||
+                !updated.localizedContents[selectedLangCode].isNullOrBlank()
+            if ((res.preparedLanguages.contains(selectedLangCode) || updated.hasLocalizedText(selectedLangCode)) && bodyComplete) {
+                val stamped = updated.copy(updatedAt = maxOf(updated.updatedAt, System.currentTimeMillis()))
+                localFetchedOverride = stamped
+                if (existsInStore) {
+                    SampleData.upsertCurrentAffairLocalOnly(stamped)
+                }
+            } else {
+                translationError = res.failedLanguages[selectedLangCode]
+                    ?: res.fetchError
+                    ?: "Unable to translate article right now. Tap Retry."
+            }
         }
     }
     LaunchedEffect(availableLanguages) {
@@ -178,7 +188,9 @@ fun ExternalArticleReaderScreen(
     }
 
     val hasLocalizedForSelected = remember(liveArticle, selectedLangCode) {
-        selectedLangCode != "en" && liveArticle.hasLocalizedText(selectedLangCode)
+        selectedLangCode != "en" &&
+            liveArticle.hasLocalizedText(selectedLangCode) &&
+            (liveArticle.content.isBlank() || !liveArticle.localizedContents[selectedLangCode].isNullOrBlank())
     }
     val displayLangCode = if (selectedLangCode != "en" && hasLocalizedForSelected) selectedLangCode else "en"
     val isApprovedTranslation = remember(liveArticle, displayLangCode) {

@@ -273,6 +273,9 @@ object CurrentAffairsDepartmentEngine {
         )
     }
 
+    fun filterStandaloneArticlesForStudents(articles: List<CurrentAffair>): List<CurrentAffair> =
+        articles.filter { !it.isExternalArticle && !it.id.startsWith("linked_article_", ignoreCase = true) }
+
     /**
      * Combines standalone articles + embedded edition articles, deduplicating by ID,
      * filtering to published live articles, honoring Admin featured/hidden/custom-order config,
@@ -287,14 +290,21 @@ object CurrentAffairsDepartmentEngine {
     ): List<CurrentAffair> {
         val byId = LinkedHashMap<String, CurrentAffair>()
         standaloneArticles.forEach { art ->
-            if (isArticleVisibleToUsers(art, nowDate, nowTime) && !art.isExternalArticle) {
+            if (isArticleVisibleToUsers(art, nowDate, nowTime) &&
+                !art.isExternalArticle &&
+                !art.id.startsWith("linked_article_", ignoreCase = true)
+            ) {
                 byId[art.id] = art
             }
         }
         editions.forEach { edition ->
             if (isEditionVisibleToUsers(edition, nowDate, nowTime)) {
                 edition.articles.forEach { art ->
-                    if (!byId.containsKey(art.id) && isArticleVisibleToUsers(art, nowDate, nowTime) && !art.isExternalArticle) {
+                    if (!byId.containsKey(art.id) &&
+                        isArticleVisibleToUsers(art, nowDate, nowTime) &&
+                        !art.isExternalArticle &&
+                        !art.id.startsWith("linked_article_", ignoreCase = true)
+                    ) {
                         byId[art.id] = art
                     }
                 }

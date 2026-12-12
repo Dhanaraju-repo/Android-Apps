@@ -1143,25 +1143,6 @@ fun CurrentAffairsArticleDetailScreen(
                 trailingAction = {
                     IconButton(
                         onClick = {
-                            if (onListenArticle != null) {
-                                onListenArticle()
-                            } else {
-                                com.example.voice.VoiceLearningManager.ensureInitialized(context)
-                                com.example.voice.VoiceLearningManager.startCurrentAffairsPlayback(listOf(article), 0)
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("ca_article_listen_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Headphones,
-                            contentDescription = "Listen to article",
-                            tint = Color(0xFF7C3AED)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
                             isBookmarked = !isBookmarked
                             Toast.makeText(
                                 context,

@@ -35,7 +35,7 @@ enum class FontCustomizationCategory(
         displayName = "Subjects Names",
         shortLabel = "Subjects",
         defaultFontFamily = "Poppins",
-        defaultFontSizeSp = 17f,
+        defaultFontSizeSp = 20.5f,
         defaultFontWeight = "Bold",
         defaultLetterSpacingSp = 0.2f,
         samplePreview = "Indian Polity & Constitution"
@@ -45,7 +45,7 @@ enum class FontCustomizationCategory(
         displayName = "Units Names",
         shortLabel = "Units",
         defaultFontFamily = "Montserrat",
-        defaultFontSizeSp = 16f,
+        defaultFontSizeSp = 19.2f,
         defaultFontWeight = "Bold",
         defaultLetterSpacingSp = 0.1f,
         samplePreview = "Unit 01 • Constitutional Framework"
@@ -55,7 +55,7 @@ enum class FontCustomizationCategory(
         displayName = "Topics Names",
         shortLabel = "Topics",
         defaultFontFamily = "Inter",
-        defaultFontSizeSp = 15f,
+        defaultFontSizeSp = 18.0f,
         defaultFontWeight = "SemiBold",
         samplePreview = "Fundamental Rights & Duties"
     ),

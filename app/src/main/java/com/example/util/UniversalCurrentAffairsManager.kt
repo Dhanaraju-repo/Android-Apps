@@ -2938,9 +2938,10 @@ object UniversalCurrentAffairsManager {
     fun getCurrentAffairsWebsiteUrlsForApp(appId: String): List<com.example.model.WebUrlContentModel> {
         val clean = appId.trim()
         return currentAffairsWebUrlsState.filter {
-            it.appId.equals("ALL", ignoreCase = true) ||
-                clean.isBlank() ||
-                it.appId.equals(clean, ignoreCase = true)
+            !it.id.startsWith("linked_article_", ignoreCase = true) &&
+                (it.appId.equals("ALL", ignoreCase = true) ||
+                    clean.isBlank() ||
+                    it.appId.equals(clean, ignoreCase = true))
         }
     }
 

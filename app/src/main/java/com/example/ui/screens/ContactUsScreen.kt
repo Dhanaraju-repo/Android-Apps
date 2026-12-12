@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ContactUsConfig
+import com.example.ui.components.LightStatusBarIcons
+import com.example.ui.components.UnifiedLuxuryScreenTopBar
 import com.example.util.ContactSupportManager
 
 /**
@@ -65,10 +67,12 @@ private fun Modifier.contactCardPressAnimation(): Modifier {
 @Composable
 fun ContactUsScreen(
     onBack: () -> Unit,
+    onNavigateToHome: () -> Unit = {},
     onNavigateToFaq: () -> Unit = {},
     onNavigateToHelpCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    LightStatusBarIcons()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
@@ -82,9 +86,10 @@ fun ContactUsScreen(
     var selectedIssueCategory by remember { mutableStateOf<String?>(null) }
     var customIssueDetails by remember { mutableStateOf("") }
 
-    // Parse configurable colors with safe fallbacks matching the reference
+    // Parse configurable colors with warm pastel fallback (avoid pure white canvas)
     val screenBg = remember(config.screenBgHex) {
-        ContactUsConfig.parseHexColor(config.screenBgHex, Color(0xFFFFFFFF))
+        val parsed = ContactUsConfig.parseHexColor(config.screenBgHex, Color(0xFFFFFBF4))
+        if (parsed == Color.White) Color(0xFFFFFBF4) else parsed
     }
     val bannerBgStart = remember(config.bannerBgStartHex) {
         ContactUsConfig.parseHexColor(config.bannerBgStartHex, Color(0xFFFFFBEB))
@@ -198,94 +203,59 @@ fun ContactUsScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(screenBg)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.TopCenter
+            .navigationBarsPadding()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp) // Mobile & tablet responsive constraint
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // ==========================================
-            // 1. TOP HEADER
-            // ==========================================
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Back Button (Circular white container with subtle border & shadow)
-                Surface(
-                    onClick = onBack,
-                    shape = CircleShape,
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
-                            contentDescription = "Back",
-                            tint = primaryTextColor,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .offset(x = 2.dp)
-                        )
-                    }
-                }
-
-                // Center Title & Subtitle
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = config.headerTitle,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryTextColor,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = config.headerSubtitle,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = secondaryTextColor,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                // Support Headset Icon Button
+        UnifiedLuxuryScreenTopBar(
+            title = config.headerTitle.ifBlank { "Contact Us" },
+            subtitle = config.headerSubtitle.ifBlank { "${activeApp.name} • Candidate Support" },
+            emblemIcon = Icons.Default.SupportAgent,
+            emblemBgColor = Color(0xFFFFF0CE),
+            emblemBorderColor = Color(0xFFE7C47C),
+            emblemTintColor = Color(0xFFD97706),
+            titleColor = Color(0xFF2B1E28),
+            subtitleColor = Color(0xFF6B5363),
+            topBarBgColor = Color(0xFFFFF6EC),
+            topBarBorderColor = Color(0xFFEBD7C2),
+            onBack = onBack,
+            onNavigateToHome = onNavigateToHome,
+            trailingContent = {
                 Surface(
                     onClick = handleCallClick,
                     shape = CircleShape,
-                    color = Color(0xFFFFFDF5),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.size(44.dp)
+                    color = Color(0xFFFFF0CE),
+                    border = BorderStroke(1.dp, Color(0xFFE7C47C)),
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Headphones,
-                            contentDescription = "Support Agent",
-                            tint = Color(0xFFD97706),
-                            modifier = Modifier.size(22.dp)
+                            imageVector = Icons.Default.HeadsetMic,
+                            contentDescription = "Call Support",
+                            tint = Color(0xFFB45309),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 640.dp) // Mobile & tablet responsive constraint
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
 
             // ==========================================
             // 2. PREMIUM SUPPORT BANNER ("Your Success Matters")
@@ -967,6 +937,7 @@ fun ContactUsScreen(
                     )
                 }
             }
+        }
         }
     }
 

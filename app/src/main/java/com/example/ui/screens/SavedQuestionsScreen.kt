@@ -444,30 +444,6 @@ fun SavedQuestionsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedButton(
-                                    onClick = { onNavigateToVoiceRevision() },
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, Color(0xFF7C3AED)),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("saved_audio_revision_button")
-                                ) {
-                                    Icon(
-                                        Icons.Default.RecordVoiceOver,
-                                        contentDescription = "Audio Revision",
-                                        tint = Color(0xFF7C3AED),
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        "Audio",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
-                                        color = Color(0xFF5B21B6)
-                                    )
-                                }
-
                                 Button(
                                     onClick = {
                                         onPracticeSaved(filteredQuestions, "Bookmarked Questions Practice", 0)

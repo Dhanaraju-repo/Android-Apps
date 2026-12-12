@@ -56,9 +56,9 @@ import com.example.ui.theme.RobotoFontFamily
  * and [SubjectStyledPdfCard]. Any change here keeps exact parity across both card types.
  */
 object SubjectCardDesignTokens {
-    const val IMAGE_HEIGHT_DP = 166
+    const val IMAGE_HEIGHT_DP = 212
     const val FOOTER_HEIGHT_DP = 40
-    const val TOTAL_HEIGHT_DP = IMAGE_HEIGHT_DP + FOOTER_HEIGHT_DP // 206.dp
+    const val TOTAL_HEIGHT_DP = IMAGE_HEIGHT_DP + FOOTER_HEIGHT_DP // 252.dp
     const val CORNER_RADIUS_DP = 18
     const val BORDER_WIDTH_DP = 2
     const val SHADOW_ELEVATION_DP = 6

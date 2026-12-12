@@ -47,6 +47,7 @@ import com.example.util.RazorpayComplianceManager
 import com.example.repository.AppRepository
 import com.example.ui.theme.LocalAppConfig
 import com.example.ui.components.LightStatusBarIcons
+import com.example.ui.components.UnifiedLuxuryScreenTopBar
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.text.SimpleDateFormat
@@ -268,91 +269,31 @@ fun LegalSupportCenterScreen(
     if (currentSection == LegalDocType.CONTACT_US) {
         ContactUsScreen(
             onBack = handleBack,
+            onNavigateToHome = onNavigateToHome,
             onNavigateToFaq = { currentSection = LegalDocType.FAQ },
             onNavigateToHelpCenter = { currentSection = LegalDocType.HELP_CENTER }
         )
         return
     }
 
-    val goldAccent = Color(0xFFB45309)
+    val goldAccent = Color(0xFFD97706)
+    val headerIcon = activeDoc?.iconName?.let { getIconForName(it) } ?: currentSection?.let { getIconForType(it) } ?: Icons.Default.Support
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        val headerIcon = activeDoc?.iconName?.let { getIconForName(it) } ?: currentSection?.let { getIconForType(it) } ?: Icons.Default.Support
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFFEF3C7))
-                                .border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = headerIcon,
-                                contentDescription = null,
-                                tint = goldAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = currentTitle,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF1E293B),
-                                fontSize = 16.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${config.appName.ifBlank { "Exam Prep" }} • Official Support & Legal",
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF9A7B2C),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 4.dp)
-                    ) {
-                        IconButton(
-                            onClick = handleBack,
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color(0xFF334155)
-                            )
-                        }
-                        IconButton(
-                            onClick = onNavigateToHome,
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Home,
-                                contentDescription = "Home",
-                                tint = goldAccent
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFFFFFDF9),
-                    scrolledContainerColor = Color(0xFFFFFDF9)
-                ),
-                modifier = Modifier.shadow(2.dp)
+            UnifiedLuxuryScreenTopBar(
+                title = currentTitle,
+                subtitle = "${config.appName.ifBlank { "Exam Prep" }} • Official Support & Legal",
+                emblemIcon = headerIcon,
+                emblemBgColor = Color(0xFFFFF0CE),
+                emblemBorderColor = Color(0xFFE7C47C),
+                emblemTintColor = Color(0xFFD97706),
+                titleColor = Color(0xFF2B1E28),
+                subtitleColor = Color(0xFF6B5363),
+                topBarBgColor = Color(0xFFFFF6EC),
+                topBarBorderColor = Color(0xFFEBD7C2),
+                onBack = handleBack,
+                onNavigateToHome = onNavigateToHome
             )
         },
         containerColor = Color(0xFFFAF8F3)

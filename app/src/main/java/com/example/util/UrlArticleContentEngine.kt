@@ -179,6 +179,7 @@ object UrlArticleContentEngine {
                             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36"
                         )
                         connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8")
+                        connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
                         val status = connection.responseCode
                         if (status in 300..399) {
                             val location = connection.getHeaderField("Location")?.trim().orEmpty()
@@ -242,27 +243,32 @@ object UrlArticleContentEngine {
             .ifBlank { sourceUrl.trim().lowercase(Locale.US) }
         val host = ExternalArticleUtils.extractDisplayHost(sourceUrl)
 
+        val jsonLd = extractJsonLdMetadata(rawHtml)
+
         val ogTitle = extractMetaContent(rawHtml, "og:title")
         val docTitle = Regex("<title[^>]*>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE)
             .find(rawHtml)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
         val firstH1 = Regex("<h1[^>]*>([\\s\\S]*?)</h1>", RegexOption.IGNORE_CASE)
             .find(rawHtml)?.groupValues?.getOrNull(1)?.let { cleanInlineText(it) }.orEmpty()
-        val resolvedTitle = listOf(ogTitle, firstH1, docTitle)
+        val resolvedTitle = listOf(ogTitle, jsonLd.headline, firstH1, docTitle)
             .firstOrNull { it.isNotBlank() }
             .orEmpty()
             .take(240)
 
         val summary = listOf(
             extractMetaContent(rawHtml, "og:description"),
-            extractMetaContent(rawHtml, "description")
+            extractMetaContent(rawHtml, "description"),
+            jsonLd.description
         ).firstOrNull { it.isNotBlank() }.orEmpty().take(500)
 
         val author = listOf(
             extractMetaContent(rawHtml, "author"),
-            extractMetaContent(rawHtml, "article:author")
+            extractMetaContent(rawHtml, "article:author"),
+            jsonLd.author
         ).firstOrNull { it.isNotBlank() }.orEmpty()
 
         val siteName = extractMetaContent(rawHtml, "og:site_name")
+            .ifBlank { jsonLd.publisher }
             .ifBlank { host }
         val canonicalUrl = Regex(
             "<link\\b[^>]*rel=[\"']canonical[\"'][^>]*href=[\"']([^\"']+)[\"'][^>]*>|<link\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*rel=[\"']canonical[\"'][^>]*>",
@@ -274,34 +280,37 @@ object UrlArticleContentEngine {
         val publishedDate = listOf(
             extractMetaContent(rawHtml, "article:published_time"),
             extractMetaContent(rawHtml, "pubdate"),
+            jsonLd.datePublished,
             Regex("<time\\b[^>]*datetime=[\"']([^\"']+)[\"'][^>]*>", RegexOption.IGNORE_CASE)
                 .find(rawHtml)?.groupValues?.getOrNull(1).orEmpty()
         ).firstOrNull { it.isNotBlank() }.orEmpty().take(10)
 
-        val ogImage = resolveHttpUrl(sourceUrl, extractMetaContent(rawHtml, "og:image"))
+        val ogImage = resolveHttpUrl(sourceUrl, extractMetaContent(rawHtml, "og:image").ifBlank { jsonLd.image })
         val collectedImages = linkedSetOf<String>().apply {
             if (ogImage.isNotBlank()) add(ogImage)
         }
 
-        val cleanedHtml = rawHtml
+        val cleanedWithoutChrome = rawHtml
             .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<noscript[\\s\\S]*?</noscript>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<svg[\\s\\S]*?</svg>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<nav[\\s\\S]*?</nav>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<footer[\\s\\S]*?</footer>", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("<header[\\s\\S]*?</header>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<aside[\\s\\S]*?</aside>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<form[\\s\\S]*?</form>", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("<!--[\\s\\S]*?-->"), " ")
 
-        val scopeRaw = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
-            .find(cleanedHtml)?.groupValues?.getOrNull(1)
+        val articleOrMainScope = Regex("<article[^>]*>([\\s\\S]*?)</article>", RegexOption.IGNORE_CASE)
+            .find(cleanedWithoutChrome)?.groupValues?.getOrNull(1)
             ?: Regex("<main[^>]*>([\\s\\S]*?)</main>", RegexOption.IGNORE_CASE)
-                .find(cleanedHtml)?.groupValues?.getOrNull(1)
-            ?: Regex("<body[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
-                .find(cleanedHtml)?.groupValues?.getOrNull(1)
-            ?: cleanedHtml
+                .find(cleanedWithoutChrome)?.groupValues?.getOrNull(1)
+
+        val scopeRaw = articleOrMainScope
+            ?: (Regex("<body[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
+                .find(cleanedWithoutChrome)?.groupValues?.getOrNull(1)
+                ?: cleanedWithoutChrome)
+                .replace(Regex("<header[\\s\\S]*?</header>", RegexOption.IGNORE_CASE), " ")
 
         // Tag <ol> list items with explicit ordinal indices so ordered lists retain numbering
         val scopeHtml = Regex("<ol\\b[^>]*>([\\s\\S]*?)</ol>", RegexOption.IGNORE_CASE)
@@ -369,16 +378,21 @@ object UrlArticleContentEngine {
             }
         }
 
-        val finalMarkdown = markdownLines
-            .joinToString("\n")
-            .trim()
-            .ifBlank {
-                cleanInlineTextPreservingFormatting(scopeHtml, sourceUrl)
-                    .split(Regex("(?<=\\.)\\s{2,}|\\n+"))
-                    .filter { it.trim().length > 12 }
-                    .joinToString("\n")
-            }
-            .ifBlank { summary }
+        val textLineCount = markdownLines.count { !it.startsWith("![") }
+        val jsonLdBody = formatPlainBodyToMarkdown(jsonLd.articleBody)
+        val finalMarkdown = if (textLineCount >= 2) {
+            markdownLines.joinToString("\n").trim()
+        } else {
+            markdownLines.joinToString("\n").trim()
+                .takeIf { it.isNotBlank() && jsonLdBody.length <= it.length }
+                ?: jsonLdBody.ifBlank {
+                    cleanInlineTextPreservingFormatting(scopeHtml, sourceUrl)
+                        .split(Regex("(?<=\\.)\\s{2,}|\\n+"))
+                        .filter { it.trim().length > 12 }
+                        .joinToString("\n")
+                }
+                .ifBlank { summary }
+        }
 
         val finalSummary = summary.ifBlank {
             finalMarkdown.lines()
@@ -402,6 +416,122 @@ object UrlArticleContentEngine {
             contentHash = hash,
             fetchedAt = System.currentTimeMillis()
         )
+    }
+
+    private data class JsonLdArticleMetadata(
+        val headline: String = "",
+        val description: String = "",
+        val articleBody: String = "",
+        val author: String = "",
+        val publisher: String = "",
+        val datePublished: String = "",
+        val image: String = ""
+    )
+
+    private fun extractJsonLdMetadata(html: String): JsonLdArticleMetadata {
+        val scriptRegex = Regex(
+            "<script\\b[^>]*type=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>",
+            RegexOption.IGNORE_CASE
+        )
+        var headline = ""
+        var description = ""
+        var articleBody = ""
+        var author = ""
+        var publisher = ""
+        var datePublished = ""
+        var image = ""
+
+        fun inspectElement(elem: com.google.gson.JsonElement?) {
+            if (elem == null || elem.isJsonNull) return
+            if (elem.isJsonArray) {
+                elem.asJsonArray.forEach { inspectElement(it) }
+                return
+            }
+            if (!elem.isJsonObject) return
+            val obj = elem.asJsonObject
+            if (obj.has("@graph")) {
+                inspectElement(obj.get("@graph"))
+            }
+            if (headline.isBlank()) {
+                headline = obj.get("headline")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                    .ifBlank { obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty() }
+            }
+            if (description.isBlank()) {
+                description = obj.get("description")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+            }
+            if (articleBody.isBlank()) {
+                articleBody = obj.get("articleBody")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+            }
+            if (datePublished.isBlank()) {
+                datePublished = obj.get("datePublished")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+            }
+            if (author.isBlank()) {
+                val authorEl = obj.get("author")
+                author = when {
+                    authorEl == null || authorEl.isJsonNull -> ""
+                    authorEl.isJsonPrimitive -> authorEl.asString.trim()
+                    authorEl.isJsonObject -> authorEl.asJsonObject.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                    authorEl.isJsonArray -> authorEl.asJsonArray.firstOrNull()?.let { first ->
+                        if (first.isJsonObject) first.asJsonObject.get("name")?.asString?.trim().orEmpty()
+                        else if (first.isJsonPrimitive) first.asString.trim() else ""
+                    }.orEmpty()
+                    else -> ""
+                }
+            }
+            if (publisher.isBlank()) {
+                val pubEl = obj.get("publisher")
+                if (pubEl != null && pubEl.isJsonObject) {
+                    publisher = pubEl.asJsonObject.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                }
+            }
+            if (image.isBlank()) {
+                val imgEl = obj.get("image")
+                image = when {
+                    imgEl == null || imgEl.isJsonNull -> ""
+                    imgEl.isJsonPrimitive -> imgEl.asString.trim()
+                    imgEl.isJsonObject -> imgEl.asJsonObject.get("url")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                    imgEl.isJsonArray -> imgEl.asJsonArray.firstOrNull()?.let { first ->
+                        if (first.isJsonPrimitive) first.asString.trim()
+                        else if (first.isJsonObject) first.asJsonObject.get("url")?.asString?.trim().orEmpty() else ""
+                    }.orEmpty()
+                    else -> ""
+                }
+            }
+        }
+
+        scriptRegex.findAll(html).forEach { match ->
+            val jsonRaw = match.groupValues[1].trim()
+            if (jsonRaw.isNotBlank()) {
+                runCatching {
+                    com.google.gson.JsonParser.parseString(jsonRaw)
+                }.getOrNull()?.let { inspectElement(it) }
+            }
+        }
+
+        return JsonLdArticleMetadata(
+            headline = decodeHtmlEntities(headline),
+            description = decodeHtmlEntities(description),
+            articleBody = decodeHtmlEntities(articleBody),
+            author = decodeHtmlEntities(author),
+            publisher = decodeHtmlEntities(publisher),
+            datePublished = datePublished,
+            image = image
+        )
+    }
+
+    private fun formatPlainBodyToMarkdown(rawBody: String): String {
+        val cleaned = rawBody.replace("\r\n", "\n").trim()
+        if (cleaned.isBlank()) return ""
+        val paragraphs = cleaned.split(Regex("\\n+"))
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .filter { it.isNotBlank() }
+        if (paragraphs.size >= 2) {
+            return paragraphs.joinToString("\n")
+        }
+        return cleaned.split(Regex("(?<=[.!?])\\s+(?=[A-Z0-9])"))
+            .chunked(2)
+            .joinToString("\n") { it.joinToString(" ").trim() }
+            .trim()
     }
 
     private fun extractMetaContent(html: String, nameOrProp: String): String {
@@ -663,7 +793,8 @@ object UrlArticleContentEngine {
         for (lang in nonEnglishTargets) {
             val alreadyValidSameHash = !forceRefresh && !sourceChanged &&
                 article.hasLocalizedText(lang) &&
-                (!effectiveContent.isNotBlank() || !contents[lang].isNullOrBlank()) &&
+                (effectiveTitle.isBlank() || !titles[lang].isNullOrBlank()) &&
+                (effectiveContent.isBlank() || !contents[lang].isNullOrBlank()) &&
                 article.resolvedTranslationStatus(lang) != TranslationWorkflowStatus.FAILED
             if (alreadyValidSameHash) {
                 prepared.add(lang)
@@ -817,7 +948,8 @@ object UrlArticleContentEngine {
         for (lang in nonEnglishTargets) {
             val alreadyValidSameHash = !forceRefresh && !sourceChanged &&
                 urlModel.hasLocalizedText(lang) &&
-                (!effectiveContent.isNotBlank() || !contents[lang].isNullOrBlank()) &&
+                (effectiveTitle.isBlank() || !titles[lang].isNullOrBlank()) &&
+                (effectiveContent.isBlank() || !contents[lang].isNullOrBlank()) &&
                 urlModel.resolvedTranslationStatus(lang) != TranslationWorkflowStatus.FAILED
             if (alreadyValidSameHash) {
                 prepared.add(lang)

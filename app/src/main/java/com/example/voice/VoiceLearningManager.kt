@@ -853,7 +853,7 @@ object VoiceLearningManager {
         if (!isOnline()) {
             val offlineMsg = VoiceTutorMessage(
                 role = "assistant",
-                text = "You are offline. AI Voice Tutor requires an internet connection, while Audio Lessons and Smart Revision work offline.",
+                text = "You are offline. AI Voice Tutor requires an internet connection, while Audio Lessons work offline.",
                 languageCode = lang,
                 isError = true
             )
@@ -980,7 +980,6 @@ object VoiceLearningManager {
                 val prev = speeds.getOrElse((idx - 1).coerceAtLeast(0)) { 1.0f }
                 setSpeechSpeed(prev)
             }
-            VoiceCommandType.START_SMART_REVISION -> startSmartRevisionPlayback()
             VoiceCommandType.EXIT_VOICE_MODE -> stopPlayback()
             else -> Unit
         }

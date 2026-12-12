@@ -214,7 +214,7 @@ fun RazorpayComplianceHubCard(
                             Text(
                                 text = "1. Tap 'Download / Share Compliance Website (.zip)' below.\n" +
                                     "2. Open https://app.netlify.com/drop (or Firebase Hosting / GitHub Pages) and upload the ZIP file.\n" +
-                                    "3. Copy your new public HTTPS domain (e.g. https://appsc-group2-sobha.netlify.app) and paste it in Step 2 below to generate all 6 exact Razorpay URLs!",
+                                    "3. Copy your new public HTTPS domain (e.g. https://appsc-group2-academy.netlify.app) and paste it in Step 2 below to generate all 6 exact Razorpay URLs!",
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp,
                                 color = Color(0xFF14532D)
