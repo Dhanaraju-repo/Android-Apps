@@ -135,4 +135,45 @@ class CurrentAffairsEnglishTranslationAndLoaderTest {
         )
         assertTrue(CurrentAffairsTranslationManager.isTranslationApprovedForStudent(verifiedQ, "te"))
     }
+
+    @Test
+    fun testUserProvidedArrayJsonStructure() {
+        val userJson = """
+            [
+              {
+                "question": "What is the total budgetary outlay approved for the Sagarmala 2.0 Scheme?",
+                "options": {
+                  "A": "₹5,400 crore",
+                  "B": "₹8,872.85 crore",
+                  "C": "₹10,000 crore",
+                  "D": "₹12,500 crore"
+                },
+                "correct_answer": "B",
+                "explanation": "The Union Cabinet approved Sagarmala 2.0 with a total budgetary outlay of ₹8,872.85 crore."
+              },
+              {
+                "question": "India and which country formally launched the Energy Security Partnership in December 2026?",
+                "options": {
+                  "A": "France",
+                  "B": "Japan",
+                  "C": "United States",
+                  "D": "Australia"
+                },
+                "correct_answer": "C",
+                "explanation": "India and the United States formally launched the Energy Security Partnership."
+              }
+            ]
+        """.trimIndent()
+
+        val parsedRes = CurrentAffairsTranslationManager.validateAndParseEnglishCaJson(userJson, "December", "2026")
+        assertTrue(parsedRes.isSuccess)
+        val preview = parsedRes.getOrNull()
+        assertNotNull(preview)
+        assertEquals("December", preview!!.month)
+        assertEquals("2026", preview.year)
+        assertEquals(2, preview.questions.size)
+        assertEquals("B", preview.questions[0].correctOption)
+        assertEquals("C", preview.questions[1].correctOption)
+        assertEquals("₹8,872.85 crore", preview.questions[0].options["B"])
+    }
 }

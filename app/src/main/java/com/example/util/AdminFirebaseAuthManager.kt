@@ -116,9 +116,9 @@ sealed class AdminPasswordResetResult {
  */
 object AdminFirebaseAuthManager {
     private const val TAG = "AdminFirebaseAuth"
-    private const val AUTH_OPERATION_TIMEOUT_MS = 20_000L
-    private const val FIRESTORE_CONFIG_TIMEOUT_MS = 4_000L
-    private const val VERIFIED_SESSION_CACHE_TTL_MS = 60_000L
+    private const val AUTH_OPERATION_TIMEOUT_MS = 15_000L
+    private const val FIRESTORE_CONFIG_TIMEOUT_MS = 500L
+    private const val VERIFIED_SESSION_CACHE_TTL_MS = 120_000L
 
     private data class VerifiedAdminSessionCacheEntry(
         val uid: String,

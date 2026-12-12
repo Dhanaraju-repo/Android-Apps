@@ -492,28 +492,7 @@ fun WebUrlArticleReaderScreen(
                         }
                     }
 
-                    if (targetUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = { ContentStatisticsEngine.openExternalUrlSafely(context, targetUrl) },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("web_url_open_source_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "View Original Source ($sourceLabel)",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CaPalette.InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+
 
                     Spacer(modifier = Modifier.height(12.dp))
                 }

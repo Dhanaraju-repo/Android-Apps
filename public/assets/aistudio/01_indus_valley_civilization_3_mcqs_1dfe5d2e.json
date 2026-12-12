@@ -1,0 +1,38 @@
+{
+  "topic": "Indus Valley Civilization / Harappan Civilization",
+  "questions": [
+    {
+      "id": "IVC-HQ-001",
+      "question": "The mature phase of the Harappan urban civilization is generally dated to",
+      "options": {
+        "A": "c. 2600–1900 BCE",
+        "B": "c. 3200–2800 BCE",
+        "C": "c. 1500–600 BCE",
+        "D": "c. 600–300 BCE"
+      },
+      "answer": "c. 2600–1900 BCE"
+    },
+    {
+      "id": "IVC-HQ-002",
+      "question": "The earliest widely recognized urban phase of the Indus/Harappan civilization developed from",
+      "options": {
+        "A": "Earlier regional and Early Harappan traditions",
+        "B": "Vedic mahajanapadas",
+        "C": "Gupta settlements",
+        "D": "Mauryan urban centres"
+      },
+      "answer": "Earlier regional and Early Harappan traditions"
+    },
+    {
+      "id": "IVC-HQ-003",
+      "question": "The term “Harappan Civilization” is derived from",
+      "options": {
+        "A": "Harappa, the type-site",
+        "B": "Lothal, the port settlement",
+        "C": "Dholavira, the water-management centre",
+        "D": "Mohenjo-daro, the largest city"
+      },
+      "answer": "Harappa, the type-site"
+    }
+  ]
+}

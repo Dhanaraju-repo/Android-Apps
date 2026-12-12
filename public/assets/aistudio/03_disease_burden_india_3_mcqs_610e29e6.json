@@ -1,0 +1,74 @@
+{
+  "subject_topic": "Disease burden in India",
+  "items": [
+    {
+      "question_id": "disease_burden_india_001",
+      "stem": "Disease burden broadly refers to:",
+      "choices": [
+        {
+          "label": "A",
+          "text": "The impact of diseases and health conditions on a population, including illness, disability and premature death"
+        },
+        {
+          "label": "B",
+          "text": "Only the number of hospitals"
+        },
+        {
+          "label": "C",
+          "text": "Only deaths from infectious diseases"
+        },
+        {
+          "label": "D",
+          "text": "Only healthcare expenditure"
+        }
+      ],
+      "correct_answer_text": "The impact of diseases and health conditions on a population, including illness, disability and premature death"
+    },
+    {
+      "question_id": "disease_burden_india_002",
+      "stem": "DALY stands for:",
+      "choices": [
+        {
+          "label": "A",
+          "text": "Disability-Adjusted Life Year"
+        },
+        {
+          "label": "B",
+          "text": "Disease-Adjusted Life Yield"
+        },
+        {
+          "label": "C",
+          "text": "Disability-Affected Life Year"
+        },
+        {
+          "label": "D",
+          "text": "Death-Adjusted Living Year"
+        }
+      ],
+      "correct_answer_text": "Disability-Adjusted Life Year"
+    },
+    {
+      "question_id": "disease_burden_india_003",
+      "stem": "One DALY can be interpreted broadly as:",
+      "choices": [
+        {
+          "label": "A",
+          "text": "One lost year of healthy life"
+        },
+        {
+          "label": "B",
+          "text": "One year spent in hospital"
+        },
+        {
+          "label": "C",
+          "text": "One year of employment lost only"
+        },
+        {
+          "label": "D",
+          "text": "One death in a population"
+        }
+      ],
+      "correct_answer_text": "One lost year of healthy life"
+    }
+  ]
+}

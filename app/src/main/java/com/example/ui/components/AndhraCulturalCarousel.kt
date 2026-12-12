@@ -63,9 +63,7 @@ fun AndhraCulturalCarousel(
 
     val loadedSlides = remember(items) {
         mutableStateMapOf<Int, Boolean>().apply {
-            items.forEachIndexed { idx, item ->
-                if (item.imageUrl.isBlank()) put(idx, true)
-            }
+            items.forEachIndexed { idx, _ -> put(idx, true) }
         }
     }
 
@@ -100,17 +98,16 @@ fun AndhraCulturalCarousel(
 
     val fadeAlpha = remember { Animatable(1f) }
 
-    val isRequestedLoaded = loadedSlides[requestedPage] == true
-    LaunchedEffect(requestedPage, isRequestedLoaded) {
+    LaunchedEffect(requestedPage) {
         val target = requestedPage.coerceIn(0, (safeSize - 1).coerceAtLeast(0))
-        if (target != currentVisiblePage && (loadedSlides[target] == true || items[target].imageUrl.isBlank())) {
+        if (target != currentVisiblePage) {
             backdropPage = currentVisiblePage
             currentVisiblePage = target
             fadeAlpha.snapTo(0f)
             fadeAlpha.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 420,
+                    durationMillis = 380,
                     easing = FastOutSlowInEasing
                 )
             )

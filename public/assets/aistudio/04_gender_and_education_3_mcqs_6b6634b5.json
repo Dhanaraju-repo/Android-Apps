@@ -1,0 +1,43 @@
+{
+  "title": "Gender and Education",
+  "units": [
+    {
+      "name": "Meaning of Gender",
+      "questions": [
+        {
+          "uid": "gender_education_001",
+          "prompt": "Gender refers to",
+          "choices": {
+            "A": "Socially constructed roles, expectations and relations associated with being male, female or another identity",
+            "B": "Biological chromosomes only",
+            "C": "Age-related development only",
+            "D": "Economic status only"
+          },
+          "key": "Socially constructed roles, expectations and relations associated with being male, female or another identity"
+        },
+        {
+          "uid": "gender_education_002",
+          "prompt": "Sex primarily refers to",
+          "choices": {
+            "A": "Biological characteristics",
+            "B": "Social expectations only",
+            "C": "School achievement",
+            "D": "Occupational status"
+          },
+          "key": "Biological characteristics"
+        },
+        {
+          "uid": "gender_education_003",
+          "prompt": "The main difference between sex and gender is that",
+          "choices": {
+            "A": "Sex is primarily biological while gender is socially constructed",
+            "B": "Both are exactly identical concepts",
+            "C": "Gender is always biological",
+            "D": "Sex is determined only by culture"
+          },
+          "key": "Sex is primarily biological while gender is socially constructed"
+        }
+      ]
+    }
+  ]
+}

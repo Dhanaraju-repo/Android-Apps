@@ -1,0 +1,43 @@
+{
+  "topic": "Andhra Cholas",
+  "subtopics": [
+    {
+      "subtopic": "Origins, Renadu & Historical Background",
+      "mcqs": [
+        {
+          "id": "andhra_cholas_001",
+          "question": "Which dynasty is commonly referred to as the Renati Cholas in Andhra history?",
+          "options": {
+            "A": "The Imperial Cholas of Thanjavur",
+            "B": "The Cholas who ruled the Renadu region",
+            "C": "The Pallavas of Kanchi",
+            "D": "The Eastern Chalukyas of Vengi"
+          },
+          "answer": "The Cholas who ruled the Renadu region"
+        },
+        {
+          "id": "andhra_cholas_002",
+          "question": "What does the term Renati Cholas primarily indicate?",
+          "options": {
+            "A": "Cholas associated with the Renadu region",
+            "B": "Cholas of northern Bengal",
+            "C": "Cholas of Kerala",
+            "D": "Cholas of Kashmir"
+          },
+          "answer": "Cholas associated with the Renadu region"
+        },
+        {
+          "id": "andhra_cholas_003",
+          "question": "Which broad area is associated with the Renadu Cholas?",
+          "options": {
+            "A": "Present-day Rayalaseema region of Andhra Pradesh",
+            "B": "Coastal Bengal",
+            "C": "Kashmir Valley",
+            "D": "Malwa"
+          },
+          "answer": "Present-day Rayalaseema region of Andhra Pradesh"
+        }
+      ]
+    }
+  ]
+}

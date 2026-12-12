@@ -1,0 +1,43 @@
+{
+  "topic_name": "Demographic Features of Telangana Economy",
+  "subtopic_groups": [
+    {
+      "heading": "Population Size and Census Basics",
+      "question_bank": [
+        {
+          "number": "tg_demo_001",
+          "text": "According to the 2011 Census, the population of Telangana was",
+          "answers": {
+            "A": "2,50,03,674",
+            "B": "3,50,03,674",
+            "C": "4,50,03,674",
+            "D": "5,50,03,674"
+          },
+          "correct": "3,50,03,674"
+        },
+        {
+          "number": "tg_demo_002",
+          "text": "The approximate population of Telangana according to the 2011 Census was",
+          "answers": {
+            "A": "2.50 crore",
+            "B": "3.50 crore",
+            "C": "4.50 crore",
+            "D": "5.50 crore"
+          },
+          "correct": "3.50 crore"
+        },
+        {
+          "number": "tg_demo_003",
+          "text": "Telangana’s population in 2011 was approximately what percentage of India’s population?",
+          "answers": {
+            "A": "1.89%",
+            "B": "2.89%",
+            "C": "3.89%",
+            "D": "4.89%"
+          },
+          "correct": "2.89%"
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import com.example.util.UniversalCurrentAffairsManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -2223,8 +2224,14 @@ fun RichFormattedText(
     val lines = remember(rawText) { rawText.lines() }
     val imageRegex = remember { Regex("^!\\[([^\\]]*)\\]\\((https?://[^)\\s]+)\\)$") }
     val orderedListRegex = remember { Regex("^(\\d+)\\.\\s+(.+)$") }
+    var clickedLinkUrl by remember { mutableStateOf<String?>(null) }
     val openLink: (String) -> Unit = remember(context) {
-        { url -> com.example.util.ContentStatisticsEngine.openExternalUrlSafely(context, url) }
+        { url ->
+            val clean = url.trim()
+            if (clean.isNotBlank()) {
+                clickedLinkUrl = clean
+            }
+        }
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -2409,6 +2416,39 @@ fun RichFormattedText(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    clickedLinkUrl?.let { linkUrl ->
+        val existing = remember(linkUrl) {
+            SampleData.webUrlContentsState.find { it.url.equals(linkUrl, ignoreCase = true) || it.normalizedUrl.equals(linkUrl, ignoreCase = true) }
+                ?: UniversalCurrentAffairsManager.currentAffairsWebUrlsState.find { it.url.equals(linkUrl, ignoreCase = true) || it.normalizedUrl.equals(linkUrl, ignoreCase = true) }
+        }
+        val targetDoc = existing ?: com.example.model.WebUrlContentModel(
+            id = "linked_article_${linkUrl.hashCode()}",
+            appId = SampleData.currentActiveAppId.value,
+            title = "Linked Article",
+            url = linkUrl,
+            normalizedUrl = linkUrl,
+            sourceHost = runCatching { android.net.Uri.parse(linkUrl).host ?: "article" }.getOrDefault("article"),
+            isPublished = true,
+            uploadedAt = System.currentTimeMillis()
+        )
+
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { clickedLinkUrl = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = CaPalette.IvoryBg) {
+                WebUrlArticleReaderScreen(
+                    urlDocId = targetDoc.id,
+                    isUniversalCa = true,
+                    fallbackUrlDoc = targetDoc,
+                    levelLabel = "LINKED ARTICLE",
+                    onBack = { clickedLinkUrl = null },
+                    onHome = { clickedLinkUrl = null }
+                )
             }
         }
     }

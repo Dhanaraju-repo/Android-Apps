@@ -1,10 +1,14 @@
 package com.example.util
 
 import android.content.Context
-import com.example.ui.screens.QuoteItem
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
+
+data class QuoteItem(
+    val text: String,
+    val author: String
+)
 
 /**
  * Dedicated provider for inspirational educational quotes displayed on the

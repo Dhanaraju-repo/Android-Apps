@@ -46,15 +46,18 @@ object SyllabusJsonParser {
 
     // Core hierarchy and question keys that must ALWAYS be preserved
     private val CORE_MCQ_KEYS = setOf(
-        "topic", "topic_name", "topicid", "topic_id",
+        "topic", "topic_name", "topicid", "topic_id", "subject_topic", "title",
         "subtopics", "subtopic", "subtopic_name", "subtopicname",
         "subtopictitle", "subtopic_title", "subtopicid", "subtopic_id", "sub_topic",
-        "section", "set_name", "setname",
-        "mcqs", "questions", "items", "question", "questiontext", "question_text", "q",
-        "options", "optiona", "optionb", "optionc", "optiond",
-        "a", "b", "c", "d", "e", "f", "answer", "right_answer", "rightanswer", "correct_answer", "correctanswer",
-        "correctoption", "correct_option", "correct", "right_answer_index", "answerindex",
-        "id", "mcq_id", "q_id", "question_id", "qid", "questionid", "code",
+        "section", "set_name", "setname", "subtopic_groups", "heading",
+        "mcqs", "questions", "items", "question_bank",
+        "question", "questiontext", "question_text", "q", "prompt", "stem", "text",
+        "options", "optiona", "optionb", "optionc", "optiond", "choices", "answers", "label",
+        "a", "b", "c", "d", "e", "f", 
+        "answer", "right_answer", "rightanswer", "correct_answer", "correctanswer",
+        "correctoption", "correct_option", "correct", "key", "correct_answer_text",
+        "right_answer_index", "answerindex",
+        "id", "mcq_id", "q_id", "question_id", "qid", "questionid", "code", "uid", "number",
         "explanation", "explanationtext", "solution", "desc", "difficulty", "language",
         "category", "categories", "tags", "source", "year", "exam",
         "marks", "negative_marks", "negativemarks", "question_type", "questiontype",
@@ -67,7 +70,8 @@ object SyllabusJsonParser {
     fun extractSubtopicName(obj: JSONObject): String {
         val keys = listOf(
             "subtopic", "subtopicName", "subtopic_name", "subtopicTitle", "subtopic_title",
-            "subtopicId", "subtopic_id", "sub_topic", "subTopic", "section", "setName", "set_name"
+            "subtopicId", "subtopic_id", "sub_topic", "subTopic", "section", "setName", "set_name",
+            "name", "heading"
         )
         for (k in keys) {
             val v = obj.optString(k, "").trim()
@@ -85,7 +89,9 @@ object SyllabusJsonParser {
             "correctAnswer",
             "correctOption",
             "correct_option",
-            "correct"
+            "correct",
+            "key",
+            "correct_answer_text"
         )
         for (k in keys) {
             val v = obj.optString(k, "").trim()
@@ -101,7 +107,7 @@ object SyllabusJsonParser {
         "no explanations", "descriptions", "description", "generation instructions",
         "generation_instructions", "ai instructions", "ai_instructions", "metadata",
         "validation instructions", "validation_instructions", "comments", "comment",
-        "total_mcqs", "notes", "prompt", "system_instructions", "instructions",
+        "total_mcqs", "notes", "system_instructions", "instructions",
         "guidelines", "meta", "summary", "coverage", "unique_mcqs", "a_d_options",
         "full_text_answers", "no_answer_option_field", "no_assertion_reason",
         "no_assertion_and_reason", "no_explanations", "system_rules", "admin_rules"
@@ -297,43 +303,136 @@ object SyllabusJsonParser {
         }
     }
 
+    private fun extractQuestionText(obj: JSONObject): String {
+        return obj.optString(
+            "question",
+            obj.optString("questionText", obj.optString("question_text", obj.optString("q", obj.optString("prompt", obj.optString("stem", obj.optString("text", ""))))))
+        ).trim()
+    }
+
+    private fun extractQuestionId(obj: JSONObject): String {
+        return obj.optString("id", obj.optString("mcq_id", obj.optString("q_id", obj.optString("question_id", obj.optString("qid", obj.optString("questionId", obj.optString("code", obj.optString("uid", obj.optString("number", ""))))))))).trim()
+    }
+
+    private fun extractOptionsMap(obj: JSONObject): LinkedHashMap<String, String> {
+        val optionsMap = linkedMapOf<String, String>()
+        if (obj.has("options")) {
+            val optVal = obj.get("options")
+            if (optVal is JSONObject) {
+                listOf("A", "B", "C", "D").forEach { k ->
+                    val v = optVal.optString(k, optVal.optString(k.lowercase(), "")).trim()
+                    if (v.isNotEmpty()) optionsMap[k] = v
+                }
+                val keys = optVal.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val normK = k.uppercase().trim()
+                    if (!optionsMap.containsKey(normK)) {
+                        optionsMap[normK] = optVal.optString(k, "").trim()
+                    }
+                }
+            } else if (optVal is JSONArray) {
+                val labels = listOf("A", "B", "C", "D", "E", "F")
+                for (k in 0 until optVal.length()) {
+                    val label = if (k < labels.size) labels[k] else ('A'.code + k).toChar().toString()
+                    val elem = optVal.opt(k)
+                    if (elem is JSONObject) {
+                        val lbl = elem.optString("label", elem.optString("key", label)).trim().uppercase()
+                        val txt = elem.optString("text", elem.optString("value", "")).trim()
+                        if (txt.isNotBlank()) optionsMap[lbl.ifBlank { label }] = txt
+                    } else if (elem != null) {
+                        optionsMap[label] = elem.toString().trim()
+                    }
+                }
+            }
+        } else if (obj.has("choices")) {
+            val choicesVal = obj.get("choices")
+            if (choicesVal is JSONArray) {
+                val labels = listOf("A", "B", "C", "D", "E", "F")
+                for (k in 0 until choicesVal.length()) {
+                    val label = if (k < labels.size) labels[k] else ('A'.code + k).toChar().toString()
+                    val elem = choicesVal.opt(k)
+                    if (elem is JSONObject) {
+                        val lbl = elem.optString("label", elem.optString("key", label)).trim().uppercase()
+                        val txt = elem.optString("text", elem.optString("value", "")).trim()
+                        if (txt.isNotBlank()) optionsMap[lbl.ifBlank { label }] = txt
+                    } else if (elem != null) {
+                        optionsMap[label] = elem.toString().trim()
+                    }
+                }
+            } else if (choicesVal is JSONObject) {
+                listOf("A", "B", "C", "D").forEach { k ->
+                    val v = choicesVal.optString(k, choicesVal.optString(k.lowercase(), "")).trim()
+                    if (v.isNotEmpty()) optionsMap[k] = v
+                }
+                val keys = choicesVal.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val normK = k.uppercase().trim()
+                    if (!optionsMap.containsKey(normK)) {
+                        optionsMap[normK] = choicesVal.optString(k, "").trim()
+                    }
+                }
+            }
+        } else if (obj.has("answers")) {
+            val ansObj = obj.optJSONObject("answers")
+            if (ansObj != null) {
+                listOf("A", "B", "C", "D").forEach { k ->
+                    val v = ansObj.optString(k, ansObj.optString(k.lowercase(), "")).trim()
+                    if (v.isNotEmpty()) optionsMap[k] = v
+                }
+                val keys = ansObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val normK = k.uppercase().trim()
+                    if (!optionsMap.containsKey(normK)) {
+                        optionsMap[normK] = ansObj.optString(k, "").trim()
+                    }
+                }
+            }
+        } else {
+            listOf("A", "B", "C", "D").forEach { label ->
+                val text = obj.optString("option$label", obj.optString("opt$label", obj.optString(label, obj.optString(label.lowercase(), "")))).trim()
+                if (text.isNotEmpty()) optionsMap[label] = text
+            }
+        }
+        return optionsMap
+    }
+
     private fun isHierarchyPackageObject(obj: JSONObject): Boolean {
-        val isSingleMcq = (obj.has("question") || obj.has("questionText")) &&
-            !obj.has("subtopics") && !obj.has("mcqs") && !obj.has("questions") && !obj.has("items")
+        val isSingleMcq = (obj.has("question") || obj.has("questionText") || obj.has("question_text") || obj.has("q") || obj.has("prompt") || obj.has("stem") || obj.has("text")) &&
+            !obj.has("subtopics") && !obj.has("mcqs") && !obj.has("questions") && !obj.has("items") && !obj.has("units") && !obj.has("subtopic_groups") && !obj.has("question_bank")
         if (isSingleMcq) return false
-        return obj.has("subtopics") || obj.has("topic") || obj.has("subject")
+        return obj.has("subtopics") || obj.has("topic") || obj.has("subject") || obj.has("title") || obj.has("subject_topic") || obj.has("topic_name") || obj.has("units") || obj.has("subtopic_groups") || obj.has("question_bank")
     }
 
     private fun validateSingleHierarchyPackage(obj: JSONObject): McqValidationResult {
-        val rawTopic = obj.optString("topic", obj.optString("topic_name", obj.optString("name", ""))).trim()
-        val hasSubtopics = obj.has("subtopics")
+        val rawTopic = obj.optString("topic", obj.optString("topic_name", obj.optString("subject_topic", obj.optString("title", obj.optString("name", ""))))).trim()
+        val subArray = when {
+            obj.has("subtopics") -> obj.optJSONArray("subtopics")
+            obj.has("units") -> obj.optJSONArray("units")
+            obj.has("subtopic_groups") -> obj.optJSONArray("subtopic_groups")
+            else -> null
+        }
+        val hasSubtopics = subArray != null && subArray.length() > 0
         if (rawTopic.isEmpty() && !hasSubtopics) {
-            return McqValidationResult(isValid = false, errorMessage = "Missing required 'topic' field in hierarchy JSON.")
+            return McqValidationResult(isValid = false, errorMessage = "Missing required 'topic' or 'title' field in hierarchy JSON.")
         }
         val topic = rawTopic.ifBlank { "Selected Topic" }
-        val hasDirectMcqs = obj.has("mcqs") || obj.has("questions") || obj.has("items")
+        val hasDirectMcqs = obj.has("mcqs") || obj.has("questions") || obj.has("items") || obj.has("question_bank")
 
         if (!hasSubtopics && !hasDirectMcqs) {
-            return McqValidationResult(isValid = false, errorMessage = "Topic '$topic': Missing both 'subtopics' array and direct 'mcqs' array.")
-        }
-
-        val subtopicsArr = obj.optJSONArray("subtopics")
-        if (subtopicsArr == null || subtopicsArr.length() == 0) {
-            if (hasDirectMcqs) {
-                // Topic with direct MCQs is valid (will be treated as having a "General" subtopic)
-            } else {
-                return McqValidationResult(isValid = false, errorMessage = "Topic '$topic': 'subtopics' array is empty.")
-            }
+            return McqValidationResult(isValid = false, errorMessage = "Topic '$topic': Missing subtopics/units array and direct questions array.")
         }
 
         var totalMcqs = 0
-        if (subtopicsArr != null) {
-            for (s in 0 until subtopicsArr.length()) {
-                val subItem = subtopicsArr.opt(s)
+        if (subArray != null) {
+            for (s in 0 until subArray.length()) {
+                val subItem = subArray.opt(s)
                 if (subItem !is JSONObject) {
                     return McqValidationResult(isValid = false, errorMessage = "Topic '$topic': Subtopic at index ${s + 1} is not a valid JSON object.")
                 }
-                val subName = extractSubtopicName(subItem).ifBlank { subItem.optString("name", "").trim() }
+                val subName = extractSubtopicName(subItem).ifBlank { subItem.optString("name", subItem.optString("heading", "Subtopic ${s + 1}")).trim() }
                 if (subName.isEmpty()) {
                     return McqValidationResult(isValid = false, errorMessage = "Topic '$topic': Subtopic #${s + 1} is missing a subtopic name.")
                 }
@@ -342,11 +441,12 @@ object SyllabusJsonParser {
                     subItem.has("mcqs") -> subItem.optJSONArray("mcqs")
                     subItem.has("questions") -> subItem.optJSONArray("questions")
                     subItem.has("items") -> subItem.optJSONArray("items")
+                    subItem.has("question_bank") -> subItem.optJSONArray("question_bank")
                     else -> null
                 }
 
                 if (mcqsArr == null || mcqsArr.length() == 0) {
-                    return McqValidationResult(isValid = false, errorMessage = "Topic '$topic' → Subtopic '$subName': Has no MCQs (empty or missing 'mcqs' array).")
+                    return McqValidationResult(isValid = false, errorMessage = "Topic '$topic' → Subtopic '$subName': Has no MCQs.")
                 }
 
                 for (m in 0 until mcqsArr.length()) {
@@ -363,8 +463,8 @@ object SyllabusJsonParser {
             }
         }
 
-        if (hasDirectMcqs) {
-            val mcqsArr = obj.optJSONArray("mcqs") ?: obj.optJSONArray("questions") ?: obj.optJSONArray("items")
+        if (hasDirectMcqs && subArray == null) {
+            val mcqsArr = obj.optJSONArray("mcqs") ?: obj.optJSONArray("questions") ?: obj.optJSONArray("items") ?: obj.optJSONArray("question_bank")
             if (mcqsArr != null) {
                 for (m in 0 until mcqsArr.length()) {
                     val mcqItem = mcqsArr.opt(m)
@@ -379,14 +479,14 @@ object SyllabusJsonParser {
 
         val hierarchyText = buildString {
             append("Topic: $topic")
-            if (subtopicsArr != null) append(" → ${subtopicsArr.length()} Subtopics")
+            if (subArray != null) append(" → ${subArray.length()} Subtopics/Units")
             append(" ($totalMcqs MCQs)")
         }
 
         return McqValidationResult(
             isValid = true,
             totalMcqs = totalMcqs,
-            totalSubtopics = subtopicsArr?.length() ?: 0,
+            totalSubtopics = subArray?.length() ?: 0,
             hierarchyInfo = hierarchyText
         )
     }
@@ -399,37 +499,16 @@ object SyllabusJsonParser {
     ): String? {
         val topicPrefix = if (!topicName.isNullOrBlank()) "Topic '$topicName' → " else ""
         val prefix = if (!subtopicName.isNullOrBlank()) "${topicPrefix}Subtopic '$subtopicName' - MCQ #$index" else "${topicPrefix}MCQ #$index"
-        val qId = obj.optString("id", obj.optString("mcq_id", "")).trim()
+        val qId = extractQuestionId(obj)
         val idSuffix = if (qId.isNotBlank()) " (ID: $qId)" else ""
 
-        val qText = obj.optString("question", obj.optString("questionText", obj.optString("question_text", obj.optString("q", "")))).trim()
+        val qText = extractQuestionText(obj)
         if (qText.isEmpty()) {
             return "$prefix$idSuffix: Missing or empty 'question' field."
         }
 
         // Check options
-        val optionsMap = linkedMapOf<String, String>()
-        if (obj.has("options")) {
-            val optVal = obj.get("options")
-            if (optVal is JSONObject) {
-                listOf("A", "B", "C", "D").forEach { k ->
-                    val v = optVal.optString(k, optVal.optString(k.lowercase(), "")).trim()
-                    if (v.isNotEmpty()) optionsMap[k] = v
-                }
-            } else if (optVal is JSONArray) {
-                val labels = listOf("A", "B", "C", "D")
-                for (k in 0 until optVal.length()) {
-                    val label = if (k < labels.size) labels[k] else ('A'.code + k).toChar().toString()
-                    val v = optVal.optString(k, "").trim()
-                    if (v.isNotEmpty()) optionsMap[label] = v
-                }
-            }
-        } else {
-            listOf("A", "B", "C", "D").forEach { label ->
-                val text = obj.optString("option$label", obj.optString("opt$label", obj.optString(label, obj.optString(label.lowercase(), "")))).trim()
-                if (text.isNotEmpty()) optionsMap[label] = text
-            }
-        }
+        val optionsMap = extractOptionsMap(obj)
 
         if (optionsMap.size < 2) {
             return "$prefix$idSuffix: Must provide at least 2 options, found ${optionsMap.size}."
@@ -541,20 +620,29 @@ object SyllabusJsonParser {
         val subjectName = obj.optString("subject", obj.optString("subject_name", obj.optString("name", "General Studies"))).trim()
         val unitName = obj.optString("unit", obj.optString("unit_name", "Unit 1")).trim()
         val unitNumber = obj.optInt("unit_number", obj.optInt("unitNumber", 1))
-        val topicName = obj.optString("topic", obj.optString("topic_name", "General Topic")).trim()
+        val topicName = obj.optString("topic", obj.optString("topic_name", obj.optString("subject_topic", obj.optString("title", "General Topic")))).trim()
         val language = obj.optString("language", "English").trim()
 
         val subtopicsList = mutableListOf<SubtopicMcqPackage>()
-        if (obj.has("subtopics")) {
-            val subArray = obj.getJSONArray("subtopics")
+        val subArray = when {
+            obj.has("subtopics") -> obj.optJSONArray("subtopics")
+            obj.has("units") -> obj.optJSONArray("units")
+            obj.has("subtopic_groups") -> obj.optJSONArray("subtopic_groups")
+            else -> null
+        }
+        if (subArray != null) {
             for (s in 0 until subArray.length()) {
                 val subObj = subArray.getJSONObject(s)
-                val subName = subObj.optString("subtopic", subObj.optString("subtopic_name", subObj.optString("name", "Subtopic ${s + 1}"))).trim()
+                val subName = subObj.optString("subtopic", 
+                    subObj.optString("subtopic_name", 
+                    subObj.optString("name", 
+                    subObj.optString("heading", "Subtopic ${s + 1}")))).trim()
                 
                 val mcqsArray = when {
-                    subObj.has("mcqs") -> subObj.getJSONArray("mcqs")
-                    subObj.has("questions") -> subObj.getJSONArray("questions")
-                    subObj.has("items") -> subObj.getJSONArray("items")
+                    subObj.has("mcqs") -> subObj.optJSONArray("mcqs")
+                    subObj.has("questions") -> subObj.optJSONArray("questions")
+                    subObj.has("items") -> subObj.optJSONArray("items")
+                    subObj.has("question_bank") -> subObj.optJSONArray("question_bank")
                     else -> null
                 }
 
@@ -580,14 +668,15 @@ object SyllabusJsonParser {
             }
         }
 
-        // Handle direct MCQ arrays at topic level (without explicit subtopics)
+        // Handle direct MCQ arrays at topic level (without explicit subtopics/units)
         val directMcqsArray = when {
-            obj.has("mcqs") -> obj.getJSONArray("mcqs")
-            obj.has("questions") -> obj.getJSONArray("questions")
-            obj.has("items") -> obj.getJSONArray("items")
+            obj.has("mcqs") -> obj.optJSONArray("mcqs")
+            obj.has("questions") -> obj.optJSONArray("questions")
+            obj.has("items") -> obj.optJSONArray("items")
+            obj.has("question_bank") -> obj.optJSONArray("question_bank")
             else -> null
         }
-        if (directMcqsArray != null && directMcqsArray.length() > 0) {
+        if (directMcqsArray != null && directMcqsArray.length() > 0 && subArray == null) {
             val directQuestions = mutableListOf<Question>()
             for (m in 0 until directMcqsArray.length()) {
                 val mcqObj = directMcqsArray.getJSONObject(m)
@@ -626,10 +715,7 @@ object SyllabusJsonParser {
         subtopicName: String,
         defaultLanguage: String = "English"
     ): Question? {
-        val questionText = obj.optString(
-            "question",
-            obj.optString("questionText", obj.optString("question_text", obj.optString("q", "")))
-        ).trim()
+        val questionText = extractQuestionText(obj)
         if (questionText.isEmpty()) return null
 
         val subtopicFromObj = extractSubtopicName(obj)
@@ -640,40 +726,7 @@ object SyllabusJsonParser {
             obj.optString("explanationText", obj.optString("solution", obj.optString("desc", "")))
         ).trim()
 
-        val optionsMap = linkedMapOf<String, String>()
-        if (obj.has("options")) {
-            val optVal = obj.get("options")
-            if (optVal is JSONArray) {
-                val labels = listOf("A", "B", "C", "D", "E", "F")
-                for (k in 0 until optVal.length()) {
-                    val label = if (k < labels.size) labels[k] else ('A'.code + k).toChar().toString()
-                    optionsMap[label] = optVal.optString(k, "").trim()
-                }
-            } else if (optVal is JSONObject) {
-                listOf("A", "B", "C", "D").forEach { label ->
-                    val v = optVal.optString(label, optVal.optString(label.lowercase(), "")).trim()
-                    if (v.isNotEmpty()) {
-                        optionsMap[label] = v
-                    }
-                }
-                val keys = optVal.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val normalizedKey = k.uppercase().trim()
-                    if (!optionsMap.containsKey(normalizedKey)) {
-                        optionsMap[normalizedKey] = optVal.optString(k, "").trim()
-                    }
-                }
-            }
-        } else {
-            // Explicit options: optA / optionA / A
-            listOf("A", "B", "C", "D").forEach { label ->
-                val text = obj.optString("option$label", obj.optString("opt$label", obj.optString(label, obj.optString(label.lowercase(), "")))).trim()
-                if (text.isNotEmpty()) {
-                    optionsMap[label] = text
-                }
-            }
-        }
+        val optionsMap = extractOptionsMap(obj)
 
         // Parse right answer
         val rawAnswer = extractRawAnswer(obj)

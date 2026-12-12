@@ -462,30 +462,7 @@ fun ExternalArticleReaderScreen(
                         }
                     }
 
-                    if (ExternalArticleUtils.isValidHttpUrl(targetUrl)) {
-                        OutlinedButton(
-                            onClick = { openInExternalBrowser() },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, CaPalette.SubtleGoldBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("ca_external_open_browser_cta")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "View Original Source ($sourceLabel)",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CaPalette.InkSecondary
-                            )
-                        }
-                    }
+
 
                     Spacer(modifier = Modifier.height(16.dp))
                 }

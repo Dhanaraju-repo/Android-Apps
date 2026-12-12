@@ -406,18 +406,8 @@ fun AppNavigationHost() {
         com.example.util.ExamConsolidationMigrationEngine.loadPersistedState(appContext)
         com.example.data.MultilingualSampleContentSeeder.seedIfNeeded(startupAppId)
 
-        val hasSession = com.example.data.SampleData.hasValidSession(appContext) || 
-            (com.example.util.FirebaseSyncManager.auth.currentUser != null && !com.example.util.FirebaseSyncManager.auth.currentUser!!.isAnonymous)
-        if (hasSession) {
-            val restored = com.example.util.NavigationStateSaver.restoreLastScreen(appContext)
-            if (restored != null && restored !is AppScreen.Login && restored !is AppScreen.Splash && restored !is AppScreen.LanguageOnboarding) {
-                Pair(restored, listOf(AppScreen.Home))
-            } else {
-                Pair(AppScreen.Home, emptyList())
-            }
-        } else {
-            Pair(AppScreen.Login, emptyList())
-        }
+        // Always show the new splash screen on initial launch
+        Pair<AppScreen, List<AppScreen>>(AppScreen.Splash, emptyList())
     }
 
     val saveableStateHolder = rememberSaveableStateHolder()
