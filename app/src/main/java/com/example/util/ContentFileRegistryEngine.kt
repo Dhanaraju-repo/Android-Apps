@@ -150,6 +150,14 @@ object ContentFileRegistryEngine {
                             pendingCount++
                         }
                     }
+                    else -> {
+                        if (hasContent) {
+                            translatedCount++
+                            pendingCount++
+                        } else {
+                            pendingCount++
+                        }
+                    }
                 }
             }
 

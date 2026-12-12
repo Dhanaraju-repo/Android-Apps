@@ -1191,6 +1191,7 @@ fun AdminCaExternalArticlesSection() {
                                             TranslationWorkflowStatus.REJECTED -> Color(0xFFDC2626)
                                             TranslationWorkflowStatus.FAILED -> Color(0xFFB91C1C)
                                             TranslationWorkflowStatus.PENDING -> Color(0xFFD97706)
+                                            else -> Color(0xFFD97706)
                                         }
                                     )
                                 }

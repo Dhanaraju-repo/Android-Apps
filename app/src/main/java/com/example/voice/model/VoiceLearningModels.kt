@@ -284,6 +284,7 @@ data class VoiceAppAdminConfig(
     val primaryLanguageCode: String = "en",
     val secondaryLanguageCode: String = "",
     val defaultSpeechSpeed: Float = 1.0f,
+    val preferredVoiceGender: String = "FEMALE",
     val aiTutorEnabled: Boolean = true,
     val audioLessonsEnabled: Boolean = true,
     val voiceMcqEnabled: Boolean = true,

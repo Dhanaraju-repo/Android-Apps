@@ -1349,21 +1349,6 @@ object UrlArticleContentEngine {
             updatedAt = System.currentTimeMillis()
         )
         persistCurrentAffair(updated)
-        if (norm != "en") {
-            TranslationHistoryManager.recordVersion(
-                contentId = updated.id,
-                contentType = TranslationContentType.CA_ARTICLE,
-                examAppId = updated.appId.ifBlank { SampleData.currentActiveAppId.value },
-                targetLang = norm,
-                titleOrQuestion = title.trim(),
-                explanationOrSummary = summary.trim(),
-                bodyContent = content.trim(),
-                translationStatus = TranslationWorkflowStatus.PENDING_VERIFICATION,
-                approvalStatus = "PENDING",
-                verifiedBy = "Admin",
-                changeSummary = "Manual CA article translation edit (pending verification)"
-            )
-        }
         return updated
     }
 

@@ -259,13 +259,96 @@ object VoiceLearningManager {
         }
     }
 
+    fun computeSentenceAlignedChunkIndex(
+        oldText: String,
+        currentChunkIndex: Int,
+        newText: String
+    ): Int {
+        val oldChunks = TextToSpeechManager.splitIntoChunks(oldText)
+        val newChunks = TextToSpeechManager.splitIntoChunks(newText)
+        if (newChunks.isEmpty()) return 0
+        if (oldChunks.isEmpty()) return 0
+        val safeOldChunk = currentChunkIndex.coerceIn(0, oldChunks.lastIndex)
+        if (oldChunks.size == newChunks.size) {
+            return safeOldChunk
+        }
+        val progressRatio = safeOldChunk.toFloat() / (oldChunks.size - 1).coerceAtLeast(1).toFloat()
+        return kotlin.math.round(progressRatio * (newChunks.size - 1)).toInt().coerceIn(0, newChunks.lastIndex)
+    }
+
     fun setPlaybackLanguage(requestedCode: String) {
         val appId = currentAppId()
         val safe = VoiceLanguageManager.sanitizeRequestedLanguage(appId, requestedCode)
         val prevState = _playbackState.value
+        if (prevState.activeLanguageCode == safe) return
+
         _playbackState.update { it.copy(activeLanguageCode = safe) }
         ttsManager.setLanguage(safe)
-        if (prevState.status == VoicePlaybackStatus.PLAYING && prevState.currentItem != null) {
+        val preferredVoiceGender = _adminConfig.value.preferredVoiceGender
+        ttsManager.setVoiceGender(safe, preferredVoiceGender)
+        ttsManager.setSpeed(prevState.speechSpeed)
+
+        // 1. Queue-based playback (Audio Lessons, Current Affairs, Revision)
+        val currentItem = prevState.currentItem
+        if (currentItem != null && prevState.queue.isNotEmpty()) {
+            val oldText = currentItem.resolveSpeakableText(prevState.activeLanguageCode)
+            val newText = currentItem.resolveSpeakableText(safe)
+            val alignedChunk = computeSentenceAlignedChunkIndex(
+                oldText = oldText,
+                currentChunkIndex = prevState.currentChunkIndex,
+                newText = newText
+            )
+            val newChunks = TextToSpeechManager.splitIntoChunks(newText)
+
+            _playbackState.update {
+                it.copy(
+                    currentChunkIndex = alignedChunk,
+                    totalChunksInItem = newChunks.size.coerceAtLeast(1),
+                    activeSpokenPreview = newChunks.getOrNull(alignedChunk).orEmpty()
+                )
+            }
+
+            if (prevState.status == VoicePlaybackStatus.PLAYING) {
+                speakItemAt(prevState.currentIndex, chunkIndex = alignedChunk)
+            } else {
+                updateNotificationService()
+                persistCurrentProgress(currentItem.id, isCompleted = false)
+            }
+            return
+        }
+
+        // 2. Voice MCQ Practice playback
+        val currentMcq = _voiceMcqState.value.currentQuestion
+        if (currentMcq != null && prevState.activeModule == VoiceModuleType.VOICE_MCQ_PRACTICE) {
+            val oldLang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(currentMcq, appId, prevState.activeLanguageCode)
+            val newLang = VoiceLanguageManager.resolveSpeakableQuestionLanguage(currentMcq, appId, safe)
+            val oldSpeech = buildQuestionSpeechText(currentMcq, oldLang, includeAnswer = false)
+            val newSpeech = buildQuestionSpeechText(currentMcq, newLang, includeAnswer = false)
+            val alignedChunk = computeSentenceAlignedChunkIndex(
+                oldText = oldSpeech,
+                currentChunkIndex = prevState.currentChunkIndex,
+                newText = newSpeech
+            )
+            val newChunks = TextToSpeechManager.splitIntoChunks(newSpeech)
+            _playbackState.update {
+                it.copy(
+                    currentChunkIndex = alignedChunk,
+                    totalChunksInItem = newChunks.size.coerceAtLeast(1),
+                    activeSpokenPreview = newChunks.getOrNull(alignedChunk).orEmpty()
+                )
+            }
+            if (prevState.status == VoicePlaybackStatus.PLAYING) {
+                ttsManager.speakText(
+                    text = newSpeech,
+                    languageCode = newLang,
+                    startChunkIndex = alignedChunk
+                )
+                updateNotificationService()
+            }
+            return
+        }
+
+        if (prevState.status == VoicePlaybackStatus.PLAYING && currentItem != null) {
             speakItemAt(prevState.currentIndex, chunkIndex = 0)
         }
     }
@@ -1229,6 +1312,104 @@ object VoiceLearningManager {
             updateNotificationService()
         } else if (state.queue.isNotEmpty()) {
             speakItemAt(state.currentIndex, state.currentChunkIndex)
+        } else {
+            resumeLastSavedPlayback()
+        }
+    }
+
+    fun seekToProgressFraction(fraction: Float) {
+        val state = _playbackState.value
+        if (state.queue.isEmpty()) return
+        val clamped = fraction.coerceIn(0f, 1f)
+        val targetItem = (clamped * state.queue.size).toInt().coerceIn(0, state.queue.lastIndex)
+        val itemStep = 1f / state.queue.size.toFloat()
+        val remainderInItem = if (itemStep > 0f) ((clamped - (targetItem * itemStep)) / itemStep).coerceIn(0f, 1f) else 0f
+        val item = state.queue[targetItem]
+        val speakText = item.resolveSpeakableText(state.activeLanguageCode)
+        val chunks = TextToSpeechManager.splitIntoChunks(speakText)
+        val targetChunk = if (chunks.size > 1) {
+            (remainderInItem * chunks.size).toInt().coerceIn(0, chunks.lastIndex)
+        } else 0
+
+        speakItemAt(targetItem, targetChunk)
+    }
+
+    fun resumeLastSavedPlayback(): Boolean {
+        if (!initialized) return false
+        val state = _playbackState.value
+        if (state.status == VoicePlaybackStatus.PAUSED) {
+            resumePlayback()
+            return true
+        }
+        val appId = currentAppId()
+        val (uid, _) = currentUserIdentity()
+        val latest = kotlinx.coroutines.runBlocking { progressRepository.getLatestResumeProgress(appId, uid) }
+            ?: return false
+        if (latest.isCompleted) return false
+
+        val safeLang = VoiceLanguageManager.sanitizeRequestedLanguage(appId, latest.languageCode)
+        _playbackState.update {
+            it.copy(
+                activeLanguageCode = safeLang,
+                speechSpeed = latest.speechSpeed
+            )
+        }
+        ttsManager.setLanguage(safeLang)
+        ttsManager.setSpeed(latest.speechSpeed)
+        ttsManager.setVoiceGender(safeLang, _adminConfig.value.preferredVoiceGender)
+
+        return when (latest.contentType) {
+            "LESSON", "STUDY_NOTE", "PDF_TEXT" -> {
+                val subject = SampleData.subjectsState.firstOrNull { it.id == latest.subjectId }
+                    ?: SampleData.getSubjectsForApp(appId).firstOrNull()
+                if (subject != null) {
+                    val unit = subject.units.firstOrNull { it.id == latest.unitId }
+                    val topic = unit?.topics?.firstOrNull { it.id == latest.topicId }
+                    val queue = buildLessonQueueForSubject(subject, unit, topic)
+                    if (queue.isNotEmpty()) {
+                        val safeItem = latest.lastItemIndex.coerceIn(0, queue.lastIndex)
+                        val safeChunk = latest.lastChunkIndex.coerceAtLeast(0)
+                        startQueuePlayback(
+                            module = VoiceModuleType.AUDIO_LESSONS,
+                            queue = queue,
+                            startIndex = safeItem,
+                            startChunk = safeChunk,
+                            contentId = latest.contentId.ifBlank { topic?.id ?: unit?.id ?: subject.id }
+                        )
+                        true
+                    } else false
+                } else false
+            }
+            "CURRENT_AFFAIRS" -> {
+                val eligible = SampleData.currentAffairsState.filter {
+                    it.status.equals("PUBLISHED", ignoreCase = true) &&
+                        (it.appId == appId || appId in it.mappedAppIds || it.isSharedMultiApp)
+                }
+                if (eligible.isNotEmpty()) {
+                    startCurrentAffairsPlayback(eligible, startIndex = latest.lastItemIndex)
+                } else false
+            }
+            "MCQ", "VOICE_MCQ_PRACTICE" -> {
+                val accessible = SampleData.questionsState.filter {
+                    (it.appId == appId || it.appId == "ALL") &&
+                        (latest.subjectId.isBlank() || it.subjectId == latest.subjectId) &&
+                        SampleData.hasAccessToSubject(it.subjectId, appId)
+                }
+                if (accessible.isNotEmpty()) {
+                    loadVoiceMcqPractice(accessible, startIndex = latest.lastItemIndex)
+                    readCurrentMcqQuestionAloud()
+                    true
+                } else false
+            }
+            "REVISION", "SMART_AUDIO_REVISION" -> {
+                startSmartRevisionPlayback(startIndex = latest.lastItemIndex)
+            }
+            else -> {
+                if (state.queue.isNotEmpty()) {
+                    speakItemAt(latest.lastItemIndex.coerceIn(0, state.queue.lastIndex), latest.lastChunkIndex)
+                    true
+                } else false
+            }
         }
     }
 
@@ -1308,12 +1489,29 @@ object VoiceLearningManager {
             VoiceMediaPlaybackService.stopPlaybackService(appContext)
             return
         }
+        val item = state.currentItem
+        val titleText = state.activeTitle.ifBlank { item?.title ?: state.activeModule.title }
+        val subtitleText = state.activeSubtitle.ifBlank {
+            item?.subtitle ?: "Speed ${VoiceConstants.formatSpeedLabel(state.speechSpeed)}"
+        }
+        val subTextInfo = if (state.queue.size > 1) {
+            "Q ${state.currentIndex + 1} of ${state.queue.size} • ${state.activeModule.title}"
+        } else {
+            state.activeModule.title
+        }
+
         VoiceMediaPlaybackService.startOrUpdate(
             context = appContext,
-            title = state.activeTitle.ifBlank { state.activeModule.title },
-            subtitle = state.activeSubtitle.ifBlank { "Speed ${VoiceConstants.formatSpeedLabel(state.speechSpeed)}" },
+            title = titleText,
+            subtitle = subtitleText,
             isPlaying = state.status == VoicePlaybackStatus.PLAYING,
-            speed = state.speechSpeed
+            speed = state.speechSpeed,
+            itemIndex = state.currentIndex,
+            totalItems = state.queue.size,
+            chunkIndex = state.currentChunkIndex,
+            totalChunks = state.totalChunksInItem,
+            progressFraction = state.progressFraction,
+            subText = subTextInfo
         )
     }
 

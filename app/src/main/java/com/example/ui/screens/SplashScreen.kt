@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -224,20 +226,22 @@ fun AppSplashScreen(
         }
 
         // =====================================================================
-        // LAYER 2: TOP-LEFT TAGLINE ("India's Largest Exam Hub")
+        // LAYER 2: TOP-LEFT TAGLINE ("India's Largest Exam App")
         // =====================================================================
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(start = 28.dp, top = 26.dp),
+                .padding(start = 28.dp, top = 26.dp)
+                .semantics { contentDescription = "India's Largest Exam App" }
+                .testTag("splash_tagline"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
                     .width(5.dp)
-                    .height(44.dp)
+                    .height(52.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(
                         brush = Brush.verticalGradient(
@@ -251,14 +255,14 @@ fun AppSplashScreen(
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = "India's Largest",
-                    fontSize = 18.sp,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1E3A8A),
                     letterSpacing = 0.3.sp
                 )
                 Text(
-                    text = "Exam Hub",
-                    fontSize = 22.sp,
+                    text = "Exam App",
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Black,
                     color = Color(0xFF9333EA),
                     letterSpacing = 0.4.sp
