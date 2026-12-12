@@ -65,7 +65,13 @@ fun ExternalArticleReaderScreen(
         }
     }
     var localFetchedOverride by remember(article.id) { mutableStateOf<CurrentAffair?>(null) }
-    val liveArticle = storeArticle ?: localFetchedOverride ?: article
+    val liveArticle = when {
+        localFetchedOverride != null && storeArticle != null ->
+            if (localFetchedOverride!!.updatedAt >= storeArticle!!.updatedAt) localFetchedOverride!! else storeArticle!!
+        localFetchedOverride != null -> localFetchedOverride!!
+        storeArticle != null -> storeArticle!!
+        else -> article
+    }
 
     val targetUrl = remember(liveArticle.id, liveArticle.externalUrl, liveArticle.sourceUrl) {
         liveArticle.externalUrl.ifBlank { liveArticle.sourceUrl.orEmpty() }.trim()
@@ -99,13 +105,15 @@ fun ExternalArticleReaderScreen(
             res.onSuccess { snap ->
                 if (snap.markdownContent.isNotBlank() || snap.summary.isNotBlank() || snap.imageUrls.isNotEmpty()) {
                     val updated = liveArticle.copy(
+                        title = liveArticle.title.ifBlank { snap.title },
                         summary = liveArticle.summary.ifBlank { snap.summary },
                         content = liveArticle.content.ifBlank { snap.markdownContent },
                         imageUrl = liveArticle.imageUrl ?: snap.imageUrls.firstOrNull(),
                         articleImages = (liveArticle.articleImages + snap.imageUrls).distinct(),
                         sourceWebsiteName = liveArticle.sourceWebsiteName.ifBlank { snap.sourceWebsiteName },
                         sourceContentHash = snap.contentHash.ifBlank { liveArticle.sourceContentHash },
-                        fetchedAt = snap.fetchedAt
+                        fetchedAt = snap.fetchedAt,
+                        updatedAt = System.currentTimeMillis()
                     )
                     localFetchedOverride = updated
                     if (SampleData.currentAffairsState.any { it.id == updated.id }) {
@@ -122,33 +130,83 @@ fun ExternalArticleReaderScreen(
     val readerLanguages = remember(effectiveAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(effectiveAppId, respectStudentVisibility = true)
     }
-    val availableLangCodes = remember(liveArticle, readerLanguages, effectiveAppId, visibilityConfig) {
-        liveArticle.resolveApprovedVisibleLanguages(readerLanguages.map { it.code }, effectiveAppId)
-    }
-    val availableLanguages = remember(readerLanguages, availableLangCodes) {
-        readerLanguages.filter { lang -> availableLangCodes.any { it.equals(lang.code, ignoreCase = true) } }
-    }
+    // Ensure external URL articles support 2-language translation just like regular articles
+    val availableLanguages = readerLanguages
     var selectedLangCode by remember(liveArticle.id) { mutableStateOf("en") }
+    var isTranslatingArticle by remember(liveArticle.id, selectedLangCode) { mutableStateOf(false) }
+    var translationError by remember(liveArticle.id, selectedLangCode) { mutableStateOf<String?>(null) }
+    var translationRetryNonce by remember(liveArticle.id, selectedLangCode) { mutableIntStateOf(0) }
+
+    // Auto-translate external article on-demand when user switches language
+    LaunchedEffect(liveArticle.id, selectedLangCode, liveArticle.content, translationRetryNonce) {
+        if (selectedLangCode != "en") {
+            val needsBodyTranslation = liveArticle.content.isNotBlank() &&
+                liveArticle.localizedContents[selectedLangCode].isNullOrBlank()
+            val needsAnyTranslation = !liveArticle.hasLocalizedText(selectedLangCode)
+            if (needsBodyTranslation || needsAnyTranslation) {
+                isTranslatingArticle = true
+                translationError = null
+                val existsInStore = SampleData.currentAffairsState.any { it.id == liveArticle.id }
+                val (updated, res) = UrlArticleContentEngine.fetchAndPrepareTranslationsForCurrentAffair(
+                    context = context,
+                    article = liveArticle,
+                    targetLanguageCodes = listOf(selectedLangCode),
+                    forceRefresh = translationRetryNonce > 0,
+                    persistToStore = existsInStore
+                )
+                isTranslatingArticle = false
+                if (res.preparedLanguages.contains(selectedLangCode) || updated.hasLocalizedText(selectedLangCode)) {
+                    val stamped = updated.copy(updatedAt = maxOf(updated.updatedAt, System.currentTimeMillis()))
+                    localFetchedOverride = stamped
+                    if (existsInStore) {
+                        SampleData.upsertCurrentAffairLocalOnly(stamped)
+                    }
+                } else {
+                    translationError = res.failedLanguages[selectedLangCode]
+                        ?: res.fetchError
+                        ?: "Unable to translate article right now. Tap Retry."
+                }
+            }
+        } else {
+            translationError = null
+        }
+    }
     LaunchedEffect(availableLanguages) {
         if (availableLanguages.none { it.code.equals(selectedLangCode, ignoreCase = true) }) {
             selectedLangCode = "en"
         }
     }
 
-    val effectiveLangCode = remember(liveArticle, selectedLangCode, effectiveAppId, visibilityConfig) {
-        liveArticle.resolveStudentLanguageCode(selectedLangCode, appIdOverride = effectiveAppId)
+    val hasLocalizedForSelected = remember(liveArticle, selectedLangCode) {
+        selectedLangCode != "en" && liveArticle.hasLocalizedText(selectedLangCode)
     }
-    val displayTitle = remember(liveArticle, effectiveLangCode) {
-        liveArticle.resolveLocalizedTitle(effectiveLangCode)
+    val displayLangCode = if (selectedLangCode != "en" && hasLocalizedForSelected) selectedLangCode else "en"
+    val isApprovedTranslation = remember(liveArticle, displayLangCode) {
+        displayLangCode == "en" || liveArticle.isTranslationApproved(displayLangCode)
     }
-    val displaySummary = remember(liveArticle, effectiveLangCode) {
-        liveArticle.resolveLocalizedSummary(effectiveLangCode)
+    val displayTitle = remember(liveArticle, displayLangCode) {
+        if (displayLangCode != "en" && liveArticle.localizedTitles[displayLangCode]?.isNotBlank() == true) {
+            liveArticle.localizedTitles[displayLangCode]!!
+        } else {
+            liveArticle.title
+        }
     }
-    val displayContent = remember(liveArticle, effectiveLangCode) {
-        liveArticle.resolveLocalizedContent(effectiveLangCode)
+    val displaySummary = remember(liveArticle, displayLangCode) {
+        if (displayLangCode != "en" && liveArticle.localizedSummaries[displayLangCode]?.isNotBlank() == true) {
+            liveArticle.localizedSummaries[displayLangCode]!!
+        } else {
+            liveArticle.summary
+        }
     }
-    val effectiveLangSpec = remember(effectiveLangCode) {
-        SupportedLanguageCatalog.findByCode(effectiveLangCode)
+    val displayContent = remember(liveArticle, displayLangCode) {
+        if (displayLangCode != "en" && liveArticle.localizedContents[displayLangCode]?.isNotBlank() == true) {
+            liveArticle.localizedContents[displayLangCode]!!
+        } else {
+            liveArticle.content
+        }
+    }
+    val displayLangSpec = remember(displayLangCode) {
+        SupportedLanguageCatalog.findByCode(displayLangCode)
     }
 
     fun openInExternalBrowser() {
@@ -178,6 +236,57 @@ fun ExternalArticleReaderScreen(
                 onHome = onHome,
                 testTagPrefix = "ca_external_reader",
                 trailingAction = {
+                    IconButton(
+                        onClick = {
+                            val textToSpeak = buildString {
+                                append(displayTitle)
+                                if (displaySummary.isNotBlank()) append(". $displaySummary")
+                                if (displayContent.isNotBlank()) append(". $displayContent")
+                            }
+                            com.example.voice.VoiceLearningManager.ensureInitialized(context)
+                            com.example.voice.VoiceLearningManager.speakSingleEphemeral(
+                                module = com.example.voice.model.VoiceModuleType.AUDIO_LESSONS,
+                                title = displayTitle,
+                                subtitle = sourceLabel,
+                                text = textToSpeak,
+                                languageCode = displayLangCode
+                            )
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ca_external_reader_listen_btn")
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.Headphones,
+                            contentDescription = "Listen to translated article",
+                            tint = Color(0xFF7C3AED)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val shareText = buildString {
+                                appendLine(displayTitle)
+                                if (displaySummary.isNotBlank()) appendLine("\n$displaySummary")
+                                if (displayContent.isNotBlank()) appendLine("\n$displayContent")
+                                if (targetUrl.isNotBlank()) appendLine("\nSource: $targetUrl")
+                            }
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, displayTitle)
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Share Article"))
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ca_external_reader_share_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share article",
+                            tint = CaPalette.InkSecondary
+                        )
+                    }
                     IconButton(
                         onClick = { openInExternalBrowser() },
                         modifier = Modifier
@@ -263,20 +372,80 @@ fun ExternalArticleReaderScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "Language",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF312E81)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Translate,
+                                    contentDescription = null,
+                                    tint = Color(0xFF3730A3),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Article Language",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF312E81)
+                                )
+                            }
                             InstantLanguageSwitcher(
                                 supportedLanguages = availableLanguages,
-                                selectedLanguageCode = effectiveLangCode,
+                                selectedLanguageCode = selectedLangCode,
                                 accentColor = Color(0xFF3730A3),
                                 compact = true,
                                 onLanguageSelected = { selectedLangCode = it },
                                 modifier = Modifier.testTag("ca_external_language_switcher")
                             )
+                        }
+                    }
+
+                    if (isTranslatingArticle) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF0FDF4),
+                            border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF16A34A))
+                                Text(
+                                    text = "Translating article into ${SupportedLanguageCatalog.findByCode(selectedLangCode).englishName}...",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF15803D)
+                                )
+                            }
+                        }
+                    } else if (!translationError.isNullOrBlank() && selectedLangCode != "en") {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFFEF2F2),
+                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = translationError.orEmpty(),
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFFB91C1C),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { translationRetryNonce++ },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Retry", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3730A3))
+                                }
+                            }
                         }
                     }
                 }
@@ -314,7 +483,7 @@ fun ExternalArticleReaderScreen(
                     }
 
                     CompositionLocalProvider(
-                        LocalLayoutDirection provides LayoutDirection.Ltr
+                        LocalLayoutDirection provides if (displayLangSpec.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                     ) {
                         Card(
                             shape = RoundedCornerShape(18.dp),
@@ -335,17 +504,17 @@ fun ExternalArticleReaderScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (effectiveLangCode == "en") Color(0xFFE0E7FF) else Color(0xFFDCFCE7)
+                                        color = if (displayLangCode == "en") Color(0xFFE0E7FF) else Color(0xFFDCFCE7)
                                     ) {
                                         Text(
-                                            text = if (effectiveLangCode == "en") {
-                                                "ENGLISH • PUBLISHED"
-                                            } else {
-                                                "${effectiveLangSpec.nativeLabel} • VERIFIED"
+                                            text = when {
+                                                displayLangCode == "en" -> "ENGLISH • PUBLISHED"
+                                                isApprovedTranslation -> "${displayLangSpec.nativeLabel} • VERIFIED"
+                                                else -> "${displayLangSpec.nativeLabel} • TRANSLATED"
                                             },
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = if (effectiveLangCode == "en") Color(0xFF3730A3) else Color(0xFF166534),
+                                            color = if (displayLangCode == "en") Color(0xFF3730A3) else Color(0xFF166534),
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -368,7 +537,7 @@ fun ExternalArticleReaderScreen(
                                             lineHeight = 27.sp,
                                             textAlign = TextAlign.Start
                                         ),
-                                        languageCode = effectiveLangCode
+                                        languageCode = displayLangCode
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -392,7 +561,7 @@ fun ExternalArticleReaderScreen(
                                                     lineHeight = 22.sp,
                                                     textAlign = TextAlign.Start
                                                 ),
-                                                languageCode = effectiveLangCode
+                                                languageCode = displayLangCode
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -426,7 +595,7 @@ fun ExternalArticleReaderScreen(
                                         RichFormattedText(
                                             rawText = displayContent,
                                             baseColor = CaPalette.InkPrimary,
-                                            languageCode = effectiveLangCode
+                                            languageCode = displayLangCode
                                         )
                                     }
                                 } else if (!fetchBodyError.isNullOrBlank()) {

@@ -615,8 +615,12 @@ fun CurrentAffairsArticlesListScreen(
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedLanguage by remember { mutableStateOf("All") }
 
-    val availableMonths = remember(articles, initialMonthFilter) {
-        val monthPairs = articles
+    val mainArticles = remember(articles) {
+        articles.filter { !it.isExternalArticle }
+    }
+
+    val availableMonths = remember(mainArticles, initialMonthFilter) {
+        val monthPairs = mainArticles
             .map { it.month.trim() to it.year.trim() }
             .filter { it.first.isNotBlank() && it.second.isNotBlank() }
             .distinctBy { "${it.first.lowercase()}_${it.second}" }
@@ -629,23 +633,23 @@ fun CurrentAffairsArticlesListScreen(
         listOf("All") + monthPairs
     }
 
-    val availableCategories = remember(articles, configuredCategories) {
+    val availableCategories = remember(mainArticles, configuredCategories) {
         CurrentAffairsDepartmentEngine.resolveAvailableCategories(
-            articles = articles,
+            articles = mainArticles,
             config = com.example.model.CurrentAffairsDepartmentConfig(categories = configuredCategories)
         )
     }
 
-    val availableLanguages = remember(articles) {
-        val langs = articles
+    val availableLanguages = remember(mainArticles) {
+        val langs = mainArticles
             .map { it.language.trim().ifBlank { "English" } }
             .distinct()
         listOf("All") + langs
     }
 
-    val filteredArticles = remember(articles, searchQuery, selectedMonth, selectedCategory, selectedLanguage) {
+    val filteredArticles = remember(mainArticles, searchQuery, selectedMonth, selectedCategory, selectedLanguage) {
         val q = searchQuery.trim()
-        val matched = articles.filter { art ->
+        val matched = mainArticles.filter { art ->
             val monthMatch = selectedMonth == "All" || "${art.month.trim()} ${art.year.trim()}".equals(selectedMonth.trim(), ignoreCase = true)
             val catMatch = selectedCategory == "All" || art.category.trim().equals(selectedCategory.trim(), ignoreCase = true)
             val langMatch = selectedLanguage == "All" || art.language.trim().ifBlank { "English" }.equals(selectedLanguage.trim(), ignoreCase = true)
@@ -1030,6 +1034,71 @@ fun CurrentAffairsArticleDetailScreen(
     val activeAppId by SampleData.currentActiveAppId
     val visibilityConfig by MultilingualExamManager.visibilityConfig.collectAsState()
     var isBookmarked by remember(article.id) { mutableStateOf(false) }
+    var openLinkedArticleUrl by remember { mutableStateOf<String?>(null) }
+
+    val primaryLinkedUrl = remember(article.externalUrl, article.sourceUrl) {
+        article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }.trim()
+    }
+    val normalizedPrimaryLinkedUrl = remember(primaryLinkedUrl) {
+        com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(primaryLinkedUrl)
+    }
+    val matchedLinkedExternalArticle = remember(
+        normalizedPrimaryLinkedUrl,
+        article.title,
+        SampleData.currentAffairsState.size
+    ) {
+        SampleData.currentAffairsState.firstOrNull { candidate ->
+            if (!candidate.isExternalArticle || candidate.id == article.id) return@firstOrNull false
+            val statusUpper = candidate.status.trim().uppercase()
+            val isPublished = statusUpper == "PUBLISHED" || statusUpper.isBlank()
+            if (!isPublished) return@firstOrNull false
+            val candidateUrl = com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(
+                candidate.externalUrl.ifBlank { candidate.sourceUrl.orEmpty() }
+            )
+            when {
+                normalizedPrimaryLinkedUrl.isNotBlank() && candidateUrl.isNotBlank() ->
+                    candidateUrl.equals(normalizedPrimaryLinkedUrl, ignoreCase = true)
+                article.title.isNotBlank() ->
+                    candidate.title.trim().equals(article.title.trim(), ignoreCase = true)
+                else -> false
+            }
+        }
+    }
+    val matchedLinkedCaWebUrl = remember(
+        normalizedPrimaryLinkedUrl,
+        article.title,
+        activeAppId,
+        UniversalCurrentAffairsManager.currentAffairsWebUrlsState.size
+    ) {
+        val scopedUrls = UniversalCurrentAffairsManager
+            .getCurrentAffairsWebsiteUrlsForApp(activeAppId)
+            .filter { it.isPublished }
+        scopedUrls.firstOrNull { candidate ->
+            val candidateUrl = com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(
+                candidate.normalizedUrl.ifBlank { candidate.url }
+            )
+            when {
+                normalizedPrimaryLinkedUrl.isNotBlank() && candidateUrl.isNotBlank() ->
+                    candidateUrl.equals(normalizedPrimaryLinkedUrl, ignoreCase = true)
+                article.title.isNotBlank() ->
+                    candidate.title.trim().equals(article.title.trim(), ignoreCase = true)
+                else -> false
+            }
+        }
+    }
+    val linkedArticleUrl = remember(primaryLinkedUrl, matchedLinkedExternalArticle, matchedLinkedCaWebUrl) {
+        primaryLinkedUrl
+            .ifBlank { matchedLinkedExternalArticle?.externalUrl.orEmpty().ifBlank { matchedLinkedExternalArticle?.sourceUrl.orEmpty() } }
+            .ifBlank { matchedLinkedCaWebUrl?.url.orEmpty() }
+            .trim()
+    }
+    val linkedArticleLabel = remember(article.sourceWebsiteName, matchedLinkedExternalArticle, matchedLinkedCaWebUrl) {
+        article.sourceWebsiteName
+            .ifBlank { matchedLinkedExternalArticle?.sourceWebsiteName.orEmpty() }
+            .ifBlank { matchedLinkedExternalArticle?.title.orEmpty() }
+            .ifBlank { matchedLinkedCaWebUrl?.title.orEmpty() }
+            .ifBlank { "Read Corresponding Web Article" }
+    }
 
     val readerLanguages = remember(activeAppId, visibilityConfig) {
         MultilingualExamManager.getReaderLanguagesForExam(activeAppId, respectStudentVisibility = true)
@@ -1473,6 +1542,68 @@ fun CurrentAffairsArticleDetailScreen(
                 }
             }
 
+            if (linkedArticleUrl.isNotBlank()) {
+                Surface(
+                    onClick = { openLinkedArticleUrl = linkedArticleUrl },
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFF5F3FF),
+                    border = BorderStroke(1.2.dp, Color(0xFFDDD6FE)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ca_linked_article_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFEDE9FE)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = "Linked Article",
+                                tint = Color(0xFF6D28D9),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "LINKED ARTICLE",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                                color = Color(0xFF6D28D9)
+                            )
+                            Text(
+                                text = linkedArticleLabel,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CaPalette.InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Supports 2-Language Translation (EN • Regional Language)",
+                                fontSize = 11.sp,
+                                color = CaPalette.InkSecondary
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open Linked Article",
+                            tint = Color(0xFF6D28D9),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             if (!article.sourceUrl.isNullOrBlank()) {
                 OutlinedButton(
                     onClick = {
@@ -1496,6 +1627,66 @@ fun CurrentAffairsArticleDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    openLinkedArticleUrl?.let { linkUrl ->
+        val normalizedLinkUrl = remember(linkUrl) {
+            com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(linkUrl)
+        }
+        val matchedExternal = remember(normalizedLinkUrl, matchedLinkedExternalArticle) {
+            matchedLinkedExternalArticle ?: SampleData.currentAffairsState.firstOrNull { candidate ->
+                candidate.isExternalArticle &&
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(
+                        candidate.externalUrl.ifBlank { candidate.sourceUrl.orEmpty() }
+                    ).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existingInUniversalCa = remember(normalizedLinkUrl, matchedLinkedCaWebUrl) {
+            matchedLinkedCaWebUrl ?: UniversalCurrentAffairsManager.currentAffairsWebUrlsState.find {
+                com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.url).equals(normalizedLinkUrl, ignoreCase = true) ||
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.normalizedUrl).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existingInAppWebUrls = remember(normalizedLinkUrl) {
+            SampleData.webUrlContentsState.find {
+                com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.url).equals(normalizedLinkUrl, ignoreCase = true) ||
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.normalizedUrl).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existing = existingInUniversalCa ?: existingInAppWebUrls
+        val targetDoc = existing ?: com.example.model.WebUrlContentModel(
+            id = "linked_article_${normalizedLinkUrl.hashCode()}",
+            appId = activeAppId,
+            title = linkedArticleLabel.ifBlank { article.title.ifBlank { "Linked Article" } },
+            url = linkUrl,
+            normalizedUrl = normalizedLinkUrl,
+            sourceHost = runCatching { android.net.Uri.parse(linkUrl).host ?: "article" }.getOrDefault("article"),
+            isPublished = true,
+            uploadedAt = System.currentTimeMillis()
+        )
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { openLinkedArticleUrl = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = CaPalette.IvoryBg) {
+                if (matchedExternal != null) {
+                    ExternalArticleReaderScreen(
+                        article = matchedExternal,
+                        onBack = { openLinkedArticleUrl = null },
+                        onHome = { openLinkedArticleUrl = null }
+                    )
+                } else {
+                    WebUrlArticleReaderScreen(
+                        urlDocId = targetDoc.id,
+                        isUniversalCa = existingInUniversalCa != null,
+                        fallbackUrlDoc = targetDoc,
+                        levelLabel = "LINKED ARTICLE",
+                        onBack = { openLinkedArticleUrl = null },
+                        onHome = { openLinkedArticleUrl = null }
+                    )
+                }
+            }
         }
     }
 }
@@ -2421,16 +2612,36 @@ fun RichFormattedText(
     }
 
     clickedLinkUrl?.let { linkUrl ->
-        val existing = remember(linkUrl) {
-            SampleData.webUrlContentsState.find { it.url.equals(linkUrl, ignoreCase = true) || it.normalizedUrl.equals(linkUrl, ignoreCase = true) }
-                ?: UniversalCurrentAffairsManager.currentAffairsWebUrlsState.find { it.url.equals(linkUrl, ignoreCase = true) || it.normalizedUrl.equals(linkUrl, ignoreCase = true) }
+        val normalizedLinkUrl = remember(linkUrl) {
+            com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(linkUrl)
         }
+        val matchedExternal = remember(normalizedLinkUrl, SampleData.currentAffairsState.size) {
+            SampleData.currentAffairsState.firstOrNull { candidate ->
+                candidate.isExternalArticle &&
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(
+                        candidate.externalUrl.ifBlank { candidate.sourceUrl.orEmpty() }
+                    ).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existingInUniversalCa = remember(normalizedLinkUrl, UniversalCurrentAffairsManager.currentAffairsWebUrlsState.size) {
+            UniversalCurrentAffairsManager.currentAffairsWebUrlsState.find {
+                com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.url).equals(normalizedLinkUrl, ignoreCase = true) ||
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.normalizedUrl).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existingInAppWebUrls = remember(normalizedLinkUrl, SampleData.webUrlContentsState.size) {
+            SampleData.webUrlContentsState.find {
+                com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.url).equals(normalizedLinkUrl, ignoreCase = true) ||
+                    com.example.util.ExternalArticleUtils.normalizeExternalArticleUrl(it.normalizedUrl).equals(normalizedLinkUrl, ignoreCase = true)
+            }
+        }
+        val existing = existingInUniversalCa ?: existingInAppWebUrls
         val targetDoc = existing ?: com.example.model.WebUrlContentModel(
-            id = "linked_article_${linkUrl.hashCode()}",
+            id = "linked_article_${normalizedLinkUrl.hashCode()}",
             appId = SampleData.currentActiveAppId.value,
             title = "Linked Article",
             url = linkUrl,
-            normalizedUrl = linkUrl,
+            normalizedUrl = normalizedLinkUrl,
             sourceHost = runCatching { android.net.Uri.parse(linkUrl).host ?: "article" }.getOrDefault("article"),
             isPublished = true,
             uploadedAt = System.currentTimeMillis()
@@ -2441,14 +2652,22 @@ fun RichFormattedText(
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(modifier = Modifier.fillMaxSize(), color = CaPalette.IvoryBg) {
-                WebUrlArticleReaderScreen(
-                    urlDocId = targetDoc.id,
-                    isUniversalCa = true,
-                    fallbackUrlDoc = targetDoc,
-                    levelLabel = "LINKED ARTICLE",
-                    onBack = { clickedLinkUrl = null },
-                    onHome = { clickedLinkUrl = null }
-                )
+                if (matchedExternal != null) {
+                    ExternalArticleReaderScreen(
+                        article = matchedExternal,
+                        onBack = { clickedLinkUrl = null },
+                        onHome = { clickedLinkUrl = null }
+                    )
+                } else {
+                    WebUrlArticleReaderScreen(
+                        urlDocId = targetDoc.id,
+                        isUniversalCa = existingInUniversalCa != null,
+                        fallbackUrlDoc = targetDoc,
+                        levelLabel = "LINKED ARTICLE",
+                        onBack = { clickedLinkUrl = null },
+                        onHome = { clickedLinkUrl = null }
+                    )
+                }
             }
         }
     }

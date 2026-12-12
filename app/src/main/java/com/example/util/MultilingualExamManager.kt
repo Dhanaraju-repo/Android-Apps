@@ -983,11 +983,11 @@ object MultilingualExamManager {
         includeUntranslatedEnglish: Boolean = true,
         targetLangCode: String? = null,
         onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
-    ): Int {
+    ): Int = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val targetLang = targetLangCode?.let { normalizeTranslationLanguageCode(it) }
             ?.takeIf { it.isNotBlank() }
             ?: getSecondaryLanguageForExam(examIdOrAppId)
-        if (targetLang == "en") return 0
+        if (targetLang == "en") return@withContext 0
 
         val candidates = questions.filter { q ->
             val enText = q.languages["en"]?.question?.ifBlank { q.questionText } ?: q.questionText
@@ -1008,6 +1008,7 @@ object MultilingualExamManager {
         val processedQuestions = mutableListOf<Question>()
         candidates.forEachIndexed { index, q ->
             runCatching {
+                kotlinx.coroutines.yield()
                 val updated = autoTranslateQuestionAndSave(q, targetLangCode = targetLang, markVerified = false)
                 processedQuestions.add(updated)
                 if (updated.languages[targetLang]?.resolvedStatus() != TranslationWorkflowStatus.FAILED) {
@@ -1105,7 +1106,7 @@ object MultilingualExamManager {
                 )
             }
         }
-        return translatedCount
+        return@withContext translatedCount
     }
 
     /**

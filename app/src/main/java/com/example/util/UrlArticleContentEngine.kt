@@ -597,11 +597,12 @@ object UrlArticleContentEngine {
         context: Context?,
         article: CurrentAffair,
         targetLanguageCodes: List<String>,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        persistToStore: Boolean = true
     ): Pair<CurrentAffair, UrlArticlePrepareResult> {
         val rawUrl = article.externalUrl.ifBlank { article.sourceUrl.orEmpty() }
         var fetchErr: String? = null
-        val snap = if (article.isExternalArticle && ExternalArticleUtils.isValidHttpUrl(rawUrl)) {
+        val snap = if ((article.isExternalArticle || article.content.isBlank()) && ExternalArticleUtils.isValidHttpUrl(rawUrl)) {
             val res = fetchOriginalArticleIfNeeded(
                 context = context,
                 rawUrl = rawUrl,
@@ -740,7 +741,9 @@ object UrlArticleContentEngine {
             fetchedAt = snap?.fetchedAt ?: article.fetchedAt,
             updatedAt = System.currentTimeMillis()
         )
-        persistCurrentAffair(updated)
+        if (persistToStore) {
+            persistCurrentAffair(updated)
+        }
         return updated to UrlArticlePrepareResult(
             preparedLanguages = prepared,
             failedLanguages = failed,
@@ -754,7 +757,8 @@ object UrlArticleContentEngine {
         urlModel: WebUrlContentModel,
         targetLanguageCodes: List<String>,
         isUniversalCa: Boolean = false,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        persistToStore: Boolean = true
     ): Pair<WebUrlContentModel, UrlArticlePrepareResult> {
         val rawUrl = urlModel.normalizedUrl.ifBlank { urlModel.url }
         var fetchErr: String? = null
@@ -893,7 +897,11 @@ object UrlArticleContentEngine {
             fetchedAt = snap?.fetchedAt ?: urlModel.fetchedAt,
             updatedAt = System.currentTimeMillis()
         )
-        val persisted = persistWebUrl(context, updated, isUniversalCa)
+        val persisted = if (persistToStore && !urlModel.id.startsWith("linked_article_")) {
+            persistWebUrl(context, updated, isUniversalCa)
+        } else {
+            updated
+        }
         return persisted to UrlArticlePrepareResult(
             preparedLanguages = prepared,
             failedLanguages = failed,

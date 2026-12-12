@@ -215,12 +215,6 @@ fun AdminVoiceConfigTab(
                 AdminVoiceToggleRow("Enable Voice MCQ Practice", config.voiceMcqEnabled) {
                     config = config.copy(voiceMcqEnabled = it)
                 }
-                AdminVoiceToggleRow("Enable Audio Current Affairs", config.audioCurrentAffairsEnabled) {
-                    config = config.copy(audioCurrentAffairsEnabled = it)
-                }
-                AdminVoiceToggleRow("Enable Smart Audio Revision", config.smartRevisionEnabled) {
-                    config = config.copy(smartRevisionEnabled = it)
-                }
                 AdminVoiceToggleRow("Enable R2 Audio Caching", config.r2AudioCacheEnabled) {
                     config = config.copy(r2AudioCacheEnabled = it)
                 }

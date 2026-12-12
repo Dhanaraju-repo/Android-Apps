@@ -1119,7 +1119,7 @@ object VoiceLearningManager {
         startProgressTicker(contentId)
     }
 
-    private fun speakSingleEphemeral(
+    fun speakSingleEphemeral(
         module: VoiceModuleType,
         title: String,
         subtitle: String,

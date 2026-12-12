@@ -207,9 +207,6 @@ fun CurrentAffairsScreen(
                 onOpenQuickStudy = { editionId ->
                     push(CaDestination.QuickStudy(editionId))
                 },
-                onOpenCaWebUrl = { urlDoc ->
-                    push(CaDestination.WebUrlReader(urlDoc.id))
-                },
                 onListenCaDigest = {
                     val articlesToSpeak = if (latestArticlesForHome.isNotEmpty()) {
                         latestArticlesForHome
@@ -427,7 +424,6 @@ private fun CurrentAffairsHomeContent(
     onOpenPracticeMcqs: (String) -> Unit,
     onOpenMonthlyPdf: () -> Unit,
     onOpenQuickStudy: (String) -> Unit,
-    onOpenCaWebUrl: (com.example.model.WebUrlContentModel) -> Unit = {},
     onListenCaDigest: () -> Unit = {}
 ) {
     val selectedMonthLabel = selectedEdition?.let { "${it.month.trim()} ${it.year.trim()}" } ?: "All"
@@ -451,14 +447,6 @@ private fun CurrentAffairsHomeContent(
     val cardRev = SampleData.cardImagesUpdateRevision.intValue
     val adminCaCards = remember(activeAppId, cardRev) {
         SampleData.getCardImagesForAppAndType(activeAppId, "CURRENT_AFFAIRS").filter { it.imageUrl.isNotBlank() }
-    }
-    val publishedCentralCaUrls = remember(
-        activeAppId,
-        com.example.util.UniversalCurrentAffairsManager.currentAffairsWebUrlsState.size
-    ) {
-        com.example.util.UniversalCurrentAffairsManager
-            .getCurrentAffairsWebsiteUrlsForApp(activeAppId)
-            .filter { it.isPublished }
     }
 
     Scaffold(
@@ -935,74 +923,7 @@ private fun CurrentAffairsHomeContent(
                 }
             }
 
-            if (publishedCentralCaUrls.isNotEmpty()) {
-                item(key = "central_ca_web_articles_header") {
-                    Text(
-                        text = "Curated Web Articles",
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CaPalette.InkPrimary,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                itemsIndexed(publishedCentralCaUrls, key = { _, item -> "ca_url_${item.id}" }) { idx, urlItem ->
-                    Surface(
-                        onClick = { onOpenCaWebUrl(urlItem) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = CaPalette.CardWhite,
-                        border = BorderStroke(1.dp, Color(0xFFC7D2FE)),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ca_central_web_article_$idx")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFEEF2FF)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Public,
-                                    contentDescription = urlItem.title,
-                                    tint = Color(0xFF3730A3),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = urlItem.title,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CaPalette.InkPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = urlItem.sourceWebsiteName.ifBlank { urlItem.sourceHost },
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF4338CA),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Read article",
-                                tint = CaPalette.InkMuted
-                            )
-                        }
-                    }
-                }
-            }
+
 
             item(key = "bottom_spacer") {
                 Spacer(modifier = Modifier.height(12.dp))

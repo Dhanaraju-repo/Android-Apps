@@ -287,14 +287,14 @@ object CurrentAffairsDepartmentEngine {
     ): List<CurrentAffair> {
         val byId = LinkedHashMap<String, CurrentAffair>()
         standaloneArticles.forEach { art ->
-            if (isArticleVisibleToUsers(art, nowDate, nowTime)) {
+            if (isArticleVisibleToUsers(art, nowDate, nowTime) && !art.isExternalArticle) {
                 byId[art.id] = art
             }
         }
         editions.forEach { edition ->
             if (isEditionVisibleToUsers(edition, nowDate, nowTime)) {
                 edition.articles.forEach { art ->
-                    if (!byId.containsKey(art.id) && isArticleVisibleToUsers(art, nowDate, nowTime)) {
+                    if (!byId.containsKey(art.id) && isArticleVisibleToUsers(art, nowDate, nowTime) && !art.isExternalArticle) {
                         byId[art.id] = art
                     }
                 }

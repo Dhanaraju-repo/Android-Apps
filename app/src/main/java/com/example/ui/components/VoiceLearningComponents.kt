@@ -586,7 +586,7 @@ fun VoicePlayerTransportCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = playbackState.activeSubtitle.ifBlank { "Select a lesson, CA article, or revision deck below" },
+                        text = playbackState.activeSubtitle.ifBlank { "Select a lesson, Voice MCQ, or AI Tutor below" },
                         fontSize = 12.sp,
                         color = VoicePastelColors.InkSecondary,
                         maxLines = 1,

@@ -32,16 +32,12 @@
     <string name="login_show_password_cd">Show password</string>
     <string name="login_hide_password_cd">Hide password</string>
     <string name="voice_learning_title">Voice Learning Studio</string>
-    <string name="voice_learning_subtitle">Hands-free lessons, spoken MCQ practice, AI voice tutor &amp; audio revision</string>
+    <string name="voice_learning_subtitle">Hands-free lessons, spoken MCQ practice &amp; AI voice tutor</string>
     <string name="voice_module_audio_lessons">Audio Lessons</string>
     <string name="voice_module_mcq_practice">Voice MCQ Practice</string>
     <string name="voice_module_ai_tutor">AI Voice Tutor</string>
-    <string name="voice_module_current_affairs">Audio Current Affairs</string>
-    <string name="voice_module_smart_revision">Smart Audio Revision</string>
-    <string name="voice_module_pronunciation">Pronunciation Practice</string>
-    <string name="voice_module_voice_notes">Personal Voice Notes</string>
     <string name="voice_permission_mic_title">Microphone Permission Needed</string>
-    <string name="voice_permission_mic_desc">Allow microphone access when you tap Speak to answer MCQs, issue voice commands, ask your AI tutor, or record study notes.</string>
+    <string name="voice_permission_mic_desc">Allow microphone access when you tap Speak to answer MCQs, issue voice commands, or ask your AI tutor.</string>
     <string name="voice_permission_grant">Allow Microphone</string>
     <string name="voice_offline_badge">Offline Ready</string>
     <string name="voice_online_badge">Online Live</string>
@@ -49,5 +45,5 @@
     <string name="voice_listening_now">Listening…</string>
     <string name="voice_confirm_answer">Confirm Spoken Answer</string>
     <string name="voice_notification_channel_name">Voice Learning Playback</string>
-    <string name="voice_notification_channel_desc">Controls for audio lessons, current affairs, and revision playback</string>
+    <string name="voice_notification_channel_desc">Controls for audio lessons and voice learning playback</string>
 </resources>

@@ -35,7 +35,8 @@ data class ArticleTranslationOutcome(
     val errorMessage: String = ""
 ) {
     val isSuccess: Boolean
-        get() = status != TranslationWorkflowStatus.FAILED && title.isNotBlank()
+        get() = status != TranslationWorkflowStatus.FAILED &&
+            (title.isNotBlank() || content.isNotBlank() || summary.isNotBlank())
 }
 
 /**
@@ -289,9 +290,21 @@ object EducationalTranslationEngine {
             return TranslationValidationResult(isValid = true)
         }
 
-        if (cleanSource.length >= 16 &&
-            cleanSource.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            clean.equals(cleanSource, ignoreCase = true)
+        val stripNoise = { raw: String ->
+            raw.lines()
+                .filterNot { it.trim().startsWith("![") }
+                .joinToString("\n") { line ->
+                    line.replace(Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)"), "$1")
+                        .replace(Regex("https?://\\S+"), "")
+                }
+                .trim()
+        }
+        val strippedSource = stripNoise(cleanSource)
+        val strippedClean = stripNoise(clean)
+
+        if (strippedSource.length >= 16 &&
+            strippedSource.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+            strippedClean.equals(strippedSource, ignoreCase = true)
         ) {
             return TranslationValidationResult(
                 isValid = false,
@@ -522,6 +535,27 @@ object EducationalTranslationEngine {
         }
     }
 
+    private data class PreparedLine(
+        val index: Int,
+        val rawLine: String,
+        val prefix: String,
+        val tokenBody: String,
+        val preservedUrls: List<String>,
+        val needsTranslation: Boolean
+    )
+
+    private fun restorePreservedLinks(text: String, preservedUrls: List<String>): String {
+        if (preservedUrls.isEmpty()) return text
+        var out = text
+        preservedUrls.forEachIndexed { idx, exactUrl ->
+            out = out.replace(
+                Regex("\\]\\s*\\(\\s*LNKTOK${idx}END\\s*\\)", RegexOption.IGNORE_CASE),
+                "]($exactUrl)"
+            )
+        }
+        return out
+    }
+
     suspend fun translateTextCheckedAsync(
         text: String,
         targetLanguageCode: String,
@@ -538,60 +572,134 @@ object EducationalTranslationEngine {
 
         val apiLang = normalizeTranslateApiCode(normLang)
         val lines = text.replace("\r\n", "\n").split("\n")
-        val translatedLines = ArrayList<String>(lines.size)
+        val linkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
+        val bareUrlRegex = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
 
-        for (rawLine in lines) {
+        val prepared = lines.mapIndexed { idx, rawLine ->
             val lineTrimmed = rawLine.trim()
-            if (lineTrimmed.isBlank()) {
-                translatedLines.add("")
-                continue
+            if (lineTrimmed.isBlank() ||
+                (lineTrimmed.startsWith("![") && lineTrimmed.contains("](http", ignoreCase = true)) ||
+                bareUrlRegex.matches(lineTrimmed)
+            ) {
+                PreparedLine(idx, rawLine, "", "", emptyList(), needsTranslation = false)
+            } else {
+                val markerMatch = MARKDOWN_LINE_REGEX.matchEntire(rawLine.trimStart())
+                val prefix = markerMatch?.groupValues?.getOrNull(1).orEmpty()
+                val bodyText = (markerMatch?.groupValues?.getOrNull(2) ?: lineTrimmed).trim()
+                val hasLetters = bodyText.any { it.isLetter() }
+                if (bodyText.isBlank() || !hasLetters) {
+                    PreparedLine(idx, rawLine, prefix, bodyText, emptyList(), needsTranslation = false)
+                } else {
+                    val preservedUrls = mutableListOf<String>()
+                    val tokenNormalizedBody = linkRegex.replace(bodyText) { m ->
+                        val urlIdx = preservedUrls.size
+                        preservedUrls.add(m.groupValues[2])
+                        "[${m.groupValues[1]}](LNKTOK${urlIdx}END)"
+                    }
+                    PreparedLine(idx, rawLine, prefix, tokenNormalizedBody, preservedUrls, needsTranslation = true)
+                }
             }
-            if (lineTrimmed.startsWith("![") && lineTrimmed.contains("](http", ignoreCase = true)) {
-                translatedLines.add(rawLine)
-                continue
-            }
-            val markerMatch = MARKDOWN_LINE_REGEX.matchEntire(rawLine.trimStart())
-            val prefix = markerMatch?.groupValues?.getOrNull(1).orEmpty()
-            val bodyText = (markerMatch?.groupValues?.getOrNull(2) ?: lineTrimmed).trim()
+        }
 
-            if (bodyText.isBlank()) {
-                translatedLines.add(rawLine)
-                continue
-            }
+        val translatedLines = Array(lines.size) { lines[it] }
+        val translatable = prepared.filter { it.needsTranslation }
+        if (translatable.isEmpty()) {
+            return@withContext TranslationOutcome(
+                translatedText = text.trim(),
+                status = TranslationWorkflowStatus.PENDING,
+                errorMessage = ""
+            )
+        }
 
-            val preservedUrls = mutableListOf<String>()
-            val linkRegex = Regex("\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)")
-            val tokenNormalizedBody = linkRegex.replace(bodyText) { m ->
-                val idx = preservedUrls.size
-                preservedUrls.add(m.groupValues[2])
-                "[${m.groupValues[1]}](LNKTOK${idx}END)"
-            }
+        var succeededCount = 0
+        var lastErrorMsg = ""
 
-            val chunks = splitSegmentToSafeChunks(tokenNormalizedBody, MAX_CHUNK_CHARS)
+        suspend fun translateSinglePreparedLine(item: PreparedLine): Boolean {
+            val chunks = splitSegmentToSafeChunks(item.tokenBody, MAX_CHUNK_CHARS)
             val translatedParts = ArrayList<String>(chunks.size)
             for (chunk in chunks) {
                 val res = translateSingleSegmentRemote(chunk, apiLang, maxRetries = maxRetries)
                 if (res.isFailure) {
-                    val err = res.exceptionOrNull()?.message ?: "Translation network failure."
-                    return@withContext TranslationOutcome(
-                        translatedText = "",
-                        status = TranslationWorkflowStatus.FAILED,
-                        errorMessage = err
-                    )
+                    lastErrorMsg = res.exceptionOrNull()?.message ?: "Translation network failure."
+                    return false
                 }
                 translatedParts.add(res.getOrThrow())
             }
-            var joinedBody = translatedParts.joinToString(" ").trim()
-            if (preservedUrls.isNotEmpty()) {
-                preservedUrls.forEachIndexed { idx, exactUrl ->
-                    joinedBody = joinedBody.replace(
-                        Regex("\\]\\s*\\(\\s*LNKTOK${idx}END\\s*\\)", RegexOption.IGNORE_CASE),
-                        "]($exactUrl)"
-                    )
+            val joinedBody = restorePreservedLinks(translatedParts.joinToString(" ").trim(), item.preservedUrls)
+            translatedLines[item.index] = if (item.prefix.isNotBlank()) "${item.prefix}$joinedBody" else joinedBody
+            return true
+        }
+
+        // Pack short/medium lines into newline-delimited batches to avoid HTTP rate limits on long URL articles
+        val maxBatchChars = 850
+        val batches = mutableListOf<List<PreparedLine>>()
+        var currentBatch = mutableListOf<PreparedLine>()
+        var currentBatchChars = 0
+        for (item in translatable) {
+            if (item.tokenBody.length > maxBatchChars) {
+                if (currentBatch.isNotEmpty()) {
+                    batches.add(currentBatch)
+                    currentBatch = mutableListOf()
+                    currentBatchChars = 0
+                }
+                batches.add(listOf(item))
+            } else {
+                val projected = if (currentBatch.isEmpty()) item.tokenBody.length else currentBatchChars + 1 + item.tokenBody.length
+                if (projected > maxBatchChars || currentBatch.size >= 12) {
+                    batches.add(currentBatch)
+                    currentBatch = mutableListOf(item)
+                    currentBatchChars = item.tokenBody.length
+                } else {
+                    currentBatch.add(item)
+                    currentBatchChars = projected
                 }
             }
-            translatedLines.add(
-                if (prefix.isNotBlank()) "$prefix$joinedBody" else joinedBody
+        }
+        if (currentBatch.isNotEmpty()) {
+            batches.add(currentBatch)
+        }
+
+        for (batch in batches) {
+            if (batch.size == 1) {
+                if (translateSinglePreparedLine(batch.first())) {
+                    succeededCount++
+                } else if (translatable.size == 1) {
+                    return@withContext TranslationOutcome(
+                        translatedText = "",
+                        status = TranslationWorkflowStatus.FAILED,
+                        errorMessage = lastErrorMsg.ifBlank { "Translation network failure." }
+                    )
+                }
+            } else {
+                val combined = batch.joinToString("\n") { it.tokenBody }
+                val batchRes = translateSingleSegmentRemote(combined, apiLang, maxRetries = maxRetries)
+                val batchOut = batchRes.getOrNull()?.replace("\r\n", "\n")
+                val outLines = batchOut?.split("\n")
+                if (batchRes.isSuccess && outLines != null && outLines.size == batch.size) {
+                    batch.forEachIndexed { bIdx, item ->
+                        val restored = restorePreservedLinks(outLines[bIdx].trim(), item.preservedUrls)
+                        translatedLines[item.index] = if (item.prefix.isNotBlank()) "${item.prefix}$restored" else restored
+                        succeededCount++
+                    }
+                } else {
+                    // Fallback to line-by-line only for this small batch if newline count shifted or batch errored
+                    if (batchRes.isFailure) {
+                        lastErrorMsg = batchRes.exceptionOrNull()?.message ?: lastErrorMsg
+                    }
+                    for (item in batch) {
+                        if (translateSinglePreparedLine(item)) {
+                            succeededCount++
+                        }
+                    }
+                }
+            }
+        }
+
+        if (succeededCount == 0) {
+            return@withContext TranslationOutcome(
+                translatedText = "",
+                status = TranslationWorkflowStatus.FAILED,
+                errorMessage = lastErrorMsg.ifBlank { "Translation network failure." }
             )
         }
 
@@ -653,20 +761,21 @@ object EducationalTranslationEngine {
             )
         }
 
-        val titleRes = if (title.isNotBlank()) {
-            translateTextCheckedAsync(title, normLang)
-        } else {
-            TranslationOutcome("", TranslationWorkflowStatus.FAILED, "Source English title is blank.")
-        }
-        if (!titleRes.isSuccess) {
+        if (title.isBlank() && summary.isBlank() && content.isBlank()) {
             return@withContext ArticleTranslationOutcome(
                 title = "",
                 summary = "",
                 content = "",
                 keyPoints = emptyList(),
                 status = TranslationWorkflowStatus.FAILED,
-                errorMessage = titleRes.errorMessage.ifBlank { "Title translation failed." }
+                errorMessage = "Article source content is empty."
             )
+        }
+
+        val titleRes = if (title.isNotBlank()) {
+            translateTextCheckedAsync(title, normLang)
+        } else {
+            TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
         }
 
         val summaryRes = if (summary.isNotBlank()) {
@@ -674,30 +783,28 @@ object EducationalTranslationEngine {
         } else {
             TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
         }
-        if (summary.isNotBlank() && !summaryRes.isSuccess) {
-            return@withContext ArticleTranslationOutcome(
-                title = titleRes.translatedText,
-                summary = "",
-                content = "",
-                keyPoints = emptyList(),
-                status = TranslationWorkflowStatus.FAILED,
-                errorMessage = "Summary translation failed: ${summaryRes.errorMessage}"
-            )
-        }
 
         val contentRes = if (content.isNotBlank()) {
             translateTextCheckedAsync(content, normLang)
         } else {
             TranslationOutcome("", TranslationWorkflowStatus.PENDING, "")
         }
-        if (content.isNotBlank() && !contentRes.isSuccess) {
+
+        val anyFieldSucceeded = (title.isNotBlank() && titleRes.isSuccess) ||
+            (summary.isNotBlank() && summaryRes.isSuccess) ||
+            (content.isNotBlank() && contentRes.isSuccess)
+
+        if (!anyFieldSucceeded || (content.isNotBlank() && !contentRes.isSuccess && !titleRes.isSuccess)) {
+            val err = listOf(contentRes.errorMessage, titleRes.errorMessage, summaryRes.errorMessage)
+                .firstOrNull { it.isNotBlank() }
+                ?: "Article translation failed."
             return@withContext ArticleTranslationOutcome(
                 title = titleRes.translatedText,
                 summary = summaryRes.translatedText,
-                content = "",
+                content = contentRes.translatedText,
                 keyPoints = emptyList(),
                 status = TranslationWorkflowStatus.FAILED,
-                errorMessage = "Body translation failed: ${contentRes.errorMessage}"
+                errorMessage = err
             )
         }
 
@@ -705,22 +812,16 @@ object EducationalTranslationEngine {
         for (kp in keyPoints) {
             if (kp.isBlank()) continue
             val kpRes = translateTextCheckedAsync(kp, normLang)
-            if (!kpRes.isSuccess) {
-                return@withContext ArticleTranslationOutcome(
-                    title = titleRes.translatedText,
-                    summary = summaryRes.translatedText,
-                    content = contentRes.translatedText,
-                    keyPoints = emptyList(),
-                    status = TranslationWorkflowStatus.FAILED,
-                    errorMessage = "Key point translation failed: ${kpRes.errorMessage}"
-                )
+            if (kpRes.isSuccess) {
+                translatedPoints.add(kpRes.translatedText)
+            } else {
+                translatedPoints.add(kp)
             }
-            translatedPoints.add(kpRes.translatedText)
         }
 
         ArticleTranslationOutcome(
-            title = titleRes.translatedText,
-            summary = summaryRes.translatedText,
+            title = titleRes.translatedText.ifBlank { title.trim() },
+            summary = summaryRes.translatedText.ifBlank { if (summary.isNotBlank()) summary.trim() else "" },
             content = contentRes.translatedText,
             keyPoints = translatedPoints,
             status = TranslationWorkflowStatus.PENDING,

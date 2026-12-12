@@ -191,6 +191,28 @@ class TextToSpeechManager(
 
     fun getRawTtsInstance(): TextToSpeech? = tts
 
+    fun setVoiceGender(languageCode: String, gender: String): Boolean {
+        val engine = tts ?: return false
+        val locale = VoiceLanguageManager.toLocale(languageCode)
+        currentLocale = locale
+        applyLanguageInternal(locale)
+        val voices = runCatching { engine.voices }.getOrNull() ?: return false
+        val matchingVoice = voices.firstOrNull { v ->
+            v.locale.language.equals(locale.language, ignoreCase = true) &&
+                when (gender.uppercase(java.util.Locale.ROOT)) {
+                    "MALE" -> v.name.contains("male", ignoreCase = true) && !v.name.contains("female", ignoreCase = true)
+                    "FEMALE" -> v.name.contains("female", ignoreCase = true)
+                    else -> true
+                }
+        } ?: voices.firstOrNull { v -> v.locale.language.equals(locale.language, ignoreCase = true) }
+        
+        if (matchingVoice != null) {
+            runCatching { engine.voice = matchingVoice }
+            return true
+        }
+        return false
+    }
+
     fun setLanguage(languageCode: String): Boolean {
         val locale = VoiceLanguageManager.toLocale(languageCode)
         currentLocale = locale

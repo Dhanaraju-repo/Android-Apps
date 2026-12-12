@@ -30,14 +30,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -107,13 +104,6 @@ fun VoiceLearningScreen(
     val tutorMessages by VoiceLearningManager.tutorMessages.collectAsStateWithLifecycle()
     val isTutorLoading by VoiceLearningManager.isTutorLoading.collectAsStateWithLifecycle()
     val tutorContextLabel by VoiceLearningManager.tutorContextLabel.collectAsStateWithLifecycle()
-    val revisionItems by VoiceLearningManager.revisionItems.collectAsStateWithLifecycle()
-    val pronunciationExercises by VoiceLearningManager.pronunciationExercises.collectAsStateWithLifecycle()
-    val pronunciationIndex by VoiceLearningManager.pronunciationIndex.collectAsStateWithLifecycle()
-    val lastPronunciationResult by VoiceLearningManager.lastPronunciationResult.collectAsStateWithLifecycle()
-    val personalNotes by VoiceLearningManager.personalNotes.collectAsStateWithLifecycle()
-    val isRecordingNote by VoiceLearningManager.isRecordingNote.collectAsStateWithLifecycle()
-    val playingNoteId by VoiceLearningManager.playingNoteId.collectAsStateWithLifecycle()
     val resumeSummary by VoiceLearningManager.resumeSummary.collectAsStateWithLifecycle()
 
     val activeAppId by SampleData.currentActiveAppId
@@ -123,20 +113,24 @@ fun VoiceLearningScreen(
     val permittedLanguages = remember(activeAppId) {
         VoiceLanguageManager.getPermittedLanguagesForApp(activeAppId)
     }
-    val publishedArticles = remember(activeAppId, SampleData.currentAffairsState.size) {
-        SampleData.currentAffairsState.filter {
-            it.status.equals("PUBLISHED", ignoreCase = true) &&
-                (it.appId == activeAppId || activeAppId in it.mappedAppIds || it.isSharedMultiApp)
-        }
-    }
-    val monthlyEditions = remember(activeAppId, SampleData.monthlyCurrentAffairsState.size) {
-        SampleData.monthlyCurrentAffairsState.filter {
-            it.appId == activeAppId || activeAppId in it.mappedAppIds
-        }
-    }
 
-    var selectedModuleName by rememberSaveable { mutableStateOf(initialModule.name) }
-    val selectedModule = runCatching { VoiceModuleType.valueOf(selectedModuleName) }.getOrDefault(VoiceModuleType.AUDIO_LESSONS)
+    val allowedVoiceModules = remember {
+        setOf(
+            VoiceModuleType.AUDIO_LESSONS,
+            VoiceModuleType.VOICE_MCQ_PRACTICE,
+            VoiceModuleType.AI_VOICE_TUTOR
+        )
+    }
+    var selectedModuleName by rememberSaveable {
+        val initial = runCatching { VoiceModuleType.valueOf(initialModule.name) }.getOrNull()
+        mutableStateOf(
+            if (initial in allowedVoiceModules) initial!!.name else VoiceModuleType.AUDIO_LESSONS.name
+        )
+    }
+    val selectedModule = runCatching { VoiceModuleType.valueOf(selectedModuleName) }
+        .getOrNull()
+        ?.takeIf { it in allowedVoiceModules }
+        ?: VoiceModuleType.AUDIO_LESSONS
     var showFullListeningSheet by remember { mutableStateOf(false) }
 
     var hasMicPermission by remember {
@@ -451,10 +445,7 @@ fun VoiceLearningScreen(
                         val tabs = listOf(
                             Triple(VoiceModuleType.AUDIO_LESSONS, "Lessons", Icons.Default.Headphones),
                             Triple(VoiceModuleType.VOICE_MCQ_PRACTICE, "Voice MCQ", Icons.Default.Quiz),
-                            Triple(VoiceModuleType.AI_VOICE_TUTOR, "AI Tutor", Icons.Default.AutoAwesome),
-                            Triple(VoiceModuleType.AUDIO_CURRENT_AFFAIRS, "Audio CA", Icons.Default.Newspaper),
-                            Triple(VoiceModuleType.SMART_AUDIO_REVISION, "Revision", Icons.Default.Bookmark),
-                            Triple(VoiceModuleType.PRONUNCIATION_PRACTICE, "Speak & Notes", Icons.Default.RecordVoiceOver)
+                            Triple(VoiceModuleType.AI_VOICE_TUTOR, "AI Tutor", Icons.Default.AutoAwesome)
                         )
                         Row(
                             modifier = Modifier
@@ -464,8 +455,7 @@ fun VoiceLearningScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             tabs.forEach { (mod, label, icon) ->
-                                val active = selectedModule == mod ||
-                                    (selectedModule == VoiceModuleType.VOICE_NOTES && mod == VoiceModuleType.PRONUNCIATION_PRACTICE)
+                                val active = selectedModule == mod
                                 Surface(
                                     onClick = { selectedModuleName = mod.name },
                                     shape = RoundedCornerShape(14.dp),
@@ -547,36 +537,12 @@ fun VoiceLearningScreen(
                                 onSendTextPrompt = { VoiceLearningManager.sendAiTutorPrompt(it, speakReply = true) },
                                 onClearChat = { VoiceLearningManager.clearTutorConversation() }
                             )
-                            VoiceModuleType.AUDIO_CURRENT_AFFAIRS -> AudioCurrentAffairsPane(
-                                articles = publishedArticles,
-                                monthlyEditions = monthlyEditions,
-                                onPlayArticleList = { list, idx -> VoiceLearningManager.startCurrentAffairsPlayback(list, idx) },
-                                onPlayMonthly = { VoiceLearningManager.startMonthlyDigestPlayback(it) }
-                            )
-                            VoiceModuleType.SMART_AUDIO_REVISION -> SmartAudioRevisionPane(
-                                revisionItems = revisionItems,
-                                onStartAllRevision = { idx -> VoiceLearningManager.startSmartRevisionPlayback(idx) },
-                                onRefreshRevision = { VoiceLearningManager.refreshSmartRevisionQueue() }
-                            )
-                            VoiceModuleType.PRONUNCIATION_PRACTICE,
-                            VoiceModuleType.VOICE_NOTES -> PronunciationAndNotesPane(
-                                exercises = pronunciationExercises,
-                                exerciseIndex = pronunciationIndex,
-                                lastResult = lastPronunciationResult,
-                                recognitionState = recognitionState,
-                                personalNotes = personalNotes,
-                                isRecordingNote = isRecordingNote,
-                                playingNoteId = playingNoteId,
-                                hasMicPermission = hasMicPermission,
-                                onRequestMic = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                                onListenTerm = { VoiceLearningManager.speakCurrentPronunciationTerm() },
-                                onSpeakTerm = { VoiceLearningManager.listenForPronunciationAttempt() },
-                                onNextTerm = { VoiceLearningManager.nextPronunciationExercise() },
-                                onStartRecordNote = { VoiceLearningManager.startRecordingPersonalNote() },
-                                onStopAndSaveNote = { title -> VoiceLearningManager.stopAndSavePersonalNote(title) },
-                                onPlayNote = { VoiceLearningManager.playPersonalNote(it) },
-                                onStopNotePlayback = { VoiceLearningManager.stopPlayingPersonalNote() },
-                                onDeleteNote = { VoiceLearningManager.deletePersonalNote(it) }
+                            else -> AudioLessonsPane(
+                                appId = activeAppId,
+                                subjects = appSubjects,
+                                hasAccess = { subjId -> SampleData.hasAccessToSubject(subjId, activeAppId) },
+                                onStartSubjectAudio = { subj -> VoiceLearningManager.startAudioLesson(subj) },
+                                onShowUpgrade = onNavigateToSubscription
                             )
                         }
                     }
