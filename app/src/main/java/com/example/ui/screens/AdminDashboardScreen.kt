@@ -1186,7 +1186,9 @@ fun AdminDashboardScreen(
         // Department 4 (Admin Only): Centralized Configuration & Keys Vault
         "Config & Keys",
         // Department 4 (Admin Only): Voice Learning Management & Analytics
-        "Voice Learning"
+        "Voice Learning",
+        // Department 4 (Admin Only): Centralized Firebase Multi-Project & App Mapping Management
+        "Firebase Projects"
     )
 
     val tabIcons = listOf(
@@ -1214,7 +1216,8 @@ fun AdminDashboardScreen(
         Icons.Default.CloudQueue,        // 21: CDN Configuration
         Icons.Default.Translate,         // 22: Unified Multilingual Studio
         Icons.Default.VpnKey,            // 23: Centralized Config & Keys
-        Icons.Default.GraphicEq          // 24: Voice Learning Management
+        Icons.Default.GraphicEq,         // 24: Voice Learning Management
+        Icons.Default.SettingsApplications // 25: Firebase Multi-Project Management
     )
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -1689,7 +1692,7 @@ fun AdminDashboardScreen(
                 ),
                 DeptPill(
                     title = "Apps & Platform",
-                    tabIndices = listOf(22, 15, 16, 17, 21, 23, 24),
+                    tabIndices = listOf(22, 15, 16, 17, 21, 23, 24, 25),
                     icon = Icons.Default.Apps,
                     activeBg = Color(0xFFFAF3E6),
                     activeBorder = Color(0xFF8A4F17),
@@ -2111,6 +2114,7 @@ fun AdminDashboardScreen(
                         24 -> AdminVoiceConfigTab(
                             selectedAppId = SampleData.currentActiveAppId.value
                         )
+                        25 -> AdminFirebaseProjectManagerTab()
                         else -> AdminDashboardTab(
                             onSwitchToUser = onSwitchToUserPage,
                             onLogoutClick = { showLogoutDialog = true },
@@ -2702,7 +2706,8 @@ private fun AdminDashboardTab(
                         "App Management" to { onOpenTab(15) },
                         "Tenant Generator" to { onOpenTab(16) },
                         "Auth Settings" to onGoToAuthSettings,
-                        "CDN Config" to onGoToCdnSettings
+                        "CDN Config" to onGoToCdnSettings,
+                        "Firebase Projects" to { onOpenTab(25) }
                     )
                 ),
                 DeptDirectoryItem(

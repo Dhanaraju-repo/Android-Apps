@@ -130,6 +130,48 @@ export default {
         return await handleVoiceUsageLog(request, env);
       }
 
+      // 10. Central Admin Firebase Management APIs
+      if (method === "GET" && path === "/api/admin/firebase-projects") {
+        const auth = await requireAdminAuth(request, env);
+        return jsonResponse(
+          {
+            status: "ok",
+            trustedProjects: getTrustedFirebaseProjects(env),
+            primaryProjectId: env.FIREBASE_PROJECT_ID || "android-apps-001",
+            adminUid: auth.claims.sub,
+          },
+          200,
+          request,
+          env
+        );
+      }
+      if (method === "POST" && path === "/api/admin/firebase-mappings/validate") {
+        await requireAdminAuth(request, env);
+        const body = await request.json().catch(() => ({}));
+        const pkg = (body.packageName || "").trim();
+        const projId = (body.firebaseProjectId || "").trim();
+        const appId = (body.firebaseAppId || "").trim();
+        const validPkg = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(pkg);
+        const validProj = /^[a-z0-9-]{6,30}$/.test(projId);
+        const validAppId = appId ? /^1:[0-9]{10,14}:android:[0-9a-f]{16,40}$/i.test(appId) : true;
+        const trusted = getTrustedFirebaseProjects(env).includes(projId);
+
+        return jsonResponse(
+          {
+            valid: validPkg && validProj && validAppId && trusted,
+            checks: {
+              packageName: validPkg,
+              projectId: validProj,
+              appId: validAppId,
+              isTrustedProject: trusted,
+            },
+          },
+          200,
+          request,
+          env
+        );
+      }
+
       return jsonResponse({ error: "NOT_FOUND", message: "Route not found." }, 404, request, env);
     } catch (err) {
       const status = err?.status || 500;
@@ -225,7 +267,8 @@ async function handleGetPrivateDocument(request, env, key) {
       auth.claims.sub,
       appId,
       tokenTenant,
-      env
+      env,
+      auth.claims.aud
     );
     if (!subStatus.allowed) {
       return jsonResponse(
@@ -287,8 +330,8 @@ async function handleGetPrivateDocument(request, env, key) {
  * verified Firebase ID Token. Works seamlessly with existing firestore.rules without any
  * Google Service Account private key stored in Cloudflare.
  */
-async function verifyActiveStudentSubscription(idToken, uid, appId, tokenTenant, env) {
-  const projectId = env.FIREBASE_PROJECT_ID;
+async function verifyActiveStudentSubscription(idToken, uid, appId, tokenTenant, env, tokenProjectId = null) {
+  const projectId = tokenProjectId || env.FIREBASE_PROJECT_ID || "android-apps-001";
   const databaseId = env.FIRESTORE_DATABASE_ID || "(default)";
   const safeApp = appId.toLowerCase().replace(/[^a-z0-9._-]/g, "_");
   const scopedDocId = `${safeApp}__${uid}`;
@@ -909,8 +952,28 @@ async function handleDeleteObject(request, env) {
 }
 
 // ============================================================================
+// ============================================================================
 // FIREBASE AUTH JWT VERIFICATION (RS256 via Web Crypto API)
 // ============================================================================
+
+const DEFAULT_TRUSTED_FIREBASE_PROJECTS = [
+  "android-apps-001",
+  "learning-academy-telangana",
+  "learning-academy-central",
+  "learning-academy-south-exams",
+  "learning-academy-north-exams",
+];
+
+function getTrustedFirebaseProjects(env) {
+  const configured = [
+    env.FIREBASE_PROJECT_ID,
+    ...(env.TRUSTED_FIREBASE_PROJECT_IDS || "").split(","),
+    ...DEFAULT_TRUSTED_FIREBASE_PROJECTS,
+  ]
+    .map((s) => (typeof s === "string" ? s.trim() : ""))
+    .filter(Boolean);
+  return Array.from(new Set(configured));
+}
 
 async function requireFirebaseAuth(request, env) {
   const authHeader = request.headers.get("Authorization") || "";
@@ -921,7 +984,7 @@ async function requireFirebaseAuth(request, env) {
   if (!idToken || idToken.length > 8192) {
     throw httpError(401, "INVALID_TOKEN", "Invalid Firebase Authorization token.");
   }
-  const claims = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID);
+  const claims = await verifyFirebaseIdToken(idToken, env);
   if (claims?.firebase?.sign_in_provider === "anonymous") {
     throw httpError(403, "ANONYMOUS_NOT_ALLOWED", "Anonymous sessions are not permitted.");
   }
@@ -966,9 +1029,10 @@ function isAuthorizedAdmin(claims, env) {
   return false;
 }
 
-async function verifyFirebaseIdToken(token, projectId) {
-  if (!projectId) {
-    throw httpError(500, "MISCONFIGURED", "FIREBASE_PROJECT_ID is not configured.");
+async function verifyFirebaseIdToken(token, env) {
+  const trustedProjects = getTrustedFirebaseProjects(env);
+  if (trustedProjects.length === 0) {
+    throw httpError(500, "MISCONFIGURED", "No trusted FIREBASE_PROJECT_ID is configured.");
   }
   const parts = token.split(".");
   if (parts.length !== 3) {
@@ -989,10 +1053,12 @@ async function verifyFirebaseIdToken(token, projectId) {
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
-  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
-  if (payload.aud !== projectId) {
-    throw httpError(401, "INVALID_AUDIENCE", "Firebase token audience mismatch.");
+  const tokenAudience = payload.aud;
+  if (!tokenAudience || !trustedProjects.includes(tokenAudience)) {
+    throw httpError(401, "INVALID_AUDIENCE", `Firebase token audience mismatch: ${tokenAudience} is not in trusted projects.`);
   }
+
+  const expectedIssuer = `https://securetoken.google.com/${tokenAudience}`;
   if (payload.iss !== expectedIssuer) {
     throw httpError(401, "INVALID_ISSUER", "Firebase token issuer mismatch.");
   }
@@ -1393,7 +1459,8 @@ async function handleVoiceTutor(request, env, ctx) {
       auth.claims.sub,
       appId,
       tokenTenant,
-      env
+      env,
+      auth.claims.aud
     );
     isProUser = subStatus.allowed === true;
   }
@@ -1537,7 +1604,8 @@ async function handleGetVoiceAudio(request, env, key) {
       auth.claims.sub,
       appId,
       tokenTenant,
-      env
+      env,
+      auth.claims.aud
     );
     if (!subStatus.allowed) {
       return jsonResponse(

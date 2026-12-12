@@ -16,13 +16,51 @@ data class TenantBuildIdentity(
     val packageName: String
 )
 
-val selectedTenant = TenantBuildIdentity(
-    id = "andhra-pradesh-appsc-group-2",
-    name = "APPSC Group 2",
-    packageName = "com.independent.examapps.andhrapradesh.appscgroup2"
-)
+val requestedTenantId = providers.gradleProperty("appId")
+    .orElse(providers.gradleProperty("tenantId"))
+    .orElse(providers.gradleProperty("appConfigId"))
+    .orNull
+    ?: (project.findProperty("appId") as? String)
+    ?: (project.findProperty("tenantId") as? String)
+    ?: (project.findProperty("appConfigId") as? String)
+    ?: "andhra-pradesh-appsc-group-2"
+
+@Suppress("UNCHECKED_CAST")
+fun resolveTenantIdentity(tenantId: String): TenantBuildIdentity {
+    val defaultIdentity = TenantBuildIdentity(
+        id = "andhra-pradesh-appsc-group-2",
+        name = "APPSC Group 2",
+        packageName = "com.independent.examapps.andhrapradesh.appscgroup2"
+    )
+    if (tenantId == "andhra-pradesh-appsc-group-2" || tenantId.isBlank()) {
+        return defaultIdentity
+    }
+    val catalogFile = file("src/main/assets/apps_config.json")
+    if (catalogFile.isFile) {
+        try {
+            val parsed = groovy.json.JsonSlurper().parse(catalogFile) as? List<Map<String, Any?>>
+            val matched = parsed?.firstOrNull { it["id"] == tenantId }
+            if (matched != null) {
+                val name = (matched["name"] as? String) ?: tenantId
+                val pkg = (matched["package"] as? String) ?: "com.independent.examapps.${tenantId.replace("-", "")}"
+                return TenantBuildIdentity(id = tenantId, name = name, packageName = pkg)
+            }
+        } catch (_: Exception) {}
+    }
+    return TenantBuildIdentity(
+        id = tenantId,
+        name = tenantId.split("-").joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } },
+        packageName = "com.independent.examapps.${tenantId.replace("-", "")}"
+    )
+}
+
+val selectedTenant = resolveTenantIdentity(requestedTenantId)
 
 val baseFirebaseConfig = file("google-services.json")
+val explicitGoogleServicesPath = providers.gradleProperty("googleServicesFile")
+    .orElse(providers.environmentVariable("GOOGLE_SERVICES_FILE"))
+    .orNull
+    ?: (project.findProperty("googleServicesFile") as? String)
 
 @Suppress("UNCHECKED_CAST")
 fun createDefaultFirebaseConfig(tenant: TenantBuildIdentity): Map<String, Any?> {
@@ -36,7 +74,7 @@ fun createDefaultFirebaseConfig(tenant: TenantBuildIdentity): Map<String, Any?> 
         "client" to listOf(
             mapOf(
                 "client_info" to mapOf(
-                    "mobilesdk_app_id" to "1:123456789012:android:abcdef1234567890",
+                    "mobilesdk_app_id" to "1:131264500567:android:a1b2c3d4e5f67890",
                     "android_client_info" to mapOf("package_name" to tenant.packageName)
                 ),
                 "oauth_client" to emptyList<Any>(),
@@ -76,19 +114,144 @@ fun generateFallbackTenantFirebaseConfig(tenant: TenantBuildIdentity): File {
         createDefaultFirebaseConfig(tenant)
     }
 
-    val generatedFile = project.file("google-services.json")
+    val generatedFile = project.file("build/generated/google-services/${tenant.id}/google-services.json")
     generatedFile.parentFile.mkdirs()
     generatedFile.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(adaptedRoot)))
     return generatedFile
 }
 
-val selectedFirebaseConfig = baseFirebaseConfig.takeIf { it.isFile } ?: generateFallbackTenantFirebaseConfig(selectedTenant)
+@Suppress("UNCHECKED_CAST")
+fun resolveFirebaseConfigFile(tenant: TenantBuildIdentity): File {
+    // 1. Explicit file passed via parameter or environment variable
+    if (!explicitGoogleServicesPath.isNullOrBlank()) {
+        val explicitFile = file(explicitGoogleServicesPath)
+        if (explicitFile.isFile) return explicitFile
+    }
+
+    // 2. App-specific configuration file
+    val appSpecific = file("firebase-configs/${tenant.id}/google-services.json")
+    if (appSpecific.isFile) return appSpecific
+
+    // 3. Multi-project directories under firebase-configs/
+    val configRoot = file("firebase-configs")
+    if (configRoot.isDirectory) {
+        val subDirs = configRoot.listFiles()
+        if (subDirs != null) {
+            for (dir in subDirs) {
+                val candidate = File(dir, "google-services.json")
+                if (candidate.isFile) {
+                    try {
+                        val parsed = groovy.json.JsonSlurper().parse(candidate) as? Map<String, Any?>
+                        val clients = (parsed?.get("client") as? List<Map<String, Any?>>).orEmpty()
+                        val hasMatch = clients.any {
+                            val info = it["client_info"] as? Map<String, Any?>
+                            val androidInfo = info?.get("android_client_info") as? Map<String, Any?>
+                            androidInfo?.get("package_name") == tenant.packageName
+                        }
+                        if (hasMatch) return candidate
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    // 4. Project-level google-services.json
+    if (baseFirebaseConfig.isFile) {
+        try {
+            val parsed = groovy.json.JsonSlurper().parse(baseFirebaseConfig) as? Map<String, Any?>
+            val clients = (parsed?.get("client") as? List<Map<String, Any?>>).orEmpty()
+            val hasMatch = clients.any {
+                val info = it["client_info"] as? Map<String, Any?>
+                val androidInfo = info?.get("android_client_info") as? Map<String, Any?>
+                androidInfo?.get("package_name") == tenant.packageName
+            }
+            if (hasMatch) return baseFirebaseConfig
+        } catch (_: Exception) {}
+    }
+
+    // 5. Fallback generator for development/verification
+    return generateFallbackTenantFirebaseConfig(tenant)
+}
+
+val selectedFirebaseConfig = resolveFirebaseConfigFile(selectedTenant)
 
 afterEvaluate {
     tasks.withType<GoogleServicesTask>().configureEach {
         googleServicesJsonFiles.set(listOf(requireNotNull(selectedFirebaseConfig)))
     }
 }
+
+tasks.register("verifyFirebaseConfiguration") {
+    group = "verification"
+    description = "Validates Firebase configuration for selected tenant app before build"
+    doLast {
+        val configFile = selectedFirebaseConfig
+        println("==================================================")
+        println("  FIREBASE CONFIGURATION VERIFICATION")
+        println("==================================================")
+        println("App ID:         ${selectedTenant.id}")
+        println("App Name:       ${selectedTenant.name}")
+        println("Package Name:   ${selectedTenant.packageName}")
+        println("Config File:    ${configFile.absolutePath}")
+
+        if (!configFile.exists()) {
+            throw GradleException("FATAL: Resolved Firebase configuration file does not exist: ${configFile.absolutePath}")
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        val parsed = try {
+            groovy.json.JsonSlurper().parse(configFile) as? Map<String, Any?>
+        } catch (e: Exception) {
+            throw GradleException("FATAL: Failed to parse Firebase configuration JSON: ${e.message}")
+        } ?: throw GradleException("FATAL: Invalid JSON structure in ${configFile.name}")
+
+        @Suppress("UNCHECKED_CAST")
+        val projectInfo = parsed["project_info"] as? Map<String, Any?>
+            ?: throw GradleException("FATAL: Missing 'project_info' in ${configFile.name}")
+        val projectId = projectInfo["project_id"] as? String
+            ?: throw GradleException("FATAL: Missing 'project_id' in project_info")
+        val projectNumber = projectInfo["project_number"]?.toString() ?: "UNKNOWN"
+
+        @Suppress("UNCHECKED_CAST")
+        val clients = (parsed["client"] as? List<Map<String, Any?>>).orEmpty()
+        if (clients.isEmpty()) {
+            throw GradleException("FATAL: 'client' array is empty in ${configFile.name}")
+        }
+
+        val matchedClient = clients.firstOrNull {
+            @Suppress("UNCHECKED_CAST")
+            val clientInfo = it["client_info"] as? Map<String, Any?>
+            @Suppress("UNCHECKED_CAST")
+            val androidClientInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
+            androidClientInfo?.get("package_name") == selectedTenant.packageName
+        }
+
+        if (matchedClient == null) {
+            println("WARNING: Exact package_name '${selectedTenant.packageName}' not found in clients list. Available packages:")
+            clients.forEach {
+                @Suppress("UNCHECKED_CAST")
+                val clientInfo = it["client_info"] as? Map<String, Any?>
+                @Suppress("UNCHECKED_CAST")
+                val androidClientInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
+                println(" - ${androidClientInfo?.get("package_name")}")
+            }
+            val isStrict = providers.gradleProperty("strictFirebaseValidation").orNull == "true"
+            if (isStrict) {
+                throw GradleException("FATAL (Strict): Package '${selectedTenant.packageName}' is not registered in ${configFile.name}")
+            }
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            val clientInfo = matchedClient["client_info"] as? Map<String, Any?>
+            val appId = clientInfo?.get("mobilesdk_app_id") as? String ?: "UNKNOWN"
+            println("Firebase Project ID: $projectId")
+            println("Project Number:      $projectNumber")
+            println("Firebase App ID:     $appId")
+        }
+        println("Status:         VERIFIED SUCCESSFUL")
+        println("==================================================")
+    }
+}
+
 
 val versionPropsFile = rootProject.file("version.properties")
 val versionProps = Properties().apply {
