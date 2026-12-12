@@ -595,14 +595,14 @@ fun AdminWallpaperManagementTab() {
                         else -> UploadImageType.APP_WALLPAPER
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     RecommendedImageSizeHelper(
                         spec = wallpaperSpec,
                         imageSource = activeUrl,
                         showContainerPreview = true
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Status", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF334155))

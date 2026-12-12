@@ -27,14 +27,14 @@ The tenant catalog is `app/src/main/assets/apps_config.json`. A customized launc
 Build one tenant's **signed release AAB** by passing its exact catalog `id`:
 
 ```bash
-gradle :app:exportTenantReleaseAab -PappConfigId=andhra-pradesh-ap-tet-en
+gradle :app:exportTenantReleaseAab -PappConfigId=andhra-pradesh-ap-tet
 ```
 
 The AAB is exported to a separate directory under `app/build/outputs/tenant-aab/<app-name>__<application-id>/`. The default build without `appConfigId` remains the legacy APPSC Group 2 app.
 
 Each tenant must have an Android app registration and a package-matching config at `app/src/tenantFirebase/<app-config-id>/google-services.json` (or be included in the legacy `app/google-services.json`). Never copy another package's Firebase options or change a catalog application ID. A tenant config may belong to a separate Firebase project; Firebase Authentication users and Firebase data are not shared across projects.
 
-The existing Firebase project is preserved. To validate the 662-app allocation plan without making Firebase changes, run:
+The existing Firebase project is preserved. To validate the 270-app allocation plan without making Firebase changes, run:
 
 ```bash
 python3 scripts/register_firebase_tenants.py --dry-run
@@ -46,7 +46,7 @@ After confirming the authenticated Google account has enough Google Cloud projec
 python3 scripts/register_firebase_tenants.py
 ```
 
-The operation is resumable and can be run for one numbered project batch (1-22) with `--batch <number>`. It writes `firebase-project-allocation-plan.csv` after each registration/config export and refuses to exceed 30 Firebase apps per project or alter the original project's registrations. Firebase currently limits a project to 30 Firebase Apps total; see [Firebase's app-limit guidance](https://firebase.google.com/support/faq#how_many_firebase_apps_can_i_have_in_a_firebase_project).
+The operation is resumable and can be run for one numbered project batch (1-9) with `--batch <number>`. It writes `firebase-project-allocation-plan.csv` after each registration/config export and refuses to exceed 30 Firebase apps per project or alter the original project's registrations. Firebase currently limits a project to 30 Firebase Apps total; see [Firebase's app-limit guidance](https://firebase.google.com/support/faq#how_many_firebase_apps_can_i_have_in_a_firebase_project).
 
 Validate catalog identities and report Firebase readiness:
 
@@ -64,7 +64,7 @@ python3 scripts/build_tenant_aabs.py --all
 Build and report one tenant using the same preflight and export flow:
 
 ```bash
-python3 scripts/build_tenant_aabs.py --app andhra-pradesh-ap-tet-en
+python3 scripts/build_tenant_aabs.py --app andhra-pradesh-ap-tet
 ```
 
 Provide the existing release keystore through `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` environment variables (and `KEY_ALIAS`, if it is not `upload`). The build validates the key without creating, changing, or replacing it. Set `ANDROID_HOME` to an installed Android SDK. The bulk report defaults to `app/build/reports/tenant-aab-build-report.csv`.

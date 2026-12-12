@@ -41,15 +41,15 @@ class TenantAuthIsolationTest {
     }
 
     @Test
-    fun `apps_config and tenant_auth_mapping have 271 unified exam entries with 1-to-1 unique firebaseAuthTenantIds`() {
+    fun `apps_config and tenant_auth_mapping have 270 unified exam entries with 1-to-1 unique firebaseAuthTenantIds`() {
         val appsJson = context.assets.open("apps_config.json").bufferedReader().use { it.readText() }
         val mappingJson = context.assets.open("tenant_auth_mapping.json").bufferedReader().use { it.readText() }
 
         val appsArray = JsonParser.parseString(appsJson).asJsonArray
         val mappingArray = JsonParser.parseString(mappingJson).asJsonArray
 
-        assertEquals("Expected 271 unified exam apps in apps_config.json", 271, appsArray.size())
-        assertEquals("Expected 271 unified exam mappings in tenant_auth_mapping.json", 271, mappingArray.size())
+        assertEquals("Expected 270 unified exam apps in apps_config.json", 270, appsArray.size())
+        assertEquals("Expected 270 unified exam mappings in tenant_auth_mapping.json", 270, mappingArray.size())
 
         val appIds = mutableSetOf<String>()
         val firebaseTenantIds = mutableSetOf<String>()

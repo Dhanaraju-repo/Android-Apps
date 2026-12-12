@@ -103,7 +103,7 @@ fun RazorpayComplianceHubCard(
                             color = Color(0xFF0F172A)
                         )
                         Text(
-                            text = "6 Mandatory KYC Policy Pages • SOBHA DHANARAJU",
+                            text = "6 Mandatory KYC Policy Pages • Learning Academy",
                             fontSize = 11.5.sp,
                             color = Color(0xFF0284C7),
                             fontWeight = FontWeight.SemiBold
@@ -154,7 +154,7 @@ fun RazorpayComplianceHubCard(
                     Text(
                         text = "• The AI Studio shared link (https://ais-pre-...run.app) is a private Android Streaming Emulator session behind Google login.\n" +
                             "• Razorpay's automated verification bot cannot crawl inside an emulator stream and rejects '.run.app' links.\n" +
-                            "• Solution: Use the 6 public static HTML compliance pages generated below (containing Merchant Name SOBHA DHANARAJU, MID T89U1OXHFIQbHa, INR ₹ Pricing, Refund SLA, and Digital Delivery Policy).",
+                            "• Solution: Use the 6 public static HTML compliance pages generated below (containing Merchant Name Learning Academy, MID T89U1OXHFIQbHa, INR ₹ Pricing, Refund SLA, and Digital Delivery Policy).",
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
                         color = Color(0xFF78350F)

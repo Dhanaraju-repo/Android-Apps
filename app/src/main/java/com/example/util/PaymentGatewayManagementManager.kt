@@ -46,7 +46,7 @@ data class GatewayConfig(
     val cardHeightDp: Int = 0, // 0 = Auto
     val cardPaddingDp: Int = 16,
     // API Credentials & Secure Merchant Identity
-    val merchantName: String = "SOBHA DHANARAJU",
+    val merchantName: String = "Learning Academy",
     val merchantId: String = "T89U1OXHFIQbHa",
     val accountId: String = "acc_T89U1OXHFIQbHa",
     val apiKeyId: String = com.example.BuildConfig.RAZORPAY_KEY_ID,
@@ -185,9 +185,9 @@ object PaymentGatewayManagementManager {
                 titleFontWeight = "Black",
                 cardFontFamily = "Poppins",
                 cardPaddingDp = 16,
-                merchantName = "SOBHA DHANARAJU",
+                merchantName = "Learning Academy",
                 merchantId = "CF_MID_884210",
-                accountId = "cf_acc_sobha_dhanaraju",
+                accountId = "cf_acc_learning_academy",
                 apiKeyId = "CF_APP_ID_88421099",
                 apiSecretConfigured = true,
                 apiSecretMasked = "cf_secret_••••••••••••••••",
@@ -227,9 +227,9 @@ object PaymentGatewayManagementManager {
                 titleFontWeight = "Black",
                 cardFontFamily = "Poppins",
                 cardPaddingDp = 16,
-                merchantName = "SOBHA DHANARAJU",
+                merchantName = "Learning Academy",
                 merchantId = "PLAY_CONSOLE_PENDING",
-                accountId = "play_dev_sobha_dhanaraju",
+                accountId = "play_dev_learning_academy",
                 apiKeyId = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A",
                 apiSecretConfigured = true,
                 apiSecretMasked = "play_tdr_token_••••••••••••",
@@ -719,7 +719,7 @@ object PaymentGatewayManagementManager {
             previousStatus = target.healthStatus,
             newStatus = "HEALTH_CHECK:${updated.healthStatus} (${updated.avgLatencyMs}ms)",
             targetScope = "GLOBAL",
-            affectedTenantIds = listOf("ALL_662_APPS"),
+            affectedTenantIds = listOf("ALL_270_APPS"),
             timestamp = System.currentTimeMillis(),
             configVersion = updated.configVersion
         )
@@ -763,7 +763,7 @@ object PaymentGatewayManagementManager {
                 previousStatus = "${if (old.isEnabled) "ENABLED" else "DISABLED"} (${if (old.isSandbox) "TEST" else "LIVE"})",
                 newStatus = "${if (isEnabled) "ENABLED" else "DISABLED"} (${if (updated.isSandbox) "TEST" else "LIVE"})",
                 targetScope = "GLOBAL",
-                affectedTenantIds = listOf("ALL_662_APPS"),
+                affectedTenantIds = listOf("ALL_270_APPS"),
                 timestamp = System.currentTimeMillis(),
                 configVersion = updated.configVersion
             )
@@ -775,10 +775,10 @@ object PaymentGatewayManagementManager {
     suspend fun saveFullGatewayCustomization(
         updatedConfig: GatewayConfig,
         scope: String = "GLOBAL",
-        targetTenantIds: List<String> = listOf("ALL_662_APPS"),
+        targetTenantIds: List<String> = listOf("ALL_270_APPS"),
         adminId: String = "admin@appscprep.com"
     ) {
-        val isGlobal = scope == "GLOBAL" || targetTenantIds.contains("ALL_662_APPS")
+        val isGlobal = scope == "GLOBAL" || targetTenantIds.contains("ALL_270_APPS") || targetTenantIds.contains("ALL_662_APPS")
         if (!isGlobal && targetTenantIds.isEmpty()) {
             throw IllegalArgumentException("Select at least one app before publishing an app-specific customization.")
         }
@@ -896,7 +896,7 @@ object PaymentGatewayManagementManager {
     suspend fun resetGatewayCustomization(
         gatewayId: String,
         scope: String = "GLOBAL",
-        targetTenantIds: List<String> = listOf("ALL_662_APPS"),
+        targetTenantIds: List<String> = listOf("ALL_270_APPS"),
         adminId: String = "admin@appscprep.com"
     ) {
         val defaultCfg = getDefaultGatewayConfig(gatewayId)
@@ -922,7 +922,7 @@ object PaymentGatewayManagementManager {
         subTextColorHex: String,
         cornerRadiusDp: Int,
         scope: String = "GLOBAL",
-        targetTenantIds: List<String> = listOf("ALL_662_APPS"),
+        targetTenantIds: List<String> = listOf("ALL_270_APPS"),
         adminId: String = "admin@appscprep.com"
     ) {
         val baseConfig = _gateways.value.find { it.gatewayId == gatewayId } ?: GatewayConfig(gatewayId, displayName)
@@ -953,7 +953,7 @@ object PaymentGatewayManagementManager {
             previousStatus = (!enabled).toString(),
             newStatus = enabled.toString(),
             targetScope = "GLOBAL",
-            affectedTenantIds = listOf("ALL_662_APPS"),
+            affectedTenantIds = listOf("ALL_270_APPS"),
             timestamp = System.currentTimeMillis()
         )
         _auditLogs.update { listOf(log) + it }
@@ -977,7 +977,7 @@ object PaymentGatewayManagementManager {
             previousStatus = (!enabled).toString(),
             newStatus = enabled.toString(),
             targetScope = "GLOBAL",
-            affectedTenantIds = listOf("ALL_662_APPS"),
+            affectedTenantIds = listOf("ALL_270_APPS"),
             timestamp = System.currentTimeMillis()
         )
         _auditLogs.update { listOf(log) + it }

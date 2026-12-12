@@ -1424,7 +1424,7 @@ fun RazorpayGatewayTabContent() {
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "• Settlements: Direct to SOBHA DHANARAJU linked bank account",
+                            text = "• Settlements: Direct to Learning Academy linked bank account",
                             fontSize = 11.sp,
                             color = Color(0xFF3B82F6)
                         )

@@ -715,7 +715,7 @@ fun AdminCurrentAffairsTab() {
                     }
                 }
                 
-                // Search & Paginated App selection checkboxes / cards (25 per page to prevent 662-item freeze)
+                // Search & Paginated App selection checkboxes / cards (25 per page to prevent 270-item freeze)
                 var appSearchQuery by remember { mutableStateOf("") }
                 var appPage by remember(appSearchQuery) { mutableIntStateOf(0) }
                 var appPageSize by remember { mutableIntStateOf(25) }

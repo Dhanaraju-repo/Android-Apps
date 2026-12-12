@@ -831,7 +831,7 @@ private fun AdminPaymentGatewayWorkspaceContent(
                                                         checkoutTimeoutSeconds = timeoutSec
                                                     ),
                                                     scope = "GLOBAL",
-                                                    targetTenantIds = listOf("ALL_662_APPS"),
+                                                    targetTenantIds = listOf("ALL_270_APPS"),
                                                     adminId = adminEmail
                                                 )
                                             }
@@ -3543,7 +3543,7 @@ fun GatewayCustomizationDialog(
                                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                                             return@Button
                                         }
-                                        val tenants = if (publishScope == "GLOBAL") listOf("ALL_662_APPS") else targetTenantIds.toList()
+                                        val tenants = if (publishScope == "GLOBAL") listOf("ALL_270_APPS") else targetTenantIds.toList()
                                         onSave(buildCurrentDraft(), publishScope, tenants)
                                     },
                                     enabled = !isSaving && !isUploadingArtwork,

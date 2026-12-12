@@ -142,10 +142,13 @@ fun LeftNavigationDrawerContent(
         if (raw.none { it.id == "performance_analytics" }) {
             defaultExamHubItems.find { it.id == "performance_analytics" }?.let { raw.add(it) }
         }
-        if (raw.none { it.id == "voice_learning" }) {
+        val hasVoiceLearningInMenu = drawerConfig.items.any {
+            it.isVisible && (it.id == "voice_learning" || it.title.equals("Voice Learning Studio", ignoreCase = true))
+        }
+        if (!hasVoiceLearningInMenu && raw.none { it.id == "voice_learning" }) {
             defaultExamHubItems.find { it.id == "voice_learning" }?.let { raw.add(it) }
         }
-        raw.sortedBy { it.order }
+        raw.distinctBy { it.id }.sortedBy { it.order }
     }
     val examToolsHeader = remember(drawerConfig.sections) {
         drawerConfig.sections.find { it.sectionKey == "EXAM_TOOLS" && it.isVisible }

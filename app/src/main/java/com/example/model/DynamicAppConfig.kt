@@ -276,7 +276,7 @@ data class AppConfiguration(
                     else -> com.example.BuildConfig.APPLICATION_ID
                 }
             } catch (e: Exception) {
-                "com.independent.examapps.andhrapradesh.appscgroup2.en"
+                "com.independent.examapps.andhrapradesh.appscgroup2"
             }).lowercase()
 
             // 1. Check dynamic apps list in SampleData for runtime overrides/updates
@@ -407,15 +407,15 @@ data class PresetData(
 fun getPresetData(preset: ExamPreset = CURRENT_EXAM_PRESET): PresetData {
     return when (preset) {
         ExamPreset.APPSC_GROUP_2 -> PresetData(
-            appId = "andhra-pradesh-appsc-group-2-en",
+            appId = "andhra-pradesh-appsc-group-2",
             appName = "APPSC Group 2",
             appCode = "APPSC-G2",
             examCategory = "APPSC Group 2",
             tagline = "Executive & Non-Executive State Services",
             description = "Comprehensive APPSC Group 2 preparation portal with syllabus, MCQs & Mock Tests.",
-            packageName = "com.independent.examapps.andhrapradesh.appscgroup2.en",
-            applicationId = "com.independent.examapps.andhrapradesh.appscgroup2.en",
-            bundleId = "com.independent.examapps.andhrapradesh.appscgroup2.en",
+            packageName = "com.independent.examapps.andhrapradesh.appscgroup2",
+            applicationId = "com.independent.examapps.andhrapradesh.appscgroup2",
+            bundleId = "com.independent.examapps.andhrapradesh.appscgroup2",
             apiBaseUrl = "https://api.appscprep.com/v1",
             supportPhone = "+91 94935 12768",
             supportEmail = "sobhadhanaraju1@gmail.com",
@@ -425,15 +425,15 @@ fun getPresetData(preset: ExamPreset = CURRENT_EXAM_PRESET): PresetData {
             accentColor = 0xFFFFD700 // Pure Gold
         )
         ExamPreset.APPSC_GROUP_1 -> PresetData(
-            appId = "andhra-pradesh-appsc-group-1-en",
+            appId = "andhra-pradesh-appsc-group-1",
             appName = "APPSC Group 1",
             appCode = "APPSC-G1",
             examCategory = "APPSC Group 1",
             tagline = "State Administrative & Police Services (Deputy Collectors & DSPs)",
             description = "Elite State Civil Services screening MCQs, Mains analytical modules & comprehensive mocks.",
-            packageName = "com.independent.examapps.andhrapradesh.appscgroup1.en",
-            applicationId = "com.independent.examapps.andhrapradesh.appscgroup1.en",
-            bundleId = "com.independent.examapps.andhrapradesh.appscgroup1.en",
+            packageName = "com.independent.examapps.andhrapradesh.appscgroup1",
+            applicationId = "com.independent.examapps.andhrapradesh.appscgroup1",
+            bundleId = "com.independent.examapps.andhrapradesh.appscgroup1",
             apiBaseUrl = "https://api.appscg1prep.com/v1",
             supportPhone = "+91 94935 12768",
             supportEmail = "sobhadhanaraju1@gmail.com",
@@ -443,15 +443,15 @@ fun getPresetData(preset: ExamPreset = CURRENT_EXAM_PRESET): PresetData {
             accentColor = 0xFFF59E0B // Amber Accent
         )
         ExamPreset.AP_DSC -> PresetData(
-            appId = "andhra-pradesh-ap-dsc-en",
+            appId = "andhra-pradesh-ap-dsc",
             appName = "AP DSC",
             appCode = "AP-DSC",
             examCategory = "AP DSC Teacher",
             tagline = "District Selection Committee Teacher Recruitment",
             description = "Complete syllabus MCQs, School Assistant & Secondary Grade Teacher test preparation.",
-            packageName = "com.independent.examapps.andhrapradesh.apdsc.en",
-            applicationId = "com.independent.examapps.andhrapradesh.apdsc.en",
-            bundleId = "com.independent.examapps.andhrapradesh.apdsc.en",
+            packageName = "com.independent.examapps.andhrapradesh.apdsc",
+            applicationId = "com.independent.examapps.andhrapradesh.apdsc",
+            bundleId = "com.independent.examapps.andhrapradesh.apdsc",
             apiBaseUrl = "https://api.apdscacademy.com/v1",
             supportPhone = "+91 94935 12768",
             supportEmail = "sobhadhanaraju1@gmail.com",
@@ -461,7 +461,7 @@ fun getPresetData(preset: ExamPreset = CURRENT_EXAM_PRESET): PresetData {
             accentColor = 0xFFF59E0B // Amber
         )
         ExamPreset.AP_TET -> PresetData(
-            appId = "andhra-pradesh-ap-tet-en",
+            appId = "andhra-pradesh-ap-tet",
             appName = "AP TET",
             appCode = "AP-TET",
             examCategory = "AP TET Eligibility",

@@ -83,7 +83,7 @@ object AdminSessionManager {
     )
 
     const val DEFAULT_REVIEWER_EMAIL = "google.reviewer@appscprep.internal"
-    const val ADMIN_NAME = "Sobha Dhanaraju"
+    const val ADMIN_NAME = "Learning Academy"
     const val REVIEWER_NAME = "Google Play Reviewer"
     const val ADMIN_ID = "admin_001"
     const val REVIEWER_ID = "reviewer_001"

@@ -40,7 +40,7 @@ fun AdminMotionStudioDialog(
     val allApps = SampleData.appsListState
     var selectedEditAppId by remember {
         mutableStateOf(SampleData.currentActiveAppId.value.ifBlank {
-            allApps.firstOrNull()?.id ?: "andhra-pradesh-appsc-group-2-en"
+            allApps.firstOrNull()?.id ?: "andhra-pradesh-appsc-group-2"
         })
     }
     var workingConfig by remember(selectedEditAppId) {

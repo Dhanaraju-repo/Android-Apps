@@ -43,9 +43,9 @@ object TenantAuthManager {
     private val _activeBindingFlow = MutableStateFlow(
         TenantAuthBinding(
             internalAppTenantId = TenantAuthBinding.DEFAULT_INTERNAL_TENANT_ID,
-            packageName = "com.independent.examapps.andhrapradesh.appscgroup2.en",
+            packageName = "com.independent.examapps.andhrapradesh.appscgroup2",
             appName = "APPSC Group 2",
-            shortName = "APPSC Group 2 (English)",
+            shortName = "APPSC Group 2",
             medium = "English",
             languageCode = "en",
             firebaseAuthTenantId = TenantAuthBinding.DEFAULT_FIREBASE_TENANT_ID,
@@ -55,7 +55,7 @@ object TenantAuthManager {
     val activeBindingFlow: StateFlow<TenantAuthBinding> = _activeBindingFlow.asStateFlow()
 
     /**
-     * Loads the 575-tenant static auth mapping JSON from assets/tenant_auth_mapping.json.
+     * Loads the 270-tenant static auth mapping JSON from assets/tenant_auth_mapping.json.
      * Safe to invoke multiple times and from background/unit test threads.
      */
     fun ensureInitialized(context: Context?) {

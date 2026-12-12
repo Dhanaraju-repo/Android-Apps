@@ -139,7 +139,7 @@ object RazorpayComplianceManager {
     }
 
     fun getAllCompliancePages(): List<CompliancePolicyPage> {
-        val merchantName = BillingPaymentManager.merchantName.ifBlank { "SOBHA DHANARAJU" }
+        val merchantName = BillingPaymentManager.merchantName.ifBlank { "Learning Academy" }
         val mid = BillingPaymentManager.merchantId.ifBlank { "T89U1OXHFIQbHa" }
         val accId = BillingPaymentManager.accountId.ifBlank { "acc_T89U1OXHFIQbHa" }
         val brandTitle = resolveBrandTitle()
@@ -273,11 +273,11 @@ object RazorpayComplianceManager {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(
                     Intent.EXTRA_SUBJECT,
-                    "Razorpay KYC Compliance Website Bundle - SOBHA DHANARAJU"
+                    "Razorpay KYC Compliance Website Bundle - Learning Academy"
                 )
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Attached is the complete 6-page static HTML compliance website for Razorpay Dashboard verification (Merchant: SOBHA DHANARAJU, MID: T89U1OXHFIQbHa). Upload this ZIP to https://app.netlify.com/drop or Firebase Hosting to get a live public HTTPS domain in 30 seconds."
+                    "Attached is the complete 6-page static HTML compliance website for Razorpay Dashboard verification (Merchant: Learning Academy, MID: T89U1OXHFIQbHa). Upload this ZIP to https://app.netlify.com/drop or Firebase Hosting to get a live public HTTPS domain in 30 seconds."
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -297,7 +297,7 @@ object RazorpayComplianceManager {
 
     private fun buildReadmeInstructions(): String = """
         ======================================================================
-        RAZORPAY WEBSITE & APP VERIFICATION GUIDE — SOBHA DHANARAJU
+        RAZORPAY WEBSITE & APP VERIFICATION GUIDE — Learning Academy
         ======================================================================
         Why Razorpay Rejected the AI Studio Shared Link (*.run.app):
         ----------------------------------------------------------------------

@@ -388,8 +388,8 @@ def main() -> int:
         catalog_packages = {entry["package"] for entry in catalog}
         base_catalog_packages = catalog_packages & set(base_registered)
         remaining_count = len(catalog) - len(base_catalog_packages)
-        if len(catalog) != 575 or len(catalog_packages) != 575:
-            raise RuntimeError(f"Expected 575 unique catalog apps; found {len(catalog)} entries")
+        if len(catalog) != 270 or len(catalog_packages) != 270:
+            raise RuntimeError(f"Expected 270 unique catalog apps; found {len(catalog)} entries")
         if len(base_catalog_packages) != 29:
             raise RuntimeError(
                 f"Original project contains {len(base_catalog_packages)} catalog packages, expected 29; "

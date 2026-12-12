@@ -29,7 +29,7 @@ object AppConfigProvider {
                 else -> resolveFromPackage(BuildConfig.APPLICATION_ID)
             }
         } catch (e: Exception) {
-            "andhra-pradesh-appsc-group-2-en"
+            "andhra-pradesh-appsc-group-2"
         }
 
     fun resolveFromPackage(pkg: String): String {
@@ -38,11 +38,11 @@ object AppConfigProvider {
             it.packageName.lowercase() == cleanPkg || it.id.lowercase() == cleanPkg
         }
         return matchedApp?.id ?: when {
-            cleanPkg.contains("aptet") -> "andhra-pradesh-ap-tet-en"
-            cleanPkg.contains("apdsc") -> "andhra-pradesh-ap-dsc-en"
-            cleanPkg.contains("appscgroup1") -> "andhra-pradesh-appsc-group-1-en"
-            cleanPkg.contains("appscgroup2") -> "andhra-pradesh-appsc-group-2-en"
-            else -> "andhra-pradesh-appsc-group-2-en"
+            cleanPkg.contains("aptet") -> "andhra-pradesh-ap-tet"
+            cleanPkg.contains("apdsc") -> "andhra-pradesh-ap-dsc"
+            cleanPkg.contains("appscgroup1") -> "andhra-pradesh-appsc-group-1"
+            cleanPkg.contains("appscgroup2") -> "andhra-pradesh-appsc-group-2"
+            else -> "andhra-pradesh-appsc-group-2"
         }
     }
 }

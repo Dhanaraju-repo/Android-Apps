@@ -27,13 +27,13 @@ sealed class PaymentCheckoutStatus {
 
 /**
  * Handles Google Play Billing Library & Razorpay Payment integrations.
- * Connected to Merchant Account: SOBHA DHANARAJU (MID: T89U1OXHFIQbHa / Account ID: acc_T89U1OXHFIQbHa)
+ * Connected to Merchant Account: Learning Academy (MID: T89U1OXHFIQbHa / Account ID: acc_T89U1OXHFIQbHa)
  */
 object BillingPaymentManager {
     private const val TAG = "BillingPaymentManager"
 
     // Connected Merchant Credentials - Injected securely via BuildConfig
-    var merchantName: String = "SOBHA DHANARAJU"
+    var merchantName: String = "Learning Academy"
     var merchantId: String = "T89U1OXHFIQbHa"
     var accountId: String = "acc_T89U1OXHFIQbHa"
     val configuredLiveKeyId: String get() = com.example.BuildConfig.RAZORPAY_KEY_ID

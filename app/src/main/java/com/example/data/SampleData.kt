@@ -5835,7 +5835,7 @@ object SampleData {
                 type = LegalDocType.PRIVACY_POLICY,
                 title = "Privacy Policy",
                 content = """
-                    $portalBrand ($appMedium Medium) ("the App"), operated by SOBHA DHANARAJU ("Merchant", "we", "us", or "our"), is committed to safeguarding candidate data in strict accordance with the Information Technology Act, 2000, the Digital Personal Data Protection Act (DPDP Act), 2023, and Google Play Store Developer Policies.
+                    $portalBrand ($appMedium Medium) ("the App"), operated by Learning Academy ("Merchant", "we", "us", or "our"), is committed to safeguarding candidate data in strict accordance with the Information Technology Act, 2000, the Digital Personal Data Protection Act (DPDP Act), 2023, and Google Play Store Developer Policies.
 
                     1. Information We Collect
                     - Identity & Contact: Name, registered email address, and mobile phone number provided during Google Sign-In or Email authentication.
@@ -5863,9 +5863,9 @@ object SampleData {
                     We retain your academic progress while your account remains active. You possess the full right under the DPDP Act 2023 to request deletion of your account and associated personal data by emailing $supportEmail.
 
                     6. Grievance Officer & Contact
-                    - Grievance Officer: Sobha Dhanaraju
+                    - Grievance Officer: Learning Academy
                     - Email: $supportEmail / sobhadhanaraju1@gmail.com
-                    - Registered Address: SOBHA DHANARAJU, $portalBrand Division, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
+                    - Registered Address: Learning Academy, $portalBrand Division, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
                     - Redressal Timeline: Acknowledgment within 24 hours, resolution within 15 days.
                 """.trimIndent(),
                 mappedAppIds = emptyList()
@@ -5878,7 +5878,7 @@ object SampleData {
                     IMPORTANT REGULATORY & GOVERNMENT NON-AFFILIATION NOTICE:
 
                     1. Independent Educational Platform
-                    "$portalBrand" is an independent private educational and test-preparation mobile application developed and managed exclusively by SOBHA DHANARAJU.
+                    "$portalBrand" is an independent private educational and test-preparation mobile application developed and managed exclusively by Learning Academy.
 
                     2. No Government Affiliation
                     This application is NOT affiliated with, endorsed by, authorized by, or in any way officially connected with the official examination board for $appTitle, any state or central Public Service Commission, or any government ministry, department, or statutory body.
@@ -5896,7 +5896,7 @@ object SampleData {
                 type = LegalDocType.TERMS_CONDITIONS,
                 title = "Terms & Conditions",
                 content = """
-                    Welcome to $portalBrand ($appMedium Medium), operated by SOBHA DHANARAJU ("we", "us", or "our"). By registering, accessing, or subscribing to this mobile application, you agree to be bound by these Terms & Conditions.
+                    Welcome to $portalBrand ($appMedium Medium), operated by Learning Academy ("we", "us", or "our"). By registering, accessing, or subscribing to this mobile application, you agree to be bound by these Terms & Conditions.
 
                     1. Educational Services & Non-Affiliation
                     We provide independent digital educational resources, practice question sets, syllabus breakdowns, and timed mock tests tailored for $appTitle candidates.
@@ -5941,13 +5941,13 @@ object SampleData {
                 type = LegalDocType.ABOUT_US,
                 title = "About Us",
                 content = """
-                    Welcome to $portalBrand ($appMedium Medium), an independent exam-readiness platform founded by SOBHA DHANARAJU.
+                    Welcome to $portalBrand ($appMedium Medium), an independent exam-readiness platform founded by Learning Academy.
 
                     1. Our Academic Mission
                     Our mission is to empower $appTitle aspirants with structured syllabus breakdowns, concept clarity, and realistic mock exam simulations in $appMedium.
 
                     2. Support & Operations
-                    - Managing Entity: SOBHA DHANARAJU
+                    - Managing Entity: Learning Academy
                     - Support Contact: $supportEmail
                     - App Identifier: ${activeApp.packageName}
                 """.trimIndent(),
@@ -5985,8 +5985,8 @@ object SampleData {
                     - Response SLA: Within 24 hours
 
                     2. Official Grievance Officer
-                    - Officer: Sobha Dhanaraju
-                    - Address: SOBHA DHANARAJU, $portalBrand, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
+                    - Officer: Learning Academy
+                    - Address: Learning Academy, $portalBrand, Visakhapatnam / Vijayawada, Andhra Pradesh - 530001, India.
                 """.trimIndent(),
                 mappedAppIds = emptyList()
             ),

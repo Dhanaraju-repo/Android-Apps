@@ -148,7 +148,6 @@ fun HomeScreen(
         com.example.voice.VoiceLearningManager.ensureInitialized(context)
     }
     val voicePlaybackState by com.example.voice.VoiceLearningManager.playbackState.collectAsStateWithLifecycle()
-    val voiceAdminConfig by com.example.voice.VoiceLearningManager.adminConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         progressRepo.milestoneEvents.collect { event ->
@@ -686,113 +685,17 @@ fun HomeScreen(
                             }
                         }
 
-                        // 4. Premium "Exam Syllabus & Papers" Card + Voice Learning Studio Entry
+                        // 4. Premium "Exam Syllabus & Papers" Card
                         item(key = "exam_syllabus_card", contentType = "exam_syllabus") {
-                            Column(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 2.dp)
-                                    .homeSmoothReveal(index = 5),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .homeSmoothReveal(index = 5)
                             ) {
                                 ExamSyllabusAndPapersCard(
                                     modifier = Modifier.wrapContentSize()
                                 )
-                                if (voiceAdminConfig.voiceEnabled) {
-                                    Surface(
-                                        onClick = {
-                                            onNavigateToVoiceLearning(
-                                                com.example.voice.model.VoiceModuleType.AUDIO_LESSONS,
-                                                null,
-                                                null
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = Color(0xFFF3ECFF),
-                                        border = BorderStroke(1.dp, Color(0xFFDDD6FE)),
-                                        shadowElevation = 2.dp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag("home_voice_studio_card")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = Color(0xFF7C3AED),
-                                                    modifier = Modifier.size(34.dp)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.GraphicEq,
-                                                            contentDescription = "Voice Learning Studio",
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Column {
-                                                    Text(
-                                                        text = "Voice Learning Studio",
-                                                        fontSize = 13.5.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = Color(0xFF1E1B4B)
-                                                    )
-                                                    Text(
-                                                        text = "Audio Lessons • Voice MCQs • AI Tutor • Audio CA",
-                                                        fontSize = 11.sp,
-                                                        color = Color(0xFF4C1D95),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            Surface(
-                                                onClick = {
-                                                    onNavigateToVoiceLearning(
-                                                        com.example.voice.model.VoiceModuleType.AI_VOICE_TUTOR,
-                                                        null,
-                                                        null
-                                                    )
-                                                },
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = Color.White,
-                                                border = BorderStroke(1.dp, Color(0xFFC4B5FD)),
-                                                modifier = Modifier.testTag("home_voice_ai_tutor_chip")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Mic,
-                                                        contentDescription = "Open AI Voice Tutor",
-                                                        tint = Color(0xFF7C3AED),
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Text(
-                                                        text = "AI Tutor",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF5B21B6)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -2878,7 +2781,7 @@ fun HomeLiveContentDashboard(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Refresh live content metrics from Firestore",
-                                        tint = Color(0xFF34D399),
+                                        tint = Color(0xFF0F766E),
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
@@ -2888,9 +2791,9 @@ fun HomeLiveContentDashboard(
                         // "Live Bank >" Pill Button
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF1E293B),
+                            color = Color(0xFF0F766E),
                             shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, Color(0xFFD4AF37)),
+                            border = BorderStroke(1.dp, Color(0xFFFFD700)),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {

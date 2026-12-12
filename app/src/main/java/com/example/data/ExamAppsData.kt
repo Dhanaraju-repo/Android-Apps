@@ -4,7 +4,7 @@ import com.example.model.AppTenantModel
 import com.example.model.AppStatus
 
 /**
- * Multi-Tenant Exam Applications Configuration (271 Unified Exam Catalog Entries)
+ * Multi-Tenant Exam Applications Configuration (270 Unified Exam Catalog Entries)
  * Each unified application consolidates both media (Mother Language + English) into a single app,
  * allowing candidates to seamlessly read and switch between languages within the same application.
  * Synchronized with app/src/main/assets/apps_config.json.

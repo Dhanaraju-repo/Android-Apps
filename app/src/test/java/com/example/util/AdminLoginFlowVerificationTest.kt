@@ -329,7 +329,7 @@ class AdminLoginFlowVerificationTest {
             context = context,
             uid = "uid_active_admin",
             email = "sobhadhanaraju2@gmail.com",
-            displayName = "Sobha Dhanaraju",
+            displayName = "Learning Academy",
             appId = "andhra-pradesh-appsc-group-2-en",
             firebaseAuthTenantId = "tn-andhra-pradesh-appsc-group-2-en",
             firebaseProjectId = "test-firebase-project"
@@ -394,7 +394,7 @@ class AdminLoginFlowVerificationTest {
             context = context,
             uid = uid,
             email = "sobhadhanaraju2@gmail.com",
-            displayName = "Sobha Dhanaraju",
+            displayName = "Learning Academy",
             appId = appId,
             firebaseAuthTenantId = binding.firebaseAuthTenantId,
             firebaseProjectId = binding.firebaseProjectId
@@ -442,7 +442,7 @@ class AdminLoginFlowVerificationTest {
             firebaseAuthTenantId = "tn-andhra-pradesh-appsc-group-2-en",
             firebaseProjectId = "test-firebase-project",
             email = "sobhadhanaraju2@gmail.com",
-            displayName = "Sobha Dhanaraju",
+            displayName = "Learning Academy",
             role = AdminAuthSessionRecord.ROLE_ADMIN,
             status = AdminAuthSessionRecord.STATUS_ACTIVE,
             authMethod = AdminAuthSessionRecord.AUTH_METHOD_GOOGLE,

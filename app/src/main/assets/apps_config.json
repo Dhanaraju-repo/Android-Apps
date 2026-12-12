@@ -5668,26 +5668,5 @@
       "central-other-central-cbi-sub-inspector-en",
       "central-other-central-cbi-sub-inspector-hi"
     ]
-  },
-  {
-    "id": "central-other-central-nia-inspector",
-    "name": "NIA Inspector",
-    "category": "CENTRAL (OTHER CENTRAL)",
-    "medium": "Hindi + English",
-    "primaryLanguage": "Hindi",
-    "languageCode": "hi",
-    "supportedLanguages": [
-      "hi",
-      "en"
-    ],
-    "allowedLanguages": [
-      "Hindi",
-      "English"
-    ],
-    "package": "com.independent.examapps.centralothercentral.niainspector",
-    "legacyAppIds": [
-      "central-other-central-nia-inspector-en",
-      "central-other-central-nia-inspector-hi"
-    ]
   }
 ]

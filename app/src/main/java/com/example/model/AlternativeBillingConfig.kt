@@ -35,7 +35,7 @@ data class AlternativeBillingConfig(
     val eligibleCountries: List<String> = listOf("IN"), // India compliance
     val defaultProvider: PaymentProvider = PaymentProvider.GOOGLE_PLAY,
     val supportedRazorpayMethods: List<String> = listOf("upi", "google_pay", "phonepe", "paytm", "cards", "netbanking"),
-    val merchantName: String = "SOBHA DHANARAJU",
+    val merchantName: String = "Learning Academy",
     val merchantId: String = "T89U1OXHFIQbHa",
     val accountId: String = "acc_T89U1OXHFIQbHa",
     val razorpayKeyId: String = com.example.BuildConfig.RAZORPAY_KEY_ID,

@@ -743,7 +743,7 @@ fun TopicFhdCardImage(
 fun PosterFhdCardImage(
     poster: PromotionalPosterModel,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit,
+    contentScale: ContentScale = ContentScale.Crop,
     fixedAspectRatio: Float? = null
 ) {
     val defaultPosterRatio = 1090f / 454f
