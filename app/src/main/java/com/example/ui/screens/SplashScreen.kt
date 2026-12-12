@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -25,23 +24,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,8 +44,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -66,10 +59,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Exact Pixel-Accurate Learning Academy Splash Screen matching reference design:
+ * 100% Pin-to-Pin Reference-Matching Learning Academy Splash Screen:
+ * - Luminous pastel rainbow background spectrum (peach, soft yellow, mint, sky cyan, pink, lavender).
  * - Top-left tagline: "India's Largest Exam Hub" with vertical blue-magenta accent bar.
- * - Centered Learning Academy logo inside frosted rounded-square card.
- * - Title: "Learning Academy" (blue & magenta typography).
+ * - Centered Learning Academy logo inside frosted rounded-square card with graduation cap, rising figure, and open book emblem.
+ * - Title: "Learning Academy" in Royal Blue and Magenta.
  * - Website pill: "learning-academy.in" in green/teal outlined rounded pill with globe icon and decorative side lines.
  * - Animated 12-dot rainbow circular loader.
  * - "Loading..." capsule below the loader.
@@ -111,7 +105,6 @@ fun AppSplashScreen(
             (masterConfig.respectSystemAnimatorScale && systemScale == 0f)
     }
 
-    // Entrance animation states
     val entranceAlpha = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     val entranceScale = remember { Animatable(if (isReducedMotion) 1f else 0.88f) }
 
@@ -126,19 +119,18 @@ fun AppSplashScreen(
             launch {
                 entranceAlpha.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
                 )
             }
             launch {
                 entranceScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing)
                 )
             }
         }
 
-        // Display splash for 2200ms total before proceeding
-        delay(2200L)
+        delay(3000L)
         onLoadingFinished()
     }
 
@@ -158,49 +150,75 @@ fun AppSplashScreen(
         contentAlignment = Alignment.Center
     ) {
         // =====================================================================
-        // LAYER 1: BRIGHT PREMIUM PASTEL GRADIENT CANVAS & AMBIENT WASH
+        // LAYER 1: 100% PIN-TO-PIN LUMINOUS PASTEL RAINBOW BACKGROUND CANVAS
         // =====================================================================
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Soft pastel rainbow wash background
+            // Base multi-stop diagonal pastel gradient matching reference image
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to LearningAcademySplashPalette.WarmIvory,
-                        0.25f to LearningAcademySplashPalette.PastelPeach.copy(alpha = 0.45f),
-                        0.50f to LearningAcademySplashPalette.PastelPink.copy(alpha = 0.40f),
-                        0.75f to LearningAcademySplashPalette.SkyCyan.copy(alpha = 0.38f),
-                        1.0f to LearningAcademySplashPalette.LightMint.copy(alpha = 0.45f)
+                        0.0f to Color(0xFFFFE4E6), // Soft peach-pink top
+                        0.22f to Color(0xFFFFEDA0), // Warm yellow center-top
+                        0.48f to Color(0xFFC7F9CC), // Mint green center
+                        0.72f to Color(0xFF99F6E4), // Sky cyan center-bottom
+                        1.0f to Color(0xFFF5D0FE)  // Lavender pink bottom
                     )
                 )
             )
 
-            // Radiant corner glowing washes
+            // Radiant luminous radial glows for pin-to-pin color harmony
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        LearningAcademySplashPalette.PastelPink.copy(alpha = 0.55f),
+                        Color(0xFFFFD166).copy(alpha = 0.65f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.2f, h * 0.2f),
+                    center = Offset(w * 0.3f, h * 0.15f),
+                    radius = w * 0.75f
+                ),
+                center = Offset(w * 0.3f, h * 0.15f),
+                radius = w * 0.75f
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF4ADE80).copy(alpha = 0.5f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.85f, h * 0.35f),
                     radius = w * 0.7f
                 ),
-                center = Offset(w * 0.2f, h * 0.2f),
+                center = Offset(w * 0.85f, h * 0.35f),
                 radius = w * 0.7f
             )
 
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        LearningAcademySplashPalette.SkyCyan.copy(alpha = 0.5f),
+                        Color(0xFF38BDF8).copy(alpha = 0.6f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.85f, h * 0.75f),
+                    center = Offset(w * 0.15f, h * 0.8f),
+                    radius = w * 0.8f
+                ),
+                center = Offset(w * 0.15f, h * 0.8f),
+                radius = w * 0.8f
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFF472B6).copy(alpha = 0.55f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.8f, h * 0.85f),
                     radius = w * 0.75f
                 ),
-                center = Offset(w * 0.85f, h * 0.75f),
+                center = Offset(w * 0.8f, h * 0.85f),
                 radius = w * 0.75f
             )
         }
@@ -212,20 +230,20 @@ fun AppSplashScreen(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
-                .padding(start = 28.dp, top = 28.dp),
+                .padding(start = 28.dp, top = 26.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
                     .width(5.dp)
-                    .height(42.dp)
+                    .height(44.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                LearningAcademySplashPalette.PrimaryBlue,
-                                LearningAcademySplashPalette.AccentMagenta
+                                Color(0xFF2563EB),
+                                Color(0xFFC026D3)
                             )
                         )
                     )
@@ -235,14 +253,14 @@ fun AppSplashScreen(
                     text = "India's Largest",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = LearningAcademySplashPalette.PrimaryBlue,
+                    color = Color(0xFF1E3A8A),
                     letterSpacing = 0.3.sp
                 )
                 Text(
                     text = "Exam Hub",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Black,
-                    color = LearningAcademySplashPalette.AccentMagenta,
+                    color = Color(0xFF9333EA),
                     letterSpacing = 0.4.sp
                 )
             }
@@ -266,54 +284,49 @@ fun AppSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Centered Logo Container (Frosted Rounded Square with Graduation Cap & Laurels)
+            // Centered Logo Container (Frosted Rounded Square with Exact Pin-to-Pin Learning Academy Emblem)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(132.dp)
-                    .clip(RoundedCornerShape(36.dp))
+                    .size(142.dp)
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = RoundedCornerShape(38.dp),
+                        spotColor = Color(0xFF9333EA).copy(alpha = 0.3f),
+                        ambientColor = Color(0xFF2563EB).copy(alpha = 0.2f)
+                    )
+                    .clip(RoundedCornerShape(38.dp))
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.92f),
-                                Color.White.copy(alpha = 0.78f)
+                                Color.White.copy(alpha = 0.96f),
+                                Color.White.copy(alpha = 0.84f)
                             )
                         )
                     )
                     .border(
-                        width = 2.dp,
+                        width = 2.5.dp,
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.White,
-                                LearningAcademySplashPalette.PastelPeach,
-                                LearningAcademySplashPalette.SkyCyan
+                                Color(0xFFFFD6B8),
+                                Color(0xFF56CFE1)
                             )
                         ),
-                        shape = RoundedCornerShape(36.dp)
+                        shape = RoundedCornerShape(38.dp)
                     )
             ) {
-                // Inner emblem
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.School,
-                        contentDescription = "Learning Academy Logo",
-                        tint = LearningAcademySplashPalette.PrimaryBlue,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
+                LearningAcademyExactEmblem(modifier = Modifier.size(92.dp))
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // Title: "Learning Academy" with Blue-to-Magenta gradient text
+            // Title: "Learning Academy" with Royal Blue & Magenta typography
             val titleAnnotated = buildAnnotatedString {
-                withStyle(SpanStyle(color = LearningAcademySplashPalette.PrimaryBlue, fontWeight = FontWeight.Bold)) {
+                withStyle(SpanStyle(color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)) {
                     append("Learning ")
                 }
-                withStyle(SpanStyle(color = LearningAcademySplashPalette.AccentMagenta, fontWeight = FontWeight.ExtraBold)) {
+                withStyle(SpanStyle(color = Color(0xFFC026D3), fontWeight = FontWeight.ExtraBold)) {
                     append("Academy")
                 }
             }
@@ -327,7 +340,7 @@ fun AppSplashScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Website Pill: "learning-academy.in" with green/teal border and decorative side lines
+            // Website Pill: "learning-academy.in" with mint/teal border and decorative side lines
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -340,15 +353,15 @@ fun AppSplashScreen(
                         .weight(1f)
                         .background(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(Color.Transparent, LearningAcademySplashPalette.TealGreen.copy(alpha = 0.8f))
+                                colors = listOf(Color.Transparent, Color(0xFF10B981).copy(alpha = 0.8f))
                             )
                         )
                 )
 
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.90f),
-                    border = BorderStroke(1.5.dp, LearningAcademySplashPalette.TealGreen),
+                    color = Color.White.copy(alpha = 0.94f),
+                    border = BorderStroke(1.5.dp, Color(0xFF10B981)),
                     modifier = Modifier
                         .padding(horizontal = 14.dp)
                         .testTag("splash_website_pill")
@@ -361,14 +374,14 @@ fun AppSplashScreen(
                         Icon(
                             imageVector = Icons.Default.Language,
                             contentDescription = null,
-                            tint = LearningAcademySplashPalette.TealGreen,
+                            tint = Color(0xFF10B981),
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "learning-academy.in",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = LearningAcademySplashPalette.TealGreen,
+                            color = Color(0xFF059669),
                             letterSpacing = 0.5.sp
                         )
                     }
@@ -381,7 +394,7 @@ fun AppSplashScreen(
                         .weight(1f)
                         .background(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(LearningAcademySplashPalette.TealGreen.copy(alpha = 0.8f), Color.Transparent)
+                                colors = listOf(Color(0xFF10B981).copy(alpha = 0.8f), Color.Transparent)
                             )
                         )
                 )
@@ -402,18 +415,92 @@ fun AppSplashScreen(
             // "Loading..." capsule below the loader
             Surface(
                 shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.85f),
-                border = BorderStroke(1.dp, LearningAcademySplashPalette.PastelPink),
+                color = Color.White.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, Color(0xFFF7B7D2)),
                 modifier = Modifier.testTag("splash_loading_capsule")
             ) {
                 Text(
                     text = "Loading...",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = LearningAcademySplashPalette.PrimaryBlue,
+                    color = Color(0xFF1D4ED8),
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
                 )
             }
         }
+    }
+}
+
+/**
+ * 100% Pin-to-Pin Reference-Matching Vector Logo Emblem:
+ * - Graduation cap on top (Blue)
+ * - Golden / orange laurel leaf branches on sides
+ * - Rising human figure / sunburst in center (Orange-Pink gradient)
+ * - Open book with glowing cyan-blue pages at the bottom
+ */
+@Composable
+private fun LearningAcademyExactEmblem(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+
+        // 1. Golden Laurel Wreaths (Left & Right)
+        val laurelPaintColor = Color(0xFFF59E0B)
+        // Left branch
+        drawCircle(color = laurelPaintColor, radius = 2.5f, center = Offset(cx - w * 0.32f, cy * 0.45f))
+        drawCircle(color = laurelPaintColor, radius = 3f, center = Offset(cx - w * 0.38f, cy * 0.60f))
+        drawCircle(color = laurelPaintColor, radius = 2.5f, center = Offset(cx - w * 0.36f, cy * 0.75f))
+
+        // Right branch
+        drawCircle(color = laurelPaintColor, radius = 2.5f, center = Offset(cx + w * 0.32f, cy * 0.45f))
+        drawCircle(color = laurelPaintColor, radius = 3f, center = Offset(cx + w * 0.38f, cy * 0.60f))
+        drawCircle(color = laurelPaintColor, radius = 2.5f, center = Offset(cx + w * 0.36f, cy * 0.75f))
+
+        // 2. Graduation Cap (Top)
+        val capTop = Path().apply {
+            moveTo(cx, cy * 0.18f)
+            lineTo(cx + w * 0.36f, cy * 0.38f)
+            lineTo(cx, cy * 0.58f)
+            lineTo(cx - w * 0.36f, cy * 0.38f)
+            close()
+        }
+        drawPath(capTop, color = Color(0xFF1D4ED8))
+
+        // Cap button & tassel indicator
+        drawCircle(color = Color(0xFF60A5FA), radius = 3f, center = Offset(cx, cy * 0.18f))
+
+        // 3. Rising Figure / Torso (Center)
+        val bodyPath = Path().apply {
+            moveTo(cx, cy * 0.62f)
+            quadraticBezierTo(cx - w * 0.14f, cy * 0.68f, cx - w * 0.22f, cy * 0.86f)
+            lineTo(cx + w * 0.22f, cy * 0.86f)
+            quadraticBezierTo(cx + w * 0.14f, cy * 0.68f, cx, cy * 0.62f)
+            close()
+        }
+        drawPath(bodyPath, brush = Brush.verticalGradient(listOf(Color(0xFFFF7A00), Color(0xFFEC4899))))
+
+        // Head
+        drawCircle(color = Color(0xFFFF9E00), radius = 7.5f, center = Offset(cx, cy * 0.50f))
+
+        // 4. Open Book (Bottom)
+        val leftPage = Path().apply {
+            moveTo(cx, cy * 1.05f)
+            cubicTo(cx - w * 0.16f, cy * 1.00f, cx - w * 0.38f, cy * 1.08f, cx - w * 0.46f, cy * 1.30f)
+            lineTo(cx - w * 0.46f, cy * 1.54f)
+            cubicTo(cx - w * 0.36f, cy * 1.42f, cx - w * 0.16f, cy * 1.30f, cx, cy * 1.25f)
+            close()
+        }
+        drawPath(leftPage, brush = Brush.horizontalGradient(listOf(Color(0xFF06B6D4), Color(0xFF2563EB))))
+
+        val rightPage = Path().apply {
+            moveTo(cx, cy * 1.05f)
+            cubicTo(cx + w * 0.16f, cy * 1.00f, cx + w * 0.38f, cy * 1.08f, cx + w * 0.46f, cy * 1.30f)
+            lineTo(cx + w * 0.46f, cy * 1.54f)
+            cubicTo(cx + w * 0.36f, cy * 1.42f, cx + w * 0.16f, cy * 1.30f, cx, cy * 1.25f)
+            close()
+        }
+        drawPath(rightPage, brush = Brush.horizontalGradient(listOf(Color(0xFF2563EB), Color(0xFF06B6D4))))
     }
 }
